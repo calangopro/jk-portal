@@ -137,3 +137,51 @@ O padrão (tela Links e UTMs) é `{{site_source_name}}` / `paid`. Fora dele:
 - Pedidos sem etiqueta (hoje 54%) e nomes fora do padrão nas chegadas.
 - Google: conversões contra pedidos pagos, e a "Compra paga" recebendo.
 - Merchant: fonte principal sem depender do n8n.
+
+## 6. Anúncios e UTMs, antes da padronização (28/11, 20h40)
+
+**Meta.** A conta tinha 1.222 anúncios (lista inteira, com a UTM de cada um,
+em [`meta-anuncios/todos-os-anuncios-antes.json`](medicao-base-2026-11-28/meta-anuncios/todos-os-anuncios-antes.json)).
+42 rodando:
+
+| Grupo | Anúncios ativos | UTM que tinham |
+|---|---|---|
+| VENDAS, Direct Sales $22 | 20 | padrão antigo: `{{site_source_name}}` / `paid`, campanha, conjunto e anúncio só pelo NOME, sem o número |
+| TRÁFEGO, Grupo Whats $15 | 3 | o mesmo padrão antigo |
+| Direct Sales $120 | 2 | texto fixo: `utm_source=meta&utm_medium=cpc&utm_campaign=direct_sales&utm_term=p2&utm_content=cat_silver_who_are_we_25` (e `cat_winner_...`) |
+| Engajamento WhatsApp, Live terças, Profile Engagement | 17 | nenhuma, e não precisam: levam para o WhatsApp, a live ou o perfil, não para o site |
+
+Os 25 que levam ao site têm print do campo "Parâmetros de URL" em
+[`meta-anuncios/`](medicao-base-2026-11-28/meta-anuncios/) (`NN-<id do anúncio>.jpg`)
+e o registro exato em `meta-anuncios/antes.json` (anúncio, campanha, conjunto,
+criativo e a UTM inteira). Os pausados não foram mexidos.
+
+**Google Ads.** A conta não tinha sufixo de URL nem modelo de rastreamento
+("Acompanhamento: Nenhuma opção definida", print `09`). Toda chegada de
+anúncio do Google vinha só com o `gclid` (2.726 em 7 dias) ou `gbraid`/`wbraid`
+(60), sem nenhuma UTM. O sufixo padrão foi salvo às 20h35 (print `10`).
+
+**GA4.** Fica na integração nativa da Tray, de propósito: é da própria
+plataforma (não é app de terceiro como o Meta Pixel que caiu), já manda o
+comércio inteiro e refazer pelo GTM arriscaria contar em dobro. O que faltava
+era saber quando ela parar: virou o cartão 88 (alerta na Saúde comparando as
+compras do GA4 com os pedidos da Tray).
+
+### Depois (28/11, 21h00)
+
+- **19 dos 25 anúncios** passaram para o padrão
+  `utm_source={{site_source_name}}&utm_medium=paid&utm_campaign={{campaign.name}}|{{campaign.id}}&utm_term={{adset.name}}|{{adset.id}}&utm_content={{ad.name}}|{{ad.id}}&utm_id={{campaign.id}}`,
+  pela edição em lote do Gerenciador (só o campo Parâmetros de URL). Ficaram
+  "em revisão" e continuam rodando. Conferido pela API em
+  `meta-anuncios/depois.json` (o criativo novo e a UTM de cada um).
+- **6 não aceitaram a mudança** sem refazer o criativo, porque o Meta revalida
+  a peça inteira na edição: os dois "Quem somos 2025" do Direct Sales $120 (a
+  imagem precisa ser 1:1 no feed do Instagram e a miniatura do vídeo não
+  carrega) e os quatro Reels "Prata" e "todos os produtos" (miniatura do vídeo).
+  Seguem rodando como estavam; a UTM deles só muda com mídia nova.
+- Antes de publicar foram descartados 7 rascunhos pendentes: 1 que já existia
+  na conta e 6 que o próprio Gerenciador salvou ao abrir os editores para os
+  prints. Os rascunhos com erro dos 6 que falharam também foram descartados.
+- **Achado na primeira chegada:** com a barra no padrão, o Meta manda o nome
+  codificado duas vezes (`%5BConversity%5D+VENDAS...`). A ligação pelo número
+  não depende disso, e o coletor passou a decodificar até ficar limpo.

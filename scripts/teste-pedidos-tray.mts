@@ -711,6 +711,9 @@ console.log("\nChegada anotada pelo coletor");
 
   const nomeComCodigo = ler(`${loja}/?utm_source=FB&utm_campaign=Black%20alian%C3%A7as%7C120214455667788990&utm_content=Video%2003%7C120214455667788992`);
   confere("código junto do nome, separado por barra", nomeComCodigo?.ids.join() === "120214455667788990,120214455667788992" && nomeComCodigo.canal === "meta");
+  const duasVezes = ler(`${loja}/?utm_source=fb&utm_medium=paid&utm_campaign=%255BConversity%255D%2BVENDAS%2B%257C%2BDirect%2BSales%2B%2524220%7C120250877967&utm_content=%255BReels%255D%2BLuana%2BGrupo%7C120250879219720165`);
+  confere("nome codificado duas vezes pelo Meta sai limpo", duasVezes?.campaign === "[Conversity] VENDAS | Direct Sales $220|120250877967" && duasVezes?.content === "[Reels] Luana Grupo|120250879219720165", `${duasVezes?.campaign} / ${duasVezes?.content}`);
+  confere("nome com sinal de mais legítimo, sem codificação, fica igual", ler(`${loja}/?utm_campaign=Prata+Ouro`)?.campaign === "Prata Ouro");
 
   const google = ler(`${loja}/alianca-ouro?gad_source=1&gad_campaignid=21987654321&gclid=Cj0KCQabc`);
   confere("Google Ads sem etiqueta nenhuma: vale o gclid e o código da campanha", google?.canal === "google_ads" && google.ids.join() === "21987654321" && google.clique === "gclid" && google.source === null);
