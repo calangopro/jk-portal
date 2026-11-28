@@ -94,8 +94,26 @@ export function ehRobo(agente: string | null | undefined): boolean {
   return a.length < 20 || ROBO.test(a);
 }
 
+/**
+ * O Meta manda o nome da campanha codificado DUAS vezes quando os parâmetros
+ * levam a barra de nome|número (padrão da tela Links e UTMs, visto em 28/11):
+ * depois da leitura normal sobra `%5BConversity%5D+VENDAS+%7C+...`. Decodifica
+ * de novo (no máximo duas vezes) enquanto sobrar `%XX`, com `+` como espaço.
+ */
+function desfazerCodificacao(s: string): string {
+  let atual = s;
+  for (let i = 0; i < 2 && /%[0-9A-Fa-f]{2}/.test(atual); i++) {
+    try {
+      atual = decodeURIComponent(atual.replace(/\+/g, " "));
+    } catch {
+      break;
+    }
+  }
+  return atual;
+}
+
 function limpar(v: string | null | undefined, max: number): string | null {
-  const s = (v ?? "").trim();
+  const s = desfazerCodificacao((v ?? "").trim()).trim();
   // Etiqueta que saiu sem trocar a variável ("{{ad.id}}") ou veio como "undefined" não diz nada.
   if (!s || s === "undefined" || s === "null" || /^\{\{?.*\}?\}$/.test(s)) return null;
   return s.slice(0, max);

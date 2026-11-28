@@ -166,3 +166,22 @@ plataforma (não é app de terceiro como o Meta Pixel que caiu), já manda o
 comércio inteiro e refazer pelo GTM arriscaria contar em dobro. O que faltava
 era saber quando ela parar: virou o cartão 88 (alerta na Saúde comparando as
 compras do GA4 com os pedidos da Tray).
+
+### Depois (28/11, 21h00)
+
+- **19 dos 25 anúncios** passaram para o padrão
+  `utm_source={{site_source_name}}&utm_medium=paid&utm_campaign={{campaign.name}}|{{campaign.id}}&utm_term={{adset.name}}|{{adset.id}}&utm_content={{ad.name}}|{{ad.id}}&utm_id={{campaign.id}}`,
+  pela edição em lote do Gerenciador (só o campo Parâmetros de URL). Ficaram
+  "em revisão" e continuam rodando. Conferido pela API em
+  `meta-anuncios/depois.json` (o criativo novo e a UTM de cada um).
+- **6 não aceitaram a mudança** sem refazer o criativo, porque o Meta revalida
+  a peça inteira na edição: os dois "Quem somos 2025" do Direct Sales $120 (a
+  imagem precisa ser 1:1 no feed do Instagram e a miniatura do vídeo não
+  carrega) e os quatro Reels "Prata" e "todos os produtos" (miniatura do vídeo).
+  Seguem rodando como estavam; a UTM deles só muda com mídia nova.
+- Antes de publicar foram descartados 7 rascunhos pendentes: 1 que já existia
+  na conta e 6 que o próprio Gerenciador salvou ao abrir os editores para os
+  prints. Os rascunhos com erro dos 6 que falharam também foram descartados.
+- **Achado na primeira chegada:** com a barra no padrão, o Meta manda o nome
+  codificado duas vezes (`%5BConversity%5D+VENDAS...`). A ligação pelo número
+  não depende disso, e o coletor passou a decodificar até ficar limpo.

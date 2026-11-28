@@ -1,0 +1,252 @@
+[
+ {
+  "n": 1,
+  "id": "120250553509030165",
+  "nome": "01 [Cat. Silver] Quem somos 2025",
+  "status": "ACTIVE",
+  "criativo_antes": "2324967134937947",
+  "criativo_agora": "2324967134937947",
+  "ok": false,
+  "url_tags": "utm_source=meta&utm_medium=cpc&utm_campaign=direct_sales&utm_id=120250529026410165&utm_term=p2&utm_content=cat_silver_who_are_we_25"
+ },
+ {
+  "n": 2,
+  "id": "120250553509000165",
+  "nome": "01 [Cat. Winner] Quem Somos 2025",
+  "status": "ACTIVE",
+  "criativo_antes": "1464384012176003",
+  "criativo_agora": "1464384012176003",
+  "ok": false,
+  "url_tags": "utm_source=meta&utm_medium=cpc&utm_campaign=direct_sales&utm_id=120250529026410165&utm_term=p2&utm_content=cat_winner_who_are_we_25"
+ },
+ {
+  "n": 3,
+  "id": "120251357655950165",
+  "nome": "[Cat. Silver] Reels Prata",
+  "status": "ACTIVE",
+  "criativo_antes": "1999448150749602",
+  "criativo_agora": "1999448150749602",
+  "ok": false,
+  "url_tags": "utm_source={{site_source_name}}&utm_medium=paid&utm_campaign={{campaign.name}}&utm_id={{campaign.id}}&utm_content={{ad.name}}&utm_term={{adset.name}}"
+ },
+ {
+  "n": 4,
+  "id": "120251357656030165",
+  "nome": "[Cat Silver] Reels Aniversário",
+  "status": "IN_PROCESS",
+  "criativo_antes": "1827474809036786",
+  "criativo_agora": "1135658722509092",
+  "ok": true,
+  "url_tags": "utm_source={{site_source_name}}&utm_medium=paid&utm_campaign={{campaign.name}}|{{campaign.id}}&utm_term={{adset.name}}|{{adset.id}}&utm_content={{ad.name}}|{{ad.id}}&utm_id={{campaign.id}}"
+ },
+ {
+  "n": 5,
+  "id": "120251357655960165",
+  "nome": "[Cat Silver] Reels todos os produtos",
+  "status": "ACTIVE",
+  "criativo_antes": "1654178532765644",
+  "criativo_agora": "1654178532765644",
+  "ok": false,
+  "url_tags": "utm_source={{site_source_name}}&utm_medium=paid&utm_campaign={{campaign.name}}&utm_id={{campaign.id}}&utm_content={{ad.name}}&utm_term={{adset.name}}"
+ },
+ {
+  "n": 6,
+  "id": "120251357655990165",
+  "nome": "[Estático] Prata 950 2mm R$399",
+  "status": "IN_PROCESS",
+  "criativo_antes": "1135219879490807",
+  "criativo_agora": "3580497425462164",
+  "ok": true,
+  "url_tags": "utm_source={{site_source_name}}&utm_medium=paid&utm_campaign={{campaign.name}}|{{campaign.id}}&utm_term={{adset.name}}|{{adset.id}}&utm_content={{ad.name}}|{{ad.id}}&utm_id={{campaign.id}}"
+ },
+ {
+  "n": 7,
+  "id": "120251357655970165",
+  "nome": "[Estático] Ibiza R$356",
+  "status": "IN_PROCESS",
+  "criativo_antes": "2674269313054939",
+  "criativo_agora": "29665746353038013",
+  "ok": true,
+  "url_tags": "utm_source={{site_source_name}}&utm_medium=paid&utm_campaign={{campaign.name}}|{{campaign.id}}&utm_term={{adset.name}}|{{adset.id}}&utm_content={{ad.name}}|{{ad.id}}&utm_id={{campaign.id}}"
+ },
+ {
+  "n": 8,
+  "id": "120251357656040165",
+  "nome": "[Estático] Italy R$509",
+  "status": "IN_PROCESS",
+  "criativo_antes": "1144086031805958",
+  "criativo_agora": "1211339264687940",
+  "ok": true,
+  "url_tags": "utm_source={{site_source_name}}&utm_medium=paid&utm_campaign={{campaign.name}}|{{campaign.id}}&utm_term={{adset.name}}|{{adset.id}}&utm_content={{ad.name}}|{{ad.id}}&utm_id={{campaign.id}}"
+ },
+ {
+  "n": 9,
+  "id": "120251357655980165",
+  "nome": "[Estático Forever R$359",
+  "status": "IN_PROCESS",
+  "criativo_antes": "1686415676443284",
+  "criativo_agora": "1870878730714461",
+  "ok": true,
+  "url_tags": "utm_source={{site_source_name}}&utm_medium=paid&utm_campaign={{campaign.name}}|{{campaign.id}}&utm_term={{adset.name}}|{{adset.id}}&utm_content={{ad.name}}|{{ad.id}}&utm_id={{campaign.id}}"
+ },
+ {
+  "n": 10,
+  "id": "120251020234250165",
+  "nome": "[Cat. All] Eclipse",
+  "status": "IN_PROCESS",
+  "criativo_antes": "3634600093354812",
+  "criativo_agora": "1683797783256186",
+  "ok": true,
+  "url_tags": "utm_source={{site_source_name}}&utm_medium=paid&utm_campaign={{campaign.name}}|{{campaign.id}}&utm_term={{adset.name}}|{{adset.id}}&utm_content={{ad.name}}|{{ad.id}}&utm_id={{campaign.id}}"
+ },
+ {
+  "n": 11,
+  "id": "120251357656000165",
+  "nome": "[Estático] Snow Malivas R$594",
+  "status": "IN_PROCESS",
+  "criativo_antes": "2066253180751506",
+  "criativo_agora": "1127673716720476",
+  "ok": true,
+  "url_tags": "utm_source={{site_source_name}}&utm_medium=paid&utm_campaign={{campaign.name}}|{{campaign.id}}&utm_term={{adset.name}}|{{adset.id}}&utm_content={{ad.name}}|{{ad.id}}&utm_id={{campaign.id}}"
+ },
+ {
+  "n": 12,
+  "id": "120251357656010165",
+  "nome": "[Estático] Unity R$319",
+  "status": "IN_PROCESS",
+  "criativo_antes": "1411887374353199",
+  "criativo_agora": "4495150857466653",
+  "ok": true,
+  "url_tags": "utm_source={{site_source_name}}&utm_medium=paid&utm_campaign={{campaign.name}}|{{campaign.id}}&utm_term={{adset.name}}|{{adset.id}}&utm_content={{ad.name}}|{{ad.id}}&utm_id={{campaign.id}}"
+ },
+ {
+  "n": 13,
+  "id": "120251343526170165",
+  "nome": "[Cat. Silver] Reels Prata",
+  "status": "ACTIVE",
+  "criativo_antes": "1999448150749602",
+  "criativo_agora": "1999448150749602",
+  "ok": false,
+  "url_tags": "utm_source={{site_source_name}}&utm_medium=paid&utm_campaign={{campaign.name}}&utm_id={{campaign.id}}&utm_content={{ad.name}}&utm_term={{adset.name}}"
+ },
+ {
+  "n": 14,
+  "id": "120251343788580165",
+  "nome": "[Cat Silver] Reels todos os produtos",
+  "status": "ACTIVE",
+  "criativo_antes": "1654178532765644",
+  "criativo_agora": "1654178532765644",
+  "ok": false,
+  "url_tags": "utm_source={{site_source_name}}&utm_medium=paid&utm_campaign={{campaign.name}}&utm_id={{campaign.id}}&utm_content={{ad.name}}&utm_term={{adset.name}}"
+ },
+ {
+  "n": 15,
+  "id": "120251343302640165",
+  "nome": "[Estático] Viena $439",
+  "status": "IN_PROCESS",
+  "criativo_antes": "2258160441417729",
+  "criativo_agora": "1774095330782358",
+  "ok": true,
+  "url_tags": "utm_source={{site_source_name}}&utm_medium=paid&utm_campaign={{campaign.name}}|{{campaign.id}}&utm_term={{adset.name}}|{{adset.id}}&utm_content={{ad.name}}|{{ad.id}}&utm_id={{campaign.id}}"
+ },
+ {
+  "n": 16,
+  "id": "120251342972760165",
+  "nome": "[Estático] Italy R$509",
+  "status": "IN_PROCESS",
+  "criativo_antes": "1885893702850670",
+  "criativo_agora": "1195326849685851",
+  "ok": true,
+  "url_tags": "utm_source={{site_source_name}}&utm_medium=paid&utm_campaign={{campaign.name}}|{{campaign.id}}&utm_term={{adset.name}}|{{adset.id}}&utm_content={{ad.name}}|{{ad.id}}&utm_id={{campaign.id}}"
+ },
+ {
+  "n": 17,
+  "id": "120251343222510165",
+  "nome": "[Estático] Ibiza R$356",
+  "status": "IN_PROCESS",
+  "criativo_antes": "1125089163468537",
+  "criativo_agora": "2267911860809762",
+  "ok": true,
+  "url_tags": "utm_source={{site_source_name}}&utm_medium=paid&utm_campaign={{campaign.name}}|{{campaign.id}}&utm_term={{adset.name}}|{{adset.id}}&utm_content={{ad.name}}|{{ad.id}}&utm_id={{campaign.id}}"
+ },
+ {
+  "n": 18,
+  "id": "120251344022100165",
+  "nome": "[Cat Silver] Reels Aniversário",
+  "status": "IN_PROCESS",
+  "criativo_antes": "1651558846511028",
+  "criativo_agora": "1167300402654937",
+  "ok": true,
+  "url_tags": "utm_source={{site_source_name}}&utm_medium=paid&utm_campaign={{campaign.name}}|{{campaign.id}}&utm_term={{adset.name}}|{{adset.id}}&utm_content={{ad.name}}|{{ad.id}}&utm_id={{campaign.id}}"
+ },
+ {
+  "n": 19,
+  "id": "120251343159570165",
+  "nome": "[Estático Forever R$359",
+  "status": "IN_PROCESS",
+  "criativo_antes": "2762231824193488",
+  "criativo_agora": "1028239240364658",
+  "ok": true,
+  "url_tags": "utm_source={{site_source_name}}&utm_medium=paid&utm_campaign={{campaign.name}}|{{campaign.id}}&utm_term={{adset.name}}|{{adset.id}}&utm_content={{ad.name}}|{{ad.id}}&utm_id={{campaign.id}}"
+ },
+ {
+  "n": 20,
+  "id": "120251343458120165",
+  "nome": "[Estático] Prata 950 2mm R$399",
+  "status": "IN_PROCESS",
+  "criativo_antes": "1483171126997291",
+  "criativo_agora": "1954279022607575",
+  "ok": true,
+  "url_tags": "utm_source={{site_source_name}}&utm_medium=paid&utm_campaign={{campaign.name}}|{{campaign.id}}&utm_term={{adset.name}}|{{adset.id}}&utm_content={{ad.name}}|{{ad.id}}&utm_id={{campaign.id}}"
+ },
+ {
+  "n": 21,
+  "id": "120251343069640165",
+  "nome": "[Estático] Snow Malivas R$594",
+  "status": "IN_PROCESS",
+  "criativo_antes": "1183938600973637",
+  "criativo_agora": "1104922662595914",
+  "ok": true,
+  "url_tags": "utm_source={{site_source_name}}&utm_medium=paid&utm_campaign={{campaign.name}}|{{campaign.id}}&utm_term={{adset.name}}|{{adset.id}}&utm_content={{ad.name}}|{{ad.id}}&utm_id={{campaign.id}}"
+ },
+ {
+  "n": 22,
+  "id": "120251343418910165",
+  "nome": "[Estático] Unity R$319",
+  "status": "IN_PROCESS",
+  "criativo_antes": "1063720603357483",
+  "criativo_agora": "29124574207236597",
+  "ok": true,
+  "url_tags": "utm_source={{site_source_name}}&utm_medium=paid&utm_campaign={{campaign.name}}|{{campaign.id}}&utm_term={{adset.name}}|{{adset.id}}&utm_content={{ad.name}}|{{ad.id}}&utm_id={{campaign.id}}"
+ },
+ {
+  "n": 23,
+  "id": "120250879360010165",
+  "nome": "[Estático] Entre no grupo",
+  "status": "IN_PROCESS",
+  "criativo_antes": "1000043793127623",
+  "criativo_agora": "1141987748814687",
+  "ok": true,
+  "url_tags": "utm_source={{site_source_name}}&utm_medium=paid&utm_campaign={{campaign.name}}|{{campaign.id}}&utm_term={{adset.name}}|{{adset.id}}&utm_content={{ad.name}}|{{ad.id}}&utm_id={{campaign.id}}"
+ },
+ {
+  "n": 24,
+  "id": "120250879351780165",
+  "nome": "[Reels] Kelvin Grupo",
+  "status": "IN_PROCESS",
+  "criativo_antes": "1669667304727692",
+  "criativo_agora": "2763895937400886",
+  "ok": true,
+  "url_tags": "utm_source={{site_source_name}}&utm_medium=paid&utm_campaign={{campaign.name}}|{{campaign.id}}&utm_term={{adset.name}}|{{adset.id}}&utm_content={{ad.name}}|{{ad.id}}&utm_id={{campaign.id}}"
+ },
+ {
+  "n": 25,
+  "id": "120250879219720165",
+  "nome": "[Reels] Luana Grupo",
+  "status": "IN_PROCESS",
+  "criativo_antes": "3569967549834650",
+  "criativo_agora": "1681010613472271",
+  "ok": true,
+  "url_tags": "utm_source={{site_source_name}}&utm_medium=paid&utm_campaign={{campaign.name}}|{{campaign.id}}&utm_term={{adset.name}}|{{adset.id}}&utm_content={{ad.name}}|{{ad.id}}&utm_id={{campaign.id}}"
+ }
+]
