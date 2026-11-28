@@ -737,7 +737,8 @@ const milhar = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toLocaleStrin
 
 function Referencias({ refs }: { refs: Referencia[] }) {
   const anuncios = refs.filter((r) => r.tipo === "anuncio");
-  const videos = refs.filter((r) => r.tipo === "video");
+  // Primeiro o que gerou pergunta de compra, depois o mais visto: view alta sem pergunta é só alcance.
+  const videos = refs.filter((r) => r.tipo === "video").sort((a, b) => (b.comentariosCompra ?? 0) - (a.comentariosCompra ?? 0) || (b.views ?? 0) - (a.views ?? 0));
   const Chips = ({ r }: { r: Referencia }) => (
     <div className="mt-2 flex flex-wrap gap-1">
       {r.formato && FORMATOS.some((f) => f.id === r.formato) ? <Selo tom="neutro">{formatoDe(r.formato as FormatoId).nome}</Selo> : null}
@@ -750,7 +751,7 @@ function Referencias({ refs }: { refs: Referencia[] }) {
         O que o mercado de alianças está rodando e o que viraliza. É material de outras lojas: serve para tirar ideia de formato e de gancho, nunca para copiar arte ou texto.
       </p>
       <section className="min-w-0">
-        <h3 className="mb-2 text-sm font-bold text-ink">Vídeos que viralizaram ({videos.length})</h3>
+        <h3 className="mb-2 text-sm font-bold text-ink">Vídeos que viralizaram ({videos.length}) <span className="font-normal text-muted">primeiro os que geraram pergunta de compra nos comentários</span></h3>
         {videos.length === 0 ? <p className="text-xs text-muted">A pesquisa dos Shorts ainda não entrou.</p> : null}
         <ul className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
           {videos.map((r) => {
