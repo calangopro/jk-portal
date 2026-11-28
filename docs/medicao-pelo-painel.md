@@ -7,6 +7,28 @@ construído agora, fica desligado ou em modo de teste, e liga em 01/12, quando o
 Filipe assume o tráfego. As campanhas não mudam durante a Black (estrutura
 congelada até 01/12).
 
+## Atualização de 28/11: a virada foi adiantada
+
+O Filipe adiantou a virada para 28/11. Antes de mexer, o retrato de como
+estava foi salvo em [`medicao-linha-de-base-2026-11-28.md`](medicao-linha-de-base-2026-11-28.md),
+com prints, e o checklist mora no painel (Tráfego, Plano de criativos, aba
+Pendências, grupo "2. Medição (virada de 28/11)").
+
+**A Tray tem um app novo, "Meta Pixel"** (Marketing, Meta Pixel), conectado
+por volta de 20/11. Ele manda PageView, ViewContent, AddToCart,
+InitiateCheckout e Purchase pelo navegador e por um servidor da Tray
+(`meta-ads.tray.net.br`), com `event_id` aleatório, e alimenta o catálogo pela
+fonte `tray-xml-feed`. O endpoint antigo `facebook-info.php` continua com
+erro, então a trava do painel não enxergava o app novo: agora ela também lê a
+página da loja e segura a Purchase quando o script do app está lá com o nosso
+pixel (`appDaTrayNaPagina` em `src/lib/meta/compra.ts`). Sem conseguir ler a
+loja, a Purchase espera e a CompraPaga segue.
+
+Mesmo com o app novo, a decisão continua: o app depende de um serviço só da
+Tray (o navegador e o "servidor" caem juntos, como de 15 a 19/11), conta o
+pedido criado e não deixa desduplicar. O pixel passa para o GTM e a compra
+para o servidor do painel.
+
 ## Por quê
 
 - A integração "Facebook e Instagram" da Tray caiu em 15/11 para todas as lojas

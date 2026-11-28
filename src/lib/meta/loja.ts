@@ -5,6 +5,7 @@ import {
   ENDERECO_DA_LOJA,
   decidir,
   idDoEvento,
+  appDaTrayNaPagina,
   trayMandandoAoMeta,
   type CliqueDoMeta,
   type Decisao,
@@ -67,16 +68,36 @@ export async function lerConfigDaLoja(db: SupabaseClient): Promise<ConfigDaLoja>
   };
 }
 
-/** A Tray voltou a mandar ao Meta? Lido no mesmo endereço que o script da Tray usa na loja. */
+/**
+ * A Tray está mandando ao Meta? Por dois caminhos: a integração antiga (o
+ * `facebook-info.php` que o script dela usa) e o app novo "Meta Pixel", que se
+ * reconhece pelo script dele na página da loja. Qualquer um dos dois segura a
+ * Purchase daqui.
+ */
 async function trayVoltou(): Promise<boolean> {
-  try {
-    const r = await fetch(`${ENDERECO_DA_LOJA}/nocache/facebook-info.php`, { cache: "no-store", signal: AbortSignal.timeout(8_000) });
-    if (!r.ok) return false;
-    return trayMandandoAoMeta(await r.json().catch(() => null));
-  } catch {
-    // Sem resposta, vale o que está configurado: não dá para provar que ela voltou.
-    return false;
-  }
+  const [antiga, appNovo] = await Promise.all([
+    (async () => {
+      try {
+        const r = await fetch(`${ENDERECO_DA_LOJA}/nocache/facebook-info.php`, { cache: "no-store", signal: AbortSignal.timeout(8_000) });
+        if (!r.ok) return false;
+        return trayMandandoAoMeta(await r.json().catch(() => null));
+      } catch {
+        return false;
+      }
+    })(),
+    (async () => {
+      try {
+        const r = await fetch(`${ENDERECO_DA_LOJA}/`, { cache: "no-store", signal: AbortSignal.timeout(8_000) });
+        if (!r.ok) return null;
+        return appDaTrayNaPagina(await r.text(), PIXEL_DA_JK);
+      } catch {
+        return null;
+      }
+    })(),
+  ]);
+  // Sem ler a loja não dá para provar que o app saiu: na dúvida, a Purchase espera
+  // (a CompraPaga segue). Contar em dobro é pior que atrasar uma rodada.
+  return antiga || appNovo !== false;
 }
 
 type LinhaDoPedido = PedidoParaMeta & { sessao: string | null };
