@@ -611,8 +611,16 @@ export function erroGeral(corpo: unknown, status: number): Falha {
   const motivo = Array.isArray(e?.error?.details)
     ? (e.error.details as { reason?: string }[]).map((d) => d?.reason).find((r) => typeof r === "string")
     : undefined;
-  const codigo = detalhe ? codigoDe(detalhe) : (motivo ?? e?.error?.status ?? `HTTP_${status}`);
-  return { codigo, mensagem: (detalhe?.message ?? e?.error?.message ?? `O Google respondeu ${status}.`).slice(0, 300) };
+  // A Data Manager diz o campo recusado em `BadRequest.fieldViolations`; sem
+  // ele, a mensagem geral ("There was a problem with the request.") não diz nada.
+  const violacao = Array.isArray(e?.error?.details)
+    ? (e.error.details as { fieldViolations?: { field?: string; description?: string; reason?: string }[] }[])
+        .flatMap((d) => (Array.isArray(d?.fieldViolations) ? d.fieldViolations : []))
+        .find((v) => v && (v.field || v.description))
+    : undefined;
+  const codigo = detalhe ? codigoDe(detalhe) : (motivo ?? violacao?.reason ?? e?.error?.status ?? `HTTP_${status}`);
+  const mensagem = detalhe?.message ?? (violacao ? `${violacao.field ?? ""}: ${violacao.description ?? ""}` : undefined) ?? e?.error?.message ?? `O Google respondeu ${status}.`;
+  return { codigo, mensagem: mensagem.slice(0, 300) };
 }
 
 /** As violações de campo da Data Manager (`BadRequest.fieldViolations`), pela posição do evento. */
