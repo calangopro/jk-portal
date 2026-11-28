@@ -25,6 +25,10 @@ const dados: DadosDoPlano = {
   mes: "2026-12",
   precoDe: "2026-12-01",
   produtos,
+  referencias: [
+    { id: "r1", tipo: "video", origem: "youtube", url: "https://www.youtube.com/shorts/exemplo1", titulo: "Vídeo de exemplo de aliança", autor: "Canal Exemplo", gancho: "Pessoa mostrando o par na mão", formato: "pessoa_falando", angulo: "desejo", views: 1200000, noArDesde: null, comentariosLidos: 100, comentariosCompra: 18, exemplos: ["quanto custa esse par", "onde compra"], notas: "" },
+    { id: "r2", tipo: "anuncio", origem: "meta_biblioteca", url: "https://www.facebook.com/ads/library/?id=1", titulo: "Anúncio de exemplo", autor: "Loja Exemplo", gancho: "Par de alianças com brinde na caixinha", formato: "estatico_oferta", angulo: "brinde", views: null, noArDesde: "2026-05-01", comentariosLidos: null, comentariosCompra: null, exemplos: [], notas: "No ar há meses." },
+  ],
   pecas,
   pendencias: [
     { id: "a", grupo: "1. Posse e acesso", titulo: "Conferir a posse da conta de anúncios", detalhe: "Exemplo de detalhe.", feita: true, feitaPor: "Tráfego", feitaEm: null },

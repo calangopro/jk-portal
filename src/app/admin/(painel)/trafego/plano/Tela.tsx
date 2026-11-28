@@ -5,15 +5,16 @@ import { useMemo, useState, useTransition } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
   Check, ChevronDown, Clapperboard, Factory, GalleryHorizontal, Gift, Hand, Heart, Image as IconeImagem, LayoutGrid, Laugh,
-  ListChecks, LoaderCircle, MapPin, MessageCircleQuestion, Mic, Plus, Sparkles, Store, Target, Trash2, Wand2, Zap,
+  ExternalLink, ListChecks, LoaderCircle, MapPin, MessageCircleQuestion, Mic, Plus, Sparkles, Store, Target, Trash2, Wand2, Zap,
 } from "lucide-react";
 import { COR_DO_TOM, type Tom } from "@/lib/painel/tons";
 import {
   ANGULOS, ESTADOS, FORMATOS, NOME_DA_EXIGENCIA, NOME_DA_PERSONA, NOME_DO_LUGAR, NOME_DO_PAPEL, estruturaSugerida, exigenciasQueFaltam,
-  medirDiversidade, montarPlano, pautaDeGravacao, proximoEstadoDaPeca, reais,
+  medirDiversidade, montarPlano, pautaDeGravacao, proximoEstadoDaPeca, reais, referenciasParecidas,
   type Configuracao, type EstadoDaPeca, type FormatoId, type PapelDoProduto, type PecaParaMedir, type PecaSugerida, type ProdutoDoPlano,
 } from "@/lib/trafego/plano";
-import type { DadosDoPlano, PecaSalva, Resultado } from "@/lib/trafego/plano-dados";
+import type { DadosDoPlano, PecaSalva, Referencia, Resultado } from "@/lib/trafego/plano-dados";
+import { Mockup } from "./Mockup";
 import { BotaoCopiar } from "../../bio/LinksParaDivulgar";
 
 /**
@@ -34,7 +35,7 @@ export type AcoesDoPlano = {
   arquivar: (id: string) => Promise<Resultado>;
 };
 
-type Aba = "pendencias" | "estrutura" | "pecas" | "gravacao" | "biblioteca";
+type Aba = "pendencias" | "estrutura" | "pecas" | "gravacao" | "referencias" | "biblioteca";
 
 const ICONE_DO_FORMATO: Record<FormatoId, LucideIcon> = {
   pessoa_falando: Mic,
@@ -412,20 +413,15 @@ function Gerador({ dados, inicio, acoes, aberto }: { dados: DadosDoPlano; inicio
 
       <div className="mt-5 grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[1fr_20rem]">
         <div className="min-w-0">
-          <p className="text-xs font-bold text-ink">Prévia: {plano.length} peças</p>
-          <ol className="mt-2 grid grid-cols-1 gap-1.5">
+          <p className="text-xs font-bold text-ink">Prévia: {plano.length} peças <span className="font-normal text-muted">(o visual é só ideia: o cenário é de exemplo, o texto e o preço são os da peça)</span></p>
+          <ol className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
             {plano.map((p) => {
               const f = formatoDe(p.formato);
-              const Icone = ICONE_DO_FORMATO[p.formato];
               return (
-                <li key={p.codigo} className="flex min-w-0 items-start gap-2.5 rounded-[10px] border border-border bg-white px-3 py-2">
-                  <span className="painel-selo mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-[8px]"><Icone size={14} aria-hidden /></span>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold leading-snug text-ink [overflow-wrap:anywhere]">“{p.gancho}”</p>
-                    <p className="mt-0.5 text-[0.7rem] text-muted">
-                      <span className="font-mono">{p.codigo}</span> · {f.nome} · {anguloDe(p.angulo)?.nome} · {p.produtoNome || "sem produto"} · semana {p.semana}
-                    </p>
-                  </div>
+                <li key={p.codigo} className="min-w-0">
+                  <Mockup formato={p.formato} gancho={p.gancho} produto={p.produtoNome} preco={produtos.find((x) => x.trayId === p.produtoTrayId)?.preco} largura={150} />
+                  <p className="mt-1.5 font-mono text-[0.68rem] font-bold text-ink">{p.codigo}</p>
+                  <p className="text-[0.68rem] leading-snug text-muted">{f.nome} · {anguloDe(p.angulo)?.nome} · semana {p.semana}</p>
                 </li>
               );
             })}
@@ -456,9 +452,10 @@ function Gerador({ dados, inicio, acoes, aberto }: { dados: DadosDoPlano; inicio
   );
 }
 
-function CartaoDaPeca({ p, acoes }: { p: PecaSalva; acoes: AcoesDoPlano }) {
+function CartaoDaPeca({ p, acoes, preco, referencias }: { p: PecaSalva; acoes: AcoesDoPlano; preco: number | null; referencias: Referencia[] }) {
   const router = useRouter();
   const [aberto, setAberto] = useState(false);
+  const [grande, setGrande] = useState(false);
   const [estado, setEstado] = useState<EstadoDaPeca>(p.estado);
   const [notas, setNotas] = useState(p.notas);
   const [erro, setErro] = useState<string | null>(null);
@@ -486,9 +483,12 @@ function CartaoDaPeca({ p, acoes }: { p: PecaSalva; acoes: AcoesDoPlano }) {
   return (
     <li className="glass min-w-0 rounded-[16px] p-3.5">
       <div className="flex min-w-0 items-start gap-3">
-        <span className="painel-selo grid h-9 w-9 shrink-0 place-items-center rounded-[10px]"><Icone size={17} aria-hidden /></span>
+        <button type="button" onClick={() => setGrande(true)} className="shrink-0 rounded-[14px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--setor)]" aria-label={`Ver o exemplo de ${p.codigo} grande`}>
+          <Mockup formato={p.formato} gancho={p.gancho} produto={p.produtoNome} preco={preco} largura={116} />
+        </button>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
+            <Icone size={14} className="text-[var(--setor)]" aria-hidden />
             <span className="font-mono text-[0.72rem] font-bold text-ink">{p.codigo}</span>
             <Selo tom={TOM_DO_ESTADO[estado]}>{NOME_DO_ESTADO[estado]}</Selo>
             <span className="text-[0.68rem] text-muted">semana {p.semana} · {p.ondeRoda === "remarketing" ? "remarketing" : p.ondeRoda === "teste" ? "teste" : "vendas"}</span>
@@ -498,6 +498,15 @@ function CartaoDaPeca({ p, acoes }: { p: PecaSalva; acoes: AcoesDoPlano }) {
         </div>
       </div>
 
+      {grande ? (
+        <div className="fixed inset-0 z-[80] grid place-items-center bg-black/70 p-4" role="dialog" aria-modal="true" aria-label={`Exemplo de ${p.codigo}`} onClick={() => setGrande(false)} onKeyDown={(e) => e.key === "Escape" && setGrande(false)}>
+          <div className="grid justify-items-center gap-3" onClick={(e) => e.stopPropagation()}>
+            <Mockup formato={p.formato} gancho={p.gancho} produto={p.produtoNome} preco={preco} largura={typeof window === "undefined" ? 300 : Math.round(Math.min(320, window.innerWidth - 48, ((window.innerHeight - 150) * 9) / 16))} prioridade />
+            <p className="max-w-xs text-center text-xs text-white/80">O cenário é de exemplo, gerado por IA, só para dar a ideia. O texto e o preço são os da peça.</p>
+            <button type="button" autoFocus onClick={() => setGrande(false)} className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-ink">Fechar</button>
+          </div>
+        </div>
+      ) : null}
       {r ? (
         <div className="mt-3 grid grid-cols-3 gap-2 rounded-[12px] bg-black/[0.03] p-2 text-center">
           <div><p className="text-[0.62rem] font-bold uppercase text-muted">Gasto</p><p className="text-sm font-bold text-ink">{reais(r.gasto)}</p></div>
@@ -548,6 +557,21 @@ function CartaoDaPeca({ p, acoes }: { p: PecaSalva; acoes: AcoesDoPlano }) {
             <p className="min-w-0 text-xs text-muted">Nome do anúncio: <span className="font-mono text-ink">{p.codigo} | {f.nome}</span></p>
             <BotaoCopiar valor={`${p.codigo} | ${f.nome}`} />
           </div>
+          {referencias.length ? (
+            <div>
+              <p className="text-xs font-bold text-ink">Referências parecidas</p>
+              <ul className="mt-1 grid grid-cols-1 gap-1">
+                {referencias.map((r) => (
+                  <li key={r.id}>
+                    <a href={r.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-start gap-1 text-xs text-[var(--setor)] hover:underline">
+                      <ExternalLink size={12} className="mt-0.5 shrink-0" aria-hidden />
+                      <span className="[overflow-wrap:anywhere]">{r.autor ? `${r.autor}: ` : ""}{r.gancho || r.titulo}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
           <label className="grid gap-1 text-xs font-bold text-ink">
             Notas
             <textarea
@@ -604,7 +628,7 @@ function Pecas({ dados, inicio, acoes }: { dados: DadosDoPlano; inicio: number; 
             ))}
           </div>
           <ul className="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-2">
-            {vistas.map((p) => <CartaoDaPeca key={p.id} p={p} acoes={acoes} />)}
+            {vistas.map((p) => <CartaoDaPeca key={p.id} p={p} acoes={acoes} preco={dados.produtos.find((x) => x.trayId === p.produtoTrayId)?.preco ?? null} referencias={referenciasParecidas(dados.referencias, p.formato, p.angulo)} />)}
           </ul>
         </>
       ) : null}
@@ -677,9 +701,13 @@ function Gravacao({ dados }: { dados: DadosDoPlano }) {
               {g.pecas.map((p) => {
                 const f = formatoDe(p.formato);
                 return (
-                  <li key={p.id} className="min-w-0 border-l-2 border-[var(--setor)] pl-3">
-                    <p className="text-sm font-semibold text-ink [overflow-wrap:anywhere]">“{p.gancho}”</p>
-                    <p className="text-xs text-muted"><span className="font-mono">{p.codigo}</span> · {f.nome} · {f.duracao} · {p.produtoNome || "sem produto"}</p>
+                  <li key={p.id} className="flex min-w-0 items-start gap-3">
+                    <Mockup formato={p.formato} gancho={p.gancho} produto={p.produtoNome} largura={72} />
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-ink [overflow-wrap:anywhere]">“{p.gancho}”</p>
+                      <p className="text-xs text-muted"><span className="font-mono">{p.codigo}</span> · {f.nome} · {f.duracao} · {p.produtoNome || "sem produto"}</p>
+                      <p className="mt-1 text-xs leading-snug text-ink/80">{p.roteiro[0]}</p>
+                    </div>
                   </li>
                 );
               })}
@@ -687,6 +715,87 @@ function Gravacao({ dados }: { dados: DadosDoPlano }) {
           </section>
         );
       })}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Referências
+// ---------------------------------------------------------------------------
+
+/** Há quanto tempo um anúncio está no ar, em palavras. Anúncio antigo ainda ativo costuma ser o que vende. */
+function tempoNoAr(desde: string | null): string | null {
+  if (!desde) return null;
+  const dias = Math.floor((Date.now() - Date.parse(`${desde}T12:00:00-03:00`)) / 86_400_000);
+  if (dias < 0) return null;
+  if (dias < 31) return `${dias} dias no ar`;
+  const meses = Math.floor(dias / 30.4);
+  return meses < 24 ? `${meses} ${meses === 1 ? "mês" : "meses"} no ar` : `${Math.floor(meses / 12)} anos no ar`;
+}
+
+const milhar = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mi` : n >= 1000 ? `${Math.round(n / 1000)} mil` : String(n));
+
+function Referencias({ refs }: { refs: Referencia[] }) {
+  const anuncios = refs.filter((r) => r.tipo === "anuncio");
+  const videos = refs.filter((r) => r.tipo === "video");
+  const Chips = ({ r }: { r: Referencia }) => (
+    <div className="mt-2 flex flex-wrap gap-1">
+      {r.formato && FORMATOS.some((f) => f.id === r.formato) ? <Selo tom="neutro">{formatoDe(r.formato as FormatoId).nome}</Selo> : null}
+      {r.angulo && anguloDe(r.angulo) ? <Selo tom="neutro">{anguloDe(r.angulo)!.nome}</Selo> : null}
+    </div>
+  );
+  return (
+    <div className="grid min-w-0 grid-cols-1 gap-5">
+      <p className="text-sm text-muted">
+        O que o mercado de alianças está rodando e o que viraliza. É material de outras lojas: serve para tirar ideia de formato e de gancho, nunca para copiar arte ou texto.
+      </p>
+      <section className="min-w-0">
+        <h3 className="mb-2 text-sm font-bold text-ink">Vídeos que viralizaram ({videos.length})</h3>
+        {videos.length === 0 ? <p className="text-xs text-muted">A pesquisa dos Shorts ainda não entrou.</p> : null}
+        <ul className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {videos.map((r) => {
+            const pct = r.comentariosLidos ? Math.round(((r.comentariosCompra ?? 0) / r.comentariosLidos) * 100) : null;
+            return (
+              <li key={r.id} className="glass min-w-0 rounded-[16px] p-4">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {r.views != null ? <span className="rounded-full bg-[var(--setor)] px-2 py-0.5 text-xs font-bold text-white">{milhar(r.views)} views</span> : null}
+                  {pct != null ? <Selo tom={pct >= 15 ? "bom" : pct >= 5 ? "atencao" : "neutro"}>{pct}% querem comprar</Selo> : null}
+                </div>
+                <a href={r.url} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex items-start gap-1 text-sm font-semibold text-ink hover:underline">
+                  <span className="[overflow-wrap:anywhere]">{r.titulo}</span> <ExternalLink size={13} className="mt-1 shrink-0" aria-hidden />
+                </a>
+                <p className="text-[0.7rem] text-muted">{r.autor}</p>
+                {r.gancho ? <p className="mt-1 text-xs leading-snug text-ink/85">{r.gancho}</p> : null}
+                {r.exemplos.length ? (
+                  <ul className="mt-2 space-y-0.5 text-[0.72rem] italic leading-snug text-muted">
+                    {r.exemplos.map((e) => <li key={e}>“{e}”</li>)}
+                  </ul>
+                ) : null}
+                <Chips r={r} />
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+      <section className="min-w-0">
+        <h3 className="mb-2 text-sm font-bold text-ink">Anúncios no ar na Biblioteca do Meta ({anuncios.length})</h3>
+        <ul className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {anuncios.map((r) => (
+            <li key={r.id} className="glass min-w-0 rounded-[16px] p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm font-bold text-ink">{r.autor}</p>
+                {tempoNoAr(r.noArDesde) ? <Selo tom={(Date.now() - Date.parse(r.noArDesde!)) / 86_400_000 > 90 ? "bom" : "neutro"}>{tempoNoAr(r.noArDesde)}</Selo> : null}
+              </div>
+              <p className="mt-1 text-xs leading-snug text-ink/85 [overflow-wrap:anywhere]">“{r.gancho}”</p>
+              {r.notas ? <p className="mt-1 text-[0.7rem] leading-snug text-muted">{r.notas}</p> : null}
+              <Chips r={r} />
+              <a href={r.url} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[var(--setor)] hover:underline">
+                Abrir na Biblioteca <ExternalLink size={12} aria-hidden />
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
     </div>
   );
 }
@@ -704,7 +813,9 @@ function Biblioteca() {
           {FORMATOS.map((f) => {
             const Icone = ICONE_DO_FORMATO[f.id];
             return (
-              <li key={f.id} className="glass min-w-0 rounded-[16px] p-4">
+              <li key={f.id} className="glass flex min-w-0 gap-3 rounded-[16px] p-4">
+                <Mockup formato={f.id} gancho={(ANGULOS.find((a) => a.formatos[0] === f.id) ?? ANGULOS.find((a) => a.formatos.includes(f.id)))?.ganchos[0].replace(/\{\w+\}/g, "...") ?? f.nome} largura={96} />
+                <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2.5">
                   <span className="painel-selo grid h-9 w-9 shrink-0 place-items-center rounded-[10px]"><Icone size={17} aria-hidden /></span>
                   <div className="min-w-0">
@@ -714,6 +825,7 @@ function Biblioteca() {
                 </div>
                 <p className="mt-2 text-xs leading-snug text-ink/85">{f.porQue}</p>
                 {f.naConta ? <p className="mt-2 rounded-[10px] p-2 text-[0.7rem] leading-snug" style={{ background: COR_DO_TOM.bom.fundo, color: COR_DO_TOM.bom.texto }}>Na conta: {f.naConta}</p> : null}
+                </div>
               </li>
             );
           })}
@@ -753,6 +865,7 @@ export function TelaDoPlano({ dados, inicio, acoes }: { dados: DadosDoPlano; ini
     { id: "estrutura", nome: "Estrutura", Icone: Target },
     { id: "pecas", nome: "Peças", Icone: Clapperboard, conta: dados.pecas.filter((p) => p.estado === "a_fazer").length },
     { id: "gravacao", nome: "Gravação", Icone: Mic },
+    { id: "referencias", nome: "Referências", Icone: ExternalLink, conta: dados.referencias.length },
     { id: "biblioteca", nome: "Formatos e ângulos", Icone: LayoutGrid },
   ];
 
@@ -785,6 +898,7 @@ export function TelaDoPlano({ dados, inicio, acoes }: { dados: DadosDoPlano; ini
       {aba === "estrutura" ? <Estrutura mes={dados.mes} /> : null}
       {aba === "pecas" ? <Pecas dados={dados} inicio={inicio} acoes={acoes} /> : null}
       {aba === "gravacao" ? <Gravacao dados={dados} /> : null}
+      {aba === "referencias" ? <Referencias refs={dados.referencias} /> : null}
       {aba === "biblioteca" ? <Biblioteca /> : null}
     </div>
   );

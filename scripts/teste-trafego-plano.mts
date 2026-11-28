@@ -3,10 +3,10 @@
  * diversidade, os ângulos travados, os textos e o menu. Roda sem banco:
  *   node --experimental-strip-types scripts/teste-trafego-plano.mts
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import {
   ANGULOS, FORMATOS, casaComOCodigo, estruturaSugerida, exigenciasQueFaltam, medirDiversidade, montarPlano, nomeCurto,
-  papelSugerido, pautaDeGravacao, proximoEstadoDaPeca, type Configuracao, type ProdutoDoPlano,
+  papelSugerido, pautaDeGravacao, cenarioDoFormato, referenciasParecidas, proximoEstadoDaPeca, type Configuracao, type ProdutoDoPlano,
 } from "../src/lib/trafego/plano.ts";
 import { SETORES } from "../src/lib/painel/setores.ts";
 
@@ -78,6 +78,12 @@ confere("vídeo passa pela gravação", proximoEstadoDaPeca("a_fazer", "pessoa_f
 confere("no ar não anda sozinho", proximoEstadoDaPeca("no_ar", "pessoa_falando") === null);
 confere("código casa no começo do nome", casaComOCodigo("dez03-cxp-tam | raquel v2", "DEZ03-CXP-TAM") && !casaComOCodigo("v2 DEZ03-CXP-TAM", "DEZ03-CXP-TAM"));
 confere("pauta só com vídeo a fazer", pautaDeGravacao(plano).every((g) => g.pecas.every((p) => FORMATOS.find((f) => f.id === p.formato)?.tipo === "video")));
+
+console.log("Cenários e referências");
+confere("todo formato tem a imagem de exemplo", FORMATOS.every((f) => existsSync(new URL(`../public${cenarioDoFormato(f.id).src}`, import.meta.url))));
+const refs = [{ formato: "meme", angulo: "desejo" }, { formato: "estatico_oferta", angulo: "brinde" }, { formato: "meme", angulo: "tamanho" }, { formato: "carrossel_educativo", angulo: "prata_950" }];
+const par = referenciasParecidas(refs, "meme", "desejo");
+confere("referência de mesmo formato e ângulo vem primeiro", par[0] === refs[0] && par.length === 2);
 
 console.log("Menu e tela");
 confere("a tela está no setor Tráfego", SETORES.some((s) => s.id === "trafego" && s.itens.some((i) => i.href === "/admin/trafego/plano" && i.area === "trafego")));

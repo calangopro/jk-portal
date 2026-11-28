@@ -1004,3 +1004,24 @@ export const NOME_DO_LUGAR: Record<Formato["onde"], string> = {
   edicao: "Só edição",
   qualquer: "Em qualquer lugar",
 };
+
+// ---------------------------------------------------------------------------
+// Cenário de cada formato (o visual de exemplo)
+// ---------------------------------------------------------------------------
+
+/**
+ * A imagem de exemplo de cada formato, gerada no Magnific em 28/11/2026 só para
+ * dar a ideia do visual (não é foto da JK nem de produto da JK). Fica em
+ * `public/trafego/cenarios/`. A tela põe por cima o gancho, o preço e o botão,
+ * para o texto sempre bater com a peça e com o preço da loja.
+ */
+export function cenarioDoFormato(id: FormatoId): { src: string; largura: number; altura: number } {
+  const deitado = id === "estatico_oferta" || id === "carrossel_educativo" || id === "maos_do_casal";
+  return { src: `/trafego/cenarios/${id}.webp`, largura: 720, altura: deitado ? 894 : 1274 };
+}
+
+/** Referências que se parecem com a peça: mesmo formato ou mesmo ângulo, as de mesmo formato e ângulo primeiro. */
+export function referenciasParecidas<T extends { formato: string | null; angulo: string | null }>(refs: T[], formato: FormatoId, angulo: AnguloId, limite = 3): T[] {
+  const nota = (r: T) => (r.formato === formato ? 2 : 0) + (r.angulo === angulo ? 1 : 0);
+  return refs.filter((r) => nota(r) > 0).sort((a, b) => nota(b) - nota(a)).slice(0, limite);
+}

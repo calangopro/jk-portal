@@ -47,8 +47,27 @@ export type Pendencia = {
   feitaEm: string | null;
 };
 
+export type Referencia = {
+  id: string;
+  tipo: "anuncio" | "video";
+  origem: string;
+  url: string;
+  titulo: string;
+  autor: string;
+  gancho: string;
+  formato: string | null;
+  angulo: string | null;
+  views: number | null;
+  noArDesde: string | null;
+  comentariosLidos: number | null;
+  comentariosCompra: number | null;
+  exemplos: string[];
+  notas: string;
+};
+
 export type DadosDoPlano = {
   mes: string;
+  referencias: Referencia[];
   pecas: PecaSalva[];
   pendencias: Pendencia[];
   produtos: ProdutoDoPlano[];
@@ -118,10 +137,11 @@ export async function lerPlano(admin: SupabaseClient, mes: string): Promise<Dado
   const inicio = `${mes}-01`;
   const hoje = hojeEmSaoPaulo();
   const precoDe = hoje > inicio ? hoje : inicio;
-  const [pecasR, pendR, produtos] = await Promise.all([
+  const [pecasR, pendR, produtos, refsR] = await Promise.all([
     admin.from("trafego_plano_pecas").select("*").eq("mes", inicio).neq("estado", "descartado").order("codigo"),
     admin.from("trafego_pendencias").select("*").eq("arquivada", false).order("grupo").order("ordem"),
     produtosDoPlano(admin, precoDe),
+    admin.from("trafego_referencias").select("*").order("tipo").order("views", { ascending: false, nullsFirst: false }).order("no_ar_desde").limit(200),
   ]);
   const linhas = (pecasR.data ?? []) as LinhaPeca[];
   const pend = (pendR.data ?? []) as { id: string; grupo: string; titulo: string; detalhe: string | null; feita: boolean; feita_por: string | null; feita_em: string | null }[];
@@ -152,8 +172,31 @@ export async function lerPlano(admin: SupabaseClient, mes: string): Promise<Dado
     }
   }
 
+  type LinhaRef = {
+    id: string; tipo: string; origem: string; url: string; titulo: string; autor: string | null; gancho: string | null; formato: string | null; angulo: string | null;
+    views: number | null; no_ar_desde: string | null; comentarios_lidos: number | null; comentarios_compra: number | null; exemplos: string[] | null; notas: string | null;
+  };
+  const referencias: Referencia[] = ((refsR.data ?? []) as LinhaRef[]).map((r) => ({
+    id: r.id,
+    tipo: r.tipo === "video" ? "video" : "anuncio",
+    origem: r.origem,
+    url: r.url,
+    titulo: r.titulo,
+    autor: r.autor ?? "",
+    gancho: r.gancho ?? "",
+    formato: r.formato,
+    angulo: r.angulo,
+    views: r.views == null ? null : Number(r.views),
+    noArDesde: r.no_ar_desde,
+    comentariosLidos: r.comentarios_lidos,
+    comentariosCompra: r.comentarios_compra,
+    exemplos: r.exemplos ?? [],
+    notas: r.notas ?? "",
+  }));
+
   return {
     mes,
+    referencias,
     precoDe,
     produtos,
     pecas: linhas
