@@ -24,6 +24,35 @@ página da loja e segura a Purchase quando o script do app está lá com o nosso
 pixel (`appDaTrayNaPagina` em `src/lib/meta/compra.ts`). Sem conseguir ler a
 loja, a Purchase espera e a CompraPaga segue.
 
+**O que foi feito em 28/11, na ordem** (horário de São Paulo):
+
+1. 19h50, amostra salva (prints e números).
+2. 19h54, catálogo do Meta: a fonte "Feed 13/01/2025" passou a ler
+   `/guias/api/catalogo/meta.xml` (709 atualizados, 5 sem foto removidos, 0
+   falhas). O endereço antigo da Tray está em `site_settings`, chave
+   `meta:catalogo_antes_da_virada`, para voltar.
+3. 19h55, trava do app novo no ar (calangopro/jk-portal#187).
+4. Envio do servidor em **teste** (código TEST16681, com os últimos 7 dias).
+5. 19h59, app Meta Pixel da Tray desconectado e versão 31 do GTM publicada
+   ("31 - Pixel do Meta da loja pelo GTM, app da Tray desligado"). O script da
+   Tray saiu da loja e o PageView do GTM dispara uma vez por página.
+6. Google: retirada dos cancelados validada (200, só CONVERSION_NOT_FOUND),
+   rotina no relógio (0136) e ligada ainda em validação.
+
+**Duas coisas que só apareceram na hora:**
+
+- **A loja da Tray fica em cache por até 4 horas** (CDN Azion,
+  `cache-control: max-age=14400`). Página guardada antes da virada ainda traz
+  o script do app da Tray, que continua mandando PageView e ViewHome pelo
+  `meta-ads.tray.net.br` (visto em Eventos de teste como "Integração de
+  parceiros"). Nessas páginas o PageView conta duas vezes até o cache vencer.
+  O fechamento não é guardado, então a compra não dobra. A trava do servidor
+  também lê a home guardada: a Purchase do painel fica em pausa até o cache
+  vencer, e a do navegador (GTM) segue.
+- **A CompraPaga sem navegador não aparece em Eventos de teste** (vai como
+  `system_generated`). A prova de que chegou é o `fbtrace` em `meta_envios`:
+  as 49 da primeira rodada em teste voltaram com ele.
+
 Mesmo com o app novo, a decisão continua: o app depende de um serviço só da
 Tray (o navegador e o "servidor" caem juntos, como de 15 a 19/11), conta o
 pedido criado e não deixa desduplicar. O pixel passa para o GTM e a compra
