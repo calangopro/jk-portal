@@ -1,0 +1,139 @@
+# Medição: como estava em 28/11/2026, antes da virada
+
+Retrato tirado às 19h50 de 28/11/2026, antes de tirar o Meta e o Google da Tray
+(cartão 87, `docs/medicao-pelo-painel.md`). Serve para comparar daqui a 7, 30 e
+90 dias: o que mudou na contagem, na qualidade e na atribuição. Os prints estão
+em [`medicao-base-2026-11-28/`](medicao-base-2026-11-28/). Nenhum dado de
+cliente aparece neles.
+
+Período padrão dos números: **31/10 a 27/11/2026 (28 dias)**, o mesmo do
+Gerenciador de Eventos.
+
+## 1. Meta (pixel 364357034958645)
+
+**Quem manda:** o app novo "Meta Pixel" da Tray (Marketing → Meta Pixel,
+"Conectado"), que entrou por volta de 20/11 no lugar da integração antiga
+"Facebook e Instagram", caída em 15/11. Print `04-tray-app-meta-pixel.jpg`.
+
+| O que | Como estava |
+|---|---|
+| Eventos por dia | cerca de 20 mil; **de 15 a 19/11 caiu para 400 a 700** (a loja ficou cinco dias sem mandar quase nada) e voltou em 20/11 (print `01`) |
+| Compra (Purchase) | **537 eventos em 28 dias**, qualidade 9,1, usada por 6 conjuntos (print `02`) |
+| Pedidos da loja no mesmo período | **336 criados, 220 pagos**. R$ 201.329 criados, R$ 87.706 pagos |
+| Leitura | o Meta recebeu **1,6 Purchase por pedido criado e 2,4 por pedido pago**. A Purchase da Tray dispara no pedido CRIADO (pago ou não) e repete |
+| CompraPaga | 15 eventos, o último há 25 dias, de antes do envio do painel existir. Nenhum envio do painel |
+| Lead | 100 eventos pela API de Conversões do painel, qualidade 9,0 |
+| Qualidade dos outros eventos | PageView 6,1; ViewContent 6,1; AddToCart 6,7; InitiateCheckout 8,2 |
+| Diagnóstico | 1 aviso: domínio novo mandando dados, `fb.com` (print `03`) |
+
+**Como o app novo da Tray funciona** (lido no script
+`script-suite-mkt.tray.com.br/meta-ads/static/meta-ads-pixel.min.js`):
+
+- O pixel do navegador e a "API de Conversões" saem os DOIS do navegador do
+  cliente. O envio ao Meta passa por `meta-ads.tray.net.br`, um servidor da
+  Tray. Se esse serviço cai, param as duas pernas juntas.
+- O `event_id` é um hash de um número aleatório, do cliente, do endereço, do
+  nome do evento e da hora. Não é reproduzível: ninguém fora da Tray consegue
+  desduplicar com ele.
+- A Purchase dispara na página de pedido feito (`EasyCheckout_OrderPlaced`),
+  com o número do pedido em `order_id`.
+- O endpoint antigo `/nocache/facebook-info.php` continua respondendo
+  `authentication_error` (resposta de 28/11 19h55). A trava do painel olhava
+  só ele, e por isso não enxergava o app novo.
+
+## 2. Catálogo do Meta (790415284815232, "Products for JK Alianças")
+
+- É do portfólio da JK (não da Tray).
+- Duas fontes principais, as duas da Tray, as duas com 714 produtos e "Tudo
+  certo": `tray-xml-feed` (do app novo, lido 00h03) e "Feed 13/01/2025" (o
+  arquivo antigo, lido 19h17). Print `05`.
+- O arquivo do painel, conferido no mesmo dia com `npm run verificar:catalogo`:
+  709 itens, todos iguais em preço, promoção, link, foto, código e marca. Os 5
+  que faltam são produtos sem foto (o Meta recusa). 38 descrições diferem por
+  causa conhecida.
+
+## 3. Google
+
+**Google Ads (135-588-7754)**, conversões de 01/09 a 12/11 (print `07`):
+
+| Ação | Estado | Otimização | Conversões | Valor |
+|---|---|---|---|---|
+| Conversão automática tray, Não Remover (1776189228867) | Ativa | **Principal** | 263,58 | R$ 136.488 |
+| Conversão automática Tray, Não remover (1729622898665) | **Configuração incorreta** | Secundária | 0 | 0 |
+| Calls from ads | Ativa | Secundária | 41 | 41 |
+| Visitas à loja | **Requer atenção** | Principal | 308,72 | 308,72 |
+| Android installs, Conversation started | Pendentes | Secundária | 0 | 0 |
+
+- Nenhuma ação "Compra paga". A conta de serviço do painel já é Padrão.
+- O Google conta pedido criado: no mesmo período a loja recebeu bem menos do
+  que os R$ 136 mil (ver a proporção criado e pago do Meta acima).
+- Envio pelo painel (`google:conversoes`): desligado e em validação.
+
+**Merchant Center (5340083361)** (print `06`):
+
+- Fonte principal: "Feed n8n (Tray API), Conversity", arquivo por URL, 953
+  produtos, lido às 00h00. **Depende do n8n da Conversity**, que o painel
+  decidiu não usar.
+- 984 aprovados, 13 limitados, 5 reprovados.
+- Fonte "Content API" com 0 produtos.
+
+**GA4 (G-9V89YVR635):** vem da integração nativa da Tray.
+
+## 4. UTMs e origem
+
+**Etiqueta da Tray nos pedidos de 31/10 a 27/11** (`tray_pedidos.utm_source`):
+
+| Origem | Pedidos | Pagos |
+|---|---|---|
+| (vazio) | 181 | 111 |
+| 1-Google Ads | 73 | 53 |
+| ig | 38 | 26 |
+| chatgpt.com | 17 | 13 |
+| whatsapp | 12 | 7 |
+| meta | 8 | 5 |
+| Pinterest | 5 | 3 |
+| ig_Instagram_Reels | 1 | 1 |
+| `{{site_source_name}}` | 1 | 1 |
+
+Problemas: **54% dos pedidos sem etiqueta**; o Meta aparece com quatro nomes
+(`ig`, `meta`, `ig_Instagram_Reels` e a macro não trocada
+`{{site_source_name}}`).
+
+**Chegadas anotadas pelo coletor nos últimos 14 dias** (`origem_toques`),
+fonte e mídia dos anúncios e da bio do Meta:
+
+| source / medium | Chegadas |
+|---|---|
+| ig / paid | 5.482 |
+| meta / cpc | 2.473 |
+| ig / social (bio) | 2.342 |
+| fb / paid | 1.653 |
+| ig / paid_bio | 273 |
+| meta / cpc_bio | 154 |
+| catalogo_meta / (vazio) | 99 |
+| fb-SiteLink / paid | 92 |
+| ig_Instagram_Reels / cpm | 52 |
+| ig_Instagram_Stories / cpm | 18 |
+| ig_Instagram_Feed / cpm | 13 |
+| fb_Facebook_Mobile_Feed / cpm | 6 |
+
+O padrão (tela Links e UTMs) é `{{site_source_name}}` / `paid`. Fora dele:
+`meta/cpc`, `fb-SiteLink`, as quatro com o posicionamento e `cpm`.
+
+- `utm_content` com texto fixo em vez do nome do anúncio:
+  `cat_silver_who_are_we_25` (2.537 chegadas) e `cat_winner_who_are_we_25` (90).
+- Chegadas pagas com código do anúncio: 10.136 de 10.150 (quase todas). O que
+  falta é padronizar os nomes, não o código.
+- Canais em 14 dias: direto 15.996, Meta 12.940, outro 8.062, Google Ads 6.696,
+  Google orgânico 5.148, IA 554.
+
+## 5. Como comparar depois
+
+- Purchase por pedido criado, no Gerenciador de Eventos, contra
+  `select count(*) from tray_pedidos where dia between ...` (meta: 1,0).
+- CompraPaga contra pedidos pagos (meta: igual).
+- Dias seguidos sem evento no gráfico (meta: nenhum).
+- Qualidade da Purchase (hoje 9,1) e da desduplicação.
+- Pedidos sem etiqueta (hoje 54%) e nomes fora do padrão nas chegadas.
+- Google: conversões contra pedidos pagos, e a "Compra paga" recebendo.
+- Merchant: fonte principal sem depender do n8n.

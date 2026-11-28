@@ -7,7 +7,7 @@
  */
 import {
   ESPERA_DA_COMPRA_MS, MAXIMO_DE_TENTATIVAS, PRAZO_DO_META_MS, dadosDaCompra, dadosDoCliente, decidir, fbcDoClique, idDoEvento,
-  normalizarCidade, normalizarEmail, normalizarNome, normalizarTelefone, normalizarUf, quandoFoiPago, sha256, trayMandandoAoMeta,
+  normalizarCidade, normalizarEmail, normalizarNome, normalizarTelefone, normalizarUf, quandoFoiPago, sha256, trayMandandoAoMeta, appDaTrayNaPagina,
   type PedidoParaMeta,
 } from "../src/lib/meta/compra.ts";
 
@@ -137,6 +137,11 @@ console.log("A Tray voltou?");
 confere("com erro de aplicativo, não", !trayMandandoAoMeta({ pixel: "364357034958645", authentication_error: "Error validating application. Application has been deleted." }));
 confere("sem erro e com pixel, sim", trayMandandoAoMeta({ pixel: "364357034958645", authentication_error: "" }));
 confere("resposta estranha, não", !trayMandandoAoMeta("html de erro"));
+const tagDoApp = '<script src="https://script-suite-mkt.tray.com.br/meta-ads/static/meta-ads-pixel.min.js?pixel=364357034958645&x=1" async></script>';
+confere("app novo da Tray com o nosso pixel na página, sim", appDaTrayNaPagina(`<html><head>${tagDoApp}</head></html>`, "364357034958645"));
+confere("script da Tray com outro pixel, não", !appDaTrayNaPagina(tagDoApp.replace("364357034958645", "111"), "364357034958645"));
+confere("página sem o script, não", !appDaTrayNaPagina("<html><script src=\"https://connect.facebook.net/en_US/fbevents.js\"></script></html>", "364357034958645"));
+confere("pixel no texto, fora do script da Tray, não", !appDaTrayNaPagina("<p>364357034958645</p>", "364357034958645"));
 
 console.log("");
 if (falhas) {

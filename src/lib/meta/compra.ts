@@ -278,3 +278,18 @@ export function trayMandandoAoMeta(resposta: unknown): boolean {
   const r = resposta as { pixel?: unknown; authentication_error?: unknown };
   return Boolean(r.pixel) && !r.authentication_error;
 }
+
+/**
+ * O app novo "Meta Pixel" da Tray (no ar desde 20/11/2026) está na loja com o
+ * pixel da JK? Ele não passa pelo `facebook-info.php` da integração antiga:
+ * entra como `<script src="https://script-suite-mkt.tray.com.br/meta-ads/...">`
+ * com o número do pixel no endereço, e manda Purchase pelo navegador e por um
+ * servidor da Tray com `event_id` aleatório. Com ele na página, a Purchase do
+ * painel contaria a compra duas vezes. Script sem o nosso pixel não conta: é o
+ * que deixa a trava soltar depois que o app for desconectado.
+ */
+export function appDaTrayNaPagina(html: string, pixel: string): boolean {
+  if (!html || !pixel) return false;
+  const scripts = html.match(/script-suite-mkt\.tray\.com\.br\/meta-ads\/[^"'\s>]*/gi) ?? [];
+  return scripts.some((s) => s.includes(pixel));
+}
