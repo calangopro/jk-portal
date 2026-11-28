@@ -257,6 +257,8 @@ console.log("Ler a resposta da retirada");
   const desativada = erroGeral({ error: { code: 403, status: "PERMISSION_DENIED", message: "API not enabled", details: [{ "@type": "type.googleapis.com/google.rpc.ErrorInfo", reason: "SERVICE_DISABLED" }] } }, 403);
   confere("API desativada: o motivo do ErrorInfo", desativada.codigo === "SERVICE_DISABLED");
   confere("erro sem corpo vira o status", erroGeral(null, 502).codigo === "HTTP_502");
+  const campo = erroGeral({ error: { code: 400, status: "INVALID_ARGUMENT", message: "There was a problem with the request.", details: [{ "@type": "type.googleapis.com/google.rpc.BadRequest", fieldViolations: [{ field: "destinations[0].product_destination_id", description: "Conversion action not found." }] }] } }, 400);
+  confere("violação de campo geral aparece na mensagem", campo.mensagem.includes("product_destination_id") && campo.mensagem.includes("not found"));
 }
 
 console.log("Ler a resposta da compra paga");
