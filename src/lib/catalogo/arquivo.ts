@@ -443,7 +443,14 @@ export function itemDoArquivo(p: ProdutoDoArquivo, caminho: Categoria[], destino
   por("mpn", `${p.trayId}${d?.referencia ?? ""}${d?.modelo ?? ""}`);
   por("condition", "new");
   if (d && [d.comprimento, d.largura, d.altura].some((n) => (n ?? 0) > 0)) {
-    por("shipping_size", `${numeroCurto(d.comprimento ?? 0)}x${numeroCurto(d.largura ?? 0)}x${numeroCurto(d.altura ?? 0)} cm`);
+    if (destino === "google") {
+      // O Google não conhece `shipping_size` (o formato do arquivo da Tray para o Meta): são três campos.
+      por("shipping_length", `${numeroCurto(d.comprimento ?? 0)} cm`);
+      por("shipping_width", `${numeroCurto(d.largura ?? 0)} cm`);
+      por("shipping_height", `${numeroCurto(d.altura ?? 0)} cm`);
+    } else {
+      por("shipping_size", `${numeroCurto(d.comprimento ?? 0)}x${numeroCurto(d.largura ?? 0)}x${numeroCurto(d.altura ?? 0)} cm`);
+    }
   }
   return { id: p.trayId, campos };
 }
