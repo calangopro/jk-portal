@@ -294,6 +294,11 @@ export type RegrasDeCusto = {
   /** A caixinha das alianças, uma por produto de aliança. */
   caixinha: number | null;
   /**
+   * A caixinha que o cliente escolhe no lugar da padrão (vermelha, coração,
+   * madeira, couro...), custo de uma (cartão 102). Vazia: conta a padrão, com aviso.
+   */
+  caixinhaEspecial: number | null;
+  /**
    * O brinde que vai DE GRAÇA no pedido, como item de R$ 0 (o brinco de semijoia
    * infantil que sai em quase todo pedido). Custo de uma peça. Vazio: o item
    * conta zero na conta da venda, com aviso (cartão 97).
@@ -315,6 +320,7 @@ export const REGRAS_VAZIAS: RegrasDeCusto = {
   solitarioLarguraMm: null,
   solitarioPedra: null,
   caixinha: null,
+  caixinhaEspecial: null,
   brindeGratis: null,
   folga: null,
 };
@@ -344,6 +350,7 @@ export function lerRegras(cru: unknown): RegrasDeCusto {
     solitarioLarguraMm: num(r.solitarioLarguraMm, 20) || null,
     solitarioPedra: num(r.solitarioPedra, 10000),
     caixinha: num(r.caixinha, 100000),
+    caixinhaEspecial: num(r.caixinhaEspecial, 100000),
     brindeGratis: num(r.brindeGratis, 100000),
     folga,
   };
@@ -370,6 +377,12 @@ export type LeituraDoNome = {
   solitarioNome: string | null;
   /** Quantos solitários vão junto ("+ 2 Anéis Solitário Forever" são dois). */
   solitarios: number;
+  /** O anel que o cliente escolheu como opção do item, como veio ("Anel Semijoia Love"); nulo sem escolha (cartão 102). */
+  anelEscolhido: string | null;
+  /** O cliente escolheu "Não quero anel". */
+  semAnel: boolean;
+  /** A caixinha escolhida, quando não é a padrão ("Caixinha de Madeira"). */
+  caixinhaEscolhida: string | null;
 };
 
 export function lerNome(nome: string): LeituraDoNome {
@@ -407,7 +420,61 @@ export function lerNome(nome: string): LeituraDoNome {
     pedraUnica: false,
     pedrasDaDescricao: false,
     ...solitarioDoNome(depois),
+    anelEscolhido: null,
+    semAnel: false,
+    caixinhaEscolhida: null,
   };
+}
+
+/**
+ * As opções que o cliente escolheu no item do pedido (cartão 102). A loja manda
+ * tudo num texto só, uma escolha por linha separada por `<br />`:
+ * "Escolha seu Anel: 4. Anel Forever", "Escolha seu Anel: 1. Não quero Anel",
+ * "Escolha a sua caixinha: 7. Caixinha de Madeira". O número da opção sai.
+ * Desde agosto, cerca de 95 pares levaram um solitário com nome por opção e
+ * eram custeados como brinde; 9 pediram "Não quero anel" e o brinde contava.
+ */
+export type OpcoesDoItem = {
+  /** "nenhum" (não quer anel), "brinde" (Ivy, semijoia, banhado) ou o nome do solitário ("forever"); nulo sem a escolha. */
+  anel: "nenhum" | "brinde" | { nome: string } | null;
+  /** O texto do anel escolhido, sem o número da opção. */
+  anelTexto: string | null;
+  /** O nome da caixinha quando não é a padrão; nulo na padrão ou sem a escolha. */
+  caixinhaEspecial: string | null;
+};
+
+export function lerOpcoesDoItem(info: string | null | undefined): OpcoesDoItem {
+  const vazio: OpcoesDoItem = { anel: null, anelTexto: null, caixinhaEspecial: null };
+  if (!info) return vazio;
+  const linhas = info.split(/<br\s*\/?>|\n/i).map((l) => l.trim()).filter(Boolean);
+  const valor = (re: RegExp) => {
+    const l = linhas.find((x) => re.test(x));
+    return l ? l.slice(l.indexOf(":") + 1).trim().replace(/^\d+\.\s*/, "") : null;
+  };
+  const anelTexto = valor(/^escolha seu anel\s*:/i);
+  const caixa = valor(/^escolha a sua caixinha\s*:/i);
+  let anel: OpcoesDoItem["anel"] = null;
+  if (anelTexto) {
+    const t = anelTexto.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    if (/nao quero/.test(t)) anel = "nenhum";
+    else if (/brinde|semijoia|banhad/.test(t)) anel = "brinde";
+    else {
+      const nome = t.match(/\banel\s+(?:solitario\s+)?([a-z]+)/)?.[1] ?? null;
+      anel = nome ? { nome } : "brinde";
+    }
+  }
+  const especial = caixa && !/padr[aã]o/i.test(caixa) ? caixa : null;
+  return { anel, anelTexto, caixinhaEspecial: especial };
+}
+
+/** Aplica as opções escolhidas à leitura do nome: a escolha do cliente vence o nome do produto. */
+export function comOpcoesDoItem(l: LeituraDoNome, o: OpcoesDoItem | null): LeituraDoNome {
+  if (!o) return l;
+  let r: LeituraDoNome = { ...l, caixinhaEscolhida: o.caixinhaEspecial };
+  if (o.anel === "nenhum") r = { ...r, comBrinde: false, solitarioNome: null, solitarios: 0, semAnel: true, anelEscolhido: o.anelTexto };
+  else if (o.anel === "brinde") r = { ...r, comBrinde: true, solitarioNome: null, solitarios: Math.max(1, l.solitarios), anelEscolhido: o.anelTexto };
+  else if (o.anel) r = { ...r, comBrinde: true, solitarioNome: o.anel.nome, solitarios: Math.max(1, l.solitarios), anelEscolhido: o.anelTexto };
+  return r;
 }
 
 /** O que a descrição da loja diz das pedras da aliança (coluna gerada `catalogo_detalhes.pedras_lidas`). */
@@ -480,15 +547,21 @@ function extrasDoNome(l: LeituraDoNome, r: RegrasDeCusto, p?: ParaSolitario): Ex
       e.avisos.push(`solitário ${nomeBonito} sem ${!larg ? "largura" : !gmm ? "gramas por mm da prata" : "preço do grama da prata"} nas regras: contou como brinde`);
     } else e.avisos.push("anel solitário sem valor nas regras, não entrou");
   } else if (l.comBrinde) {
+    const qual = l.anelEscolhido && !/brinde/i.test(l.anelEscolhido) ? `${l.anelEscolhido.toLowerCase()} (custo do brinde)` : "anel de brinde";
     if (r.brinde !== null) {
       e.fixo += l.solitarios * r.brinde;
-      e.partes.push(`${reais(l.solitarios * r.brinde)} do anel de brinde`);
+      e.partes.push(`${reais(l.solitarios * r.brinde)} do ${qual}`);
     } else e.avisos.push("anel de brinde sem valor nas regras, não entrou");
   }
+  if (l.semAnel) e.partes.push("sem anel, por escolha do cliente");
   if (l.tipo === "alianca") {
-    if (r.caixinha !== null) {
+    if (l.caixinhaEscolhida && r.caixinhaEspecial !== null) {
+      e.fixo += r.caixinhaEspecial;
+      e.partes.push(`${reais(r.caixinhaEspecial)} da ${l.caixinhaEscolhida.toLowerCase()}`);
+    } else if (r.caixinha !== null) {
       e.fixo += r.caixinha;
       e.partes.push(`${reais(r.caixinha)} da caixinha`);
+      if (l.caixinhaEscolhida) e.avisos.push(`${l.caixinhaEscolhida.toLowerCase()} escolhida, sem valor de caixinha especial nas regras: contou a padrão`);
     } else e.avisos.push("caixinha sem valor nas regras, não entrou");
   }
   return e;
@@ -597,9 +670,11 @@ export function custoDoProduto(
   nome: string | null = null,
   /** O que a descrição da loja diz das pedras (`catalogo_detalhes.pedras_lidas`); só vale quando o nome não diz (cartão 96). */
   pedrasLidas: PedrasLidas = null,
+  /** As opções escolhidas no item do pedido (anel, caixinha); só o custo de um pedido passa (cartão 102). */
+  opcoes: OpcoesDoItem | null = null,
 ): Custo {
   if (c?.custoFixo !== null && c?.custoFixo !== undefined) return { valor: c.custoFixo, detalhe: "Custo fixo", falta: null, origem: "fixo" };
-  const l = nome ? comPedrasDaDescricao(lerNome(nome), pedrasLidas) : null;
+  const l = nome ? comOpcoesDoItem(comPedrasDaDescricao(lerNome(nome), pedrasLidas), opcoes) : null;
   const material = c?.material ?? l?.material ?? null;
   if (!material) {
     if (l?.semijoia) return falta("semijoia", "Semijoia: sem custo informado");

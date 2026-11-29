@@ -2,7 +2,7 @@ import "server-only";
 import { unstable_cache } from "next/cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { calcularCpaIdeal, calcularMedias, type CpaIdeal, type Medias } from "@/lib/custos/medias";
-import { comBrindeGratis, custoDoProduto, type CustoGravado, type Familia, type Material, type Parametros } from "@/lib/margem/calculo";
+import { comBrindeGratis, custoDoProduto, lerOpcoesDoItem, type CustoGravado, type Familia, type Material, type Parametros } from "@/lib/margem/calculo";
 import { lerFamilias, lerParametros, lerPedrasDaDescricao } from "@/lib/margem/dados";
 import { gastoComImposto } from "@/lib/painel/premissas";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -61,7 +61,7 @@ async function contextoDeCusto(db: SupabaseClient, itensCrus: Cru[]) {
   const doItem = (i: Cru): ItemComCusto => {
     const produto = doCodigo.get(String(i.produto_tray_id ?? ""));
     const nome = String(i.nome ?? produto?.nome ?? "Peça");
-    const custo = custoDoProduto(produto ? (gravadoDe.get(produto.id) ?? null) : null, mapaFamilias, parametros, produto?.nome ?? nome, pedras.get(String(i.produto_tray_id ?? "")) ?? null);
+    const custo = custoDoProduto(produto ? (gravadoDe.get(produto.id) ?? null) : null, mapaFamilias, parametros, produto?.nome ?? nome, pedras.get(String(i.produto_tray_id ?? "")) ?? null, lerOpcoesDoItem(typeof i.info === "string" ? i.info : null));
     const final = comBrindeGratis(num(i.preco), custo, parametros.regras);
     return { nome, quantidade: Math.max(Math.round(num(i.quantidade) ?? 1), 1), custo: final.valor, falta: final.falta, preco: num(i.preco) };
   };
