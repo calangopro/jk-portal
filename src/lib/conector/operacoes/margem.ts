@@ -1,8 +1,8 @@
 import "server-only";
 import { z } from "zod";
 import { listarCatalogo } from "@/lib/catalogo/fotos";
-import { margensDoCatalogo } from "@/lib/margem/dados";
-import { limiteDeAnuncio, precoComDesconto } from "@/lib/margem/calculo";
+import { margensDoCatalogo, precosDoCatalogo } from "@/lib/margem/dados";
+import { limiteDeAnuncio, precoComDesconto, VEREDITOS } from "@/lib/margem/calculo";
 import { operacao } from "../tipos";
 import { painel } from "./apoio";
 
@@ -71,6 +71,65 @@ export const OPERACOES_MARGEM = [
         cenario: a.desconto_pct !== undefined ? `${a.desconto_pct}% sobre o preço cheio` : "preço de hoje na loja",
         itens: linhas.sort(ordem).slice(0, a.quantos),
         sem_custo: escolhidos.length - comCusto.length,
+      };
+    },
+  }),
+  operacao({
+    nome: "margem.precos",
+    resumo: "O veredito de preço de cada produto: barato, bom, ideal ou caro, contra a margem ideal, com o preço que daria a margem ideal.",
+    detalhe:
+      "margem: fração antes do anúncio (preço menos taxa, imposto, peças, frete e embalagem, sobre o preço), no preço cheio. " +
+      "alvo.alvo é a margem ideal: a margem mínima dos parâmetros ou, sem ela, a sugestão do painel (a margem do meio dos produtos com custo, pesada pela raiz das vendas). " +
+      "alvo.piso_do_anuncio: parte do faturamento de 30 dias que foi para anúncio; produto com margem abaixo disso vem com nao_paga_anuncio. " +
+      "alvo.para_pagar_tudo: anúncio mais custo fixo, só referência. Faixas: barato abaixo de alvo menos 8 pontos, bom até 2 abaixo, ideal até 8 acima, caro acima. " +
+      "preco_ideal em ,90; diferenca positiva é subir, negativa é quanto dá para baixar. Produto sem custo não entra (conta em sem_custo). Valores em reais.",
+    entrada: z.object({
+      veredito: z.enum(VEREDITOS).optional().describe("Só os produtos com este veredito."),
+      produto: z.string().max(60).optional().describe("Código da Tray ou nome (parte do nome serve)."),
+      categoria: z.string().max(80).optional().describe("Nome da categoria, ou parte dele."),
+      ordem: z.enum(["vendidos", "diferenca", "margem"]).default("vendidos"),
+      quantos: z.number().int().min(1).max(200).default(30),
+    }),
+    retorno:
+      "{ alvo: { alvo, origem, piso_do_anuncio, para_pagar_tudo }; resumo: Record<'barato'|'bom'|'ideal'|'caro'|'prejuizo', { produtos, vendidos }>; itens: Array<{ produto, nome, categoria, preco_cheio, preco_hoje, margem, margem_hoje, veredito, nao_paga_anuncio, preco_ideal, diferenca, vendidos, painel }>; sem_custo: number }",
+    risco: "leitura",
+    soAdmin: true,
+    async executar(a, ctx) {
+      const todos = (await listarCatalogo(ctx.db)).filter((p) => p.disponivel);
+      const r = await precosDoCatalogo(ctx.db, todos);
+      const termo = a.produto ? semAcento(a.produto.trim()) : "";
+      const cat = a.categoria ? semAcento(a.categoria.trim()) : "";
+      const escolhidos = r.itens.filter(
+        (i) =>
+          (!a.veredito || i.veredito === a.veredito) &&
+          (!termo || i.codigo === a.produto?.trim() || semAcento(i.nome).includes(termo)) &&
+          (!cat || semAcento(i.categoria).includes(cat)),
+      );
+      const ordem = {
+        vendidos: (x: (typeof escolhidos)[number], y: (typeof escolhidos)[number]) => y.vendidos - x.vendidos,
+        diferenca: (x: (typeof escolhidos)[number], y: (typeof escolhidos)[number]) => Math.abs(y.diferenca ?? 0) - Math.abs(x.diferenca ?? 0),
+        margem: (x: (typeof escolhidos)[number], y: (typeof escolhidos)[number]) => x.margem - y.margem,
+      }[a.ordem];
+      const fr = (f: number | null) => (f === null ? null : Math.round(f * 1000) / 1000);
+      return {
+        alvo: { alvo: r.alvo.alvo, origem: r.alvo.origem, piso_do_anuncio: fr(r.alvo.pisoDoAnuncio), para_pagar_tudo: fr(r.alvo.paraPagarTudo) },
+        resumo: r.resumo,
+        itens: escolhidos.sort(ordem).slice(0, a.quantos).map((i) => ({
+          produto: i.codigo,
+          nome: i.nome,
+          categoria: i.categoria,
+          preco_cheio: dinheiro(i.precoCheio),
+          preco_hoje: i.precoHoje === null ? null : dinheiro(i.precoHoje),
+          margem: fr(i.margem),
+          margem_hoje: fr(i.margemHoje),
+          veredito: i.veredito,
+          nao_paga_anuncio: i.prejuizo,
+          preco_ideal: i.precoIdeal,
+          diferenca: i.diferenca,
+          vendidos: i.vendidos,
+          painel: painel(ctx, `/produtos?p=${i.codigo}`),
+        })),
+        sem_custo: r.semCusto.length,
       };
     },
   }),

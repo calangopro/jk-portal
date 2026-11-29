@@ -1,8 +1,8 @@
 import { requireAdmin } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { listarCatalogo } from "@/lib/catalogo/fotos";
-import { lerFamilias, margensDoCatalogo } from "@/lib/margem/dados";
-import { coberturaDoCusto, gramasPorMmMedidas, porcento, reais, type Custo } from "@/lib/margem/calculo";
+import { lerFamilias, margensDoCatalogo, periodoDoVeredito, produtosParaAvaliar } from "@/lib/margem/dados";
+import { avaliarCatalogo, coberturaDoCusto, gramasPorMmMedidas, porcento, reais, type Custo } from "@/lib/margem/calculo";
 import { TelaDaMargem, type LinhaDaMargem } from "./TelaDaMargem";
 
 export const metadata = { title: "Margem" };
@@ -10,6 +10,7 @@ export const metadata = { title: "Margem" };
 /**
  * Custo e margem do catálogo. Só administrador: é custo da empresa.
  *
+ * Logo abaixo da cobertura, o veredito de preço de cada produto (cartão 85).
  * O topo responde a pergunta da Black: quais produtos já estão com promoção
  * abaixo da margem mínima, e quais nem custo têm. Embaixo fica o que o dono
  * preenche (preço do grama, taxas, as regras de custo das peças e o peso de cada
@@ -20,7 +21,12 @@ export default async function MargemPage() {
   await requireAdmin();
   const db = await createClient();
   const itens = (await listarCatalogo(db)).filter((p) => p.disponivel);
-  const [{ parametros, daLista, porProduto }, familias] = await Promise.all([margensDoCatalogo(db, itens), lerFamilias(db)]);
+  const [{ parametros, efetivos, daLista, porProduto }, familias, periodo] = await Promise.all([
+    margensDoCatalogo(db, itens),
+    lerFamilias(db),
+    periodoDoVeredito(),
+  ]);
+  const precos = avaliarCatalogo(produtosParaAvaliar(itens, porProduto), efetivos, periodo);
 
   const comCusto = itens.filter((p) => porProduto[p.id]?.custo !== null);
   const porVenda = (a: { vendidos: number }, b: { vendidos: number }) => b.vendidos - a.vendidos;
@@ -63,6 +69,15 @@ export default async function MargemPage() {
       }}
       cobertura={cobertura}
       medidas={medidas}
+      precos={{
+        alvo: precos.alvo,
+        resumo: precos.resumo,
+        semCusto: precos.semCusto.length,
+        itens: precos.itens.map((i) => ({
+          codigo: i.codigo, nome: i.nome, vendidos: i.vendidos, precoCheio: i.precoCheio, precoHoje: i.precoHoje, margem: i.margem,
+          margemHoje: i.margemHoje, veredito: i.veredito, prejuizo: i.prejuizo, precoIdeal: i.precoIdeal, diferenca: i.diferenca,
+        })),
+      }}
       semCusto={semCustoMaisVendidos.map((p) => linhaDe(p, porProduto[p.id].falta ?? "Sem custo"))}
     />
   );

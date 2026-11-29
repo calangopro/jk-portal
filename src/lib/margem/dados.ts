@@ -18,6 +18,9 @@ import {
   lerRegras,
   parametrosComMedias,
   taxaEfetiva,
+  avaliarCatalogo,
+  type AvaliacaoDoCatalogo,
+  type ProdutoParaAvaliar,
 } from "./calculo";
 import type { ImportacaoDeCustos } from "./planilha-do-dono";
 
@@ -272,6 +275,45 @@ export async function margensDoCatalogo(
     };
   }
   return { parametros, efetivos, origens, daLista, porProduto };
+}
+
+/** Anúncio, custo fixo e faturamento dos últimos 30 dias, das médias da tela de Custos. Se falharem, vêm vazios e o veredito sai igual. */
+export async function periodoDoVeredito(): Promise<{ faturamento: number | null; anuncio: number | null; fixo: number | null }> {
+  try {
+    const { mediasDeHoje } = await import("@/lib/vendas/sobra");
+    const { medias } = await mediasDeHoje();
+    return { faturamento: medias.faturamento || null, anuncio: medias.anuncio?.gasto ?? null, fixo: medias.fixo?.noPeriodo ?? null };
+  } catch (e) {
+    console.error("[margem] médias para o veredito de preço:", e instanceof Error ? e.message : e);
+    return { faturamento: null, anuncio: null, fixo: null };
+  }
+}
+
+/** Os itens do catálogo no formato do veredito, com o custo que a Margem já calculou. */
+export function produtosParaAvaliar(itens: ItemDoCatalogo[], porProduto: Record<string, CustoDoItem>): ProdutoParaAvaliar[] {
+  return itens.map((p) => {
+    const c = porProduto[p.id];
+    return {
+      id: p.id,
+      codigo: p.trayId,
+      nome: p.nome,
+      categoria: p.categoria,
+      precoCheio: p.precoAntes ?? p.preco,
+      precoHoje: p.preco,
+      custo: c?.custo ?? null,
+      falta: c?.falta ?? null,
+      vendidos: p.vendidos,
+    };
+  });
+}
+
+/**
+ * O veredito de preço de cada produto (cartão 85), com o mesmo custo e os
+ * mesmos parâmetros da lista de Produtos.
+ */
+export async function precosDoCatalogo(db: SupabaseClient, itens: ItemDoCatalogo[]): Promise<AvaliacaoDoCatalogo & { efetivos: Parametros }> {
+  const [{ efetivos, porProduto }, periodo] = await Promise.all([margensDoCatalogo(db, itens), periodoDoVeredito()]);
+  return { ...avaliarCatalogo(produtosParaAvaliar(itens, porProduto), efetivos, periodo), efetivos };
 }
 
 /** Grava o custo de um produto pelo painel. Campo ausente não muda; nulo apaga. */

@@ -4,12 +4,13 @@ import type { CoberturaDoCusto, MotivoDaFalta, Parametros } from "@/lib/margem/c
 import type { FamiliaComProdutos } from "@/lib/margem/dados";
 import { FormParametros, ImportarPlanilha, TabelaDeFamilias } from "./PainelDeMargem";
 import { FormRegrasDeCusto, type GramasMedidas } from "./RegrasDeCusto";
+import { PrecosDoCatalogo, type PrecosParaTela } from "./PrecosDoCatalogo";
 
 export type LinhaDaMargem = { codigo: string; nome: string; direita: string };
 
 /** O desenho da tela de Margem. A leitura fica em `page.tsx`, para a tela de exemplo do Como usar poder montar este desenho com dados inventados. */
 export function TelaDaMargem({
-  parametros, daLista, familias, comCusto, total, hojePassa, abaixo, semCusto, cobertura, medidas,
+  parametros, daLista, familias, comCusto, total, hojePassa, abaixo, semCusto, cobertura, medidas, precos,
 }: {
   parametros: Parametros;
   /** O que a lista de Custos daria para os parâmetros vazios (imposto em fração, frete e embalagem em reais). */
@@ -24,6 +25,8 @@ export function TelaDaMargem({
   cobertura: CoberturaDoCusto;
   /** As gramas por mm que os pesos já gravados dão, como referência para as regras. */
   medidas?: GramasMedidas;
+  /** O veredito de preço de cada produto (cartão 85). */
+  precos?: PrecosParaTela;
 }) {
   return (
     <div data-painel-largo>
@@ -42,6 +45,8 @@ export function TelaDaMargem({
       </section>
 
       <Cobertura c={cobertura} />
+
+      {precos ? <PrecosDoCatalogo dados={precos} /> : null}
 
       {parametros.margemMinima === null ? (
         <p className="mt-4 rounded-[12px] bg-brand/10 px-4 py-3 text-sm text-brand-strong">
@@ -165,7 +170,7 @@ function Cobertura({ c }: { c: CoberturaDoCusto }) {
           {c.faltas.map((f) => (
             <li key={f.motivo} className="py-2.5 text-sm">
               <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                <span className="min-w-0 flex-1 break-words font-semibold text-ink">
+                <span className="min-w-0 flex-1 basis-48 break-words font-semibold text-ink">
                   {f.rotulo}
                   {NAS_REGRAS.has(f.motivo) ? (
                     <a href="#regras" className="ml-2 text-xs font-semibold text-brand-nav hover:underline">
