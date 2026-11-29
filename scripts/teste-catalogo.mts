@@ -260,6 +260,13 @@ console.log("\nQuem fica fora, e por quê");
   confere("desativado fica fora", motivo({ ativo: false }) === "inativo");
   confere("categoria fora da regra fica fora", motivo({ categoriaId: "175" }) === "categoria_fora");
   confere("categoria fora da árvore fica fora", motivo({ categoriaId: "999" }) === "categoria_desconhecida");
+  const noGoogle = (a: Partial<ProdutoDoArquivo>) => {
+    const p = produto(a);
+    return motivoDeFora(p, caminhoDaCategoria(p.categoriaId, MAPA), "google");
+  };
+  confere("no Google, categoria fora da regra do Meta entra", noGoogle({ categoriaId: "175" }) === null);
+  confere("no Google, categoria fora da árvore continua fora", noGoogle({ categoriaId: "999" }) === "categoria_desconhecida");
+  confere("no Google, indisponível continua fora", noGoogle({ categoriaId: "175", disponivel: false }) === "indisponivel");
   confere("sem preço fica fora", motivo({ preco: { atual: null, anterior: null } }) === "sem_preco");
   confere("sem foto nenhuma fica fora", motivo({ imagemPrincipal: null, detalhe: null }) === "sem_foto");
   confere("todo motivo tem frase", Object.values(MOTIVO_EM_PALAVRAS).every((f) => f.length > 5));

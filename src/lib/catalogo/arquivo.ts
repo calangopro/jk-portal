@@ -380,11 +380,14 @@ export function linkComParceiro(url: string, destino: Destino): string {
  * O porquê de um produto não entrar, ou `null` quando entra. É a mesma
  * resposta que a conferência usa para explicar diferença item por item.
  */
-export function motivoDeFora(p: ProdutoDoArquivo, caminho: Categoria[] | null): MotivoDeFora | null {
+export function motivoDeFora(p: ProdutoDoArquivo, caminho: Categoria[] | null, destino: Destino = "meta"): MotivoDeFora | null {
   if (!p.ativo) return "inativo";
   if (!p.disponivel) return "indisponivel";
   if (!caminho) return "categoria_desconhecida";
-  if (!categoriaEntra(caminho)) return "categoria_fora";
+  // O filtro de categoria existe para o Meta bater com o arquivo antigo da Tray (os conjuntos do Commerce
+  // Manager dependem dele). O Google Shopping recebia tudo pelo feed do n8n da Conversity (953 em 28/11,
+  // com semijoias, correntes, caixinhas, conjuntos...): no Google, toda categoria conhecida entra.
+  if (destino === "meta" && !categoriaEntra(caminho)) return "categoria_fora";
   if (p.preco.atual == null) return "sem_preco";
   if (!p.url) return "sem_link";
   if (!p.imagemPrincipal && !(p.detalhe?.imagens.length)) return "sem_foto";
@@ -495,7 +498,7 @@ export function montarItens(produtos: ProdutoDoArquivo[], categorias: Categoria[
   const ordenados = [...produtos].sort((a, b) => Number(a.trayId) - Number(b.trayId));
   for (const p of ordenados) {
     const caminho = caminhoDaCategoria(p.categoriaId, mapa);
-    const motivo = motivoDeFora(p, caminho);
+    const motivo = motivoDeFora(p, caminho, destino);
     if (motivo) {
       fora.push({ trayId: p.trayId, motivo });
       continue;
