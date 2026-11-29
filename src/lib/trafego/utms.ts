@@ -27,9 +27,15 @@ export type PadraoDeAnuncio = {
  * Meta: vai em "Parâmetros de URL", no nível do ANÚNCIO. `{{site_source_name}}`
  * vira `ig`, `fb`, `msg` ou `an`, o que separa Instagram de Facebook sem
  * campanha duplicada.
+ *
+ * A ORDEM importa (visto em 28/11/2026): com a barra, o Meta codifica os nomes
+ * duas vezes, o endereço fica três vezes maior e chega CORTADO. Com a ordem
+ * antiga (campanha, conjunto, anúncio) o conjunto chegava pela metade e o
+ * anúncio não chegava. Por isso: o anúncio primeiro, e o NÚMERO antes do nome
+ * em cada parâmetro. Se cortar, perde-se o fim de um nome, nunca um número.
  */
 export const PARAMETROS_DO_META =
-  "utm_source={{site_source_name}}&utm_medium=paid&utm_campaign={{campaign.name}}|{{campaign.id}}&utm_term={{adset.name}}|{{adset.id}}&utm_content={{ad.name}}|{{ad.id}}&utm_id={{campaign.id}}";
+  "utm_source={{site_source_name}}&utm_medium=paid&utm_id={{campaign.id}}&utm_content={{ad.id}}|{{ad.name}}&utm_term={{adset.id}}|{{adset.name}}&utm_campaign={{campaign.id}}|{{campaign.name}}";
 
 /**
  * Google Ads: vai em "Sufixo do URL final", no nível da CONTA (vale para toda
