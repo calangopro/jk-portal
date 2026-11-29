@@ -32,13 +32,16 @@ import { abrirProdutoNaMargem, salvarParametrosDeCusto, type ProdutoNaMargem } f
 
 export type LinhaDePreco = Pick<
   PrecoAvaliado,
-  "id" | "codigo" | "nome" | "vendidos" | "precoCheio" | "precoHoje" | "margem" | "margemHoje" | "veredito" | "prejuizo" | "precoIdeal" | "diferenca"
+  "id" | "codigo" | "nome" | "vendidos" | "precoCheio" | "precoHoje" | "margem" | "margemHoje" | "veredito" | "prejuizo" | "abaixoDaMinima" | "precoIdeal" | "diferenca"
 >;
 
 export type PrecosParaTela = {
   alvo: Alvo;
   itens: LinhaDePreco[];
-  resumo: Record<Veredito, { produtos: number; vendidos: number }> & { prejuizo: { produtos: number; vendidos: number } };
+  resumo: Record<Veredito, { produtos: number; vendidos: number }> & {
+    prejuizo: { produtos: number; vendidos: number };
+    abaixoDaMinima: { produtos: number; vendidos: number };
+  };
   semCusto: number;
 };
 
@@ -50,7 +53,7 @@ const POR_VEZ = 60;
 const pp = (f: number) => `${Math.round(f * 100)} pontos`;
 const semAcento = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 
-type Filtro = Veredito | "prejuizo" | "todos";
+type Filtro = Veredito | "prejuizo" | "minima" | "todos";
 
 export function PrecosDoCatalogo({ dados, exemplo }: { dados: PrecosParaTela; exemplo?: AcoesDeExemplo }) {
   const { alvo, itens, resumo, semCusto } = dados;
@@ -64,7 +67,7 @@ export function PrecosDoCatalogo({ dados, exemplo }: { dados: PrecosParaTela; ex
     const termos = semAcento(busca.trim()).split(/\s+/).filter(Boolean);
     return itens.filter(
       (i) =>
-        (filtro === "todos" || (filtro === "prejuizo" ? i.prejuizo : i.veredito === filtro)) &&
+        (filtro === "todos" || (filtro === "prejuizo" ? i.prejuizo : filtro === "minima" ? i.abaixoDaMinima : i.veredito === filtro)) &&
         (!soQueVendem || i.vendidos > 0) &&
         termos.every((t) => semAcento(i.nome).includes(t) || i.codigo === t),
     );
@@ -87,6 +90,7 @@ export function PrecosDoCatalogo({ dados, exemplo }: { dados: PrecosParaTela; ex
   const chips: { id: Filtro; rotulo: string; n: number }[] = [
     { id: "todos", rotulo: "Todos", n: itens.length },
     ...VEREDITOS.map((v) => ({ id: v as Filtro, rotulo: ROTULO_DO_VEREDITO[v], n: resumo[v].produtos })),
+    ...(alvo.minima !== null ? [{ id: "minima" as Filtro, rotulo: "Abaixo da mínima", n: resumo.abaixoDaMinima.produtos }] : []),
     ...(resumo.prejuizo.produtos ? [{ id: "prejuizo" as Filtro, rotulo: "Não paga o anúncio", n: resumo.prejuizo.produtos }] : []),
   ];
 
@@ -104,10 +108,11 @@ export function PrecosDoCatalogo({ dados, exemplo }: { dados: PrecosParaTela; ex
           <dt className="text-xs text-muted">Margem ideal</dt>
           <dd className="font-display mt-1 text-2xl text-ink">{porcento(alvo.alvo, 0)}</dd>
           <dd className="text-xs text-muted">
-            {alvo.origem === "margem_minima"
-              ? "A margem mínima gravada nos parâmetros."
+            {alvo.origem === "margem_ideal"
+              ? "A margem ideal gravada nos parâmetros: o alvo de cada produto."
               : "Sugestão do painel: a margem em que a loja já vende bem hoje (a do meio dos produtos com custo, pesando pelas vendas)."}
           </dd>
+          {alvo.minima !== null ? <dd className="mt-1 text-xs text-muted">Piso (margem mínima): {porcento(alvo.minima, 0)}.</dd> : null}
           {alvo.origem === "catalogo" && alvo.sugestao !== null && !exemplo ? <UsarSugestao valor={alvo.sugestao} /> : null}
         </div>
         <div className="min-w-0 rounded-[14px] border border-border bg-white/70 p-4">
@@ -171,7 +176,10 @@ export function PrecosDoCatalogo({ dados, exemplo }: { dados: PrecosParaTela; ex
         </label>
       </div>
 
-      {filtro !== "todos" && filtro !== "prejuizo" ? <p className="mt-3 text-sm text-muted">{EXPLICA_O_VEREDITO[filtro]}</p> : null}
+      {filtro === "minima" && alvo.minima !== null ? (
+        <p className="mt-3 text-sm text-muted">Abaixo do piso de {porcento(alvo.minima, 0)}: esses produtos não aguentam desconto, e o preço cheio já deixa menos que o mínimo.</p>
+      ) : null}
+      {filtro !== "todos" && filtro !== "prejuizo" && filtro !== "minima" ? <p className="mt-3 text-sm text-muted">{EXPLICA_O_VEREDITO[filtro]}</p> : null}
       {filtro === "prejuizo" ? <p className="mt-3 text-sm text-muted">A venda não paga nem o anúncio médio: depois de tudo, sobra menos que zero.</p> : null}
 
       <ul className="mt-3 grid grid-cols-1 divide-y divide-border/60">
@@ -192,7 +200,7 @@ export function PrecosDoCatalogo({ dados, exemplo }: { dados: PrecosParaTela; ex
                   <SeloDeTom tom={TOM[i.veredito]} titulo={EXPLICA_O_VEREDITO[i.veredito]}>
                     {ROTULO_DO_VEREDITO[i.veredito]}
                   </SeloDeTom>
-                  {i.prejuizo ? <SeloDeTom tom="ruim">Não paga o anúncio</SeloDeTom> : null}
+                  {i.prejuizo ? <SeloDeTom tom="ruim">Não paga o anúncio</SeloDeTom> : i.abaixoDaMinima ? <SeloDeTom tom="ruim">Abaixo da mínima</SeloDeTom> : null}
                 </span>
               </span>
               <span className="mt-1.5 grid grid-cols-2 gap-x-4 gap-y-1 text-xs sm:grid-cols-4">
@@ -235,7 +243,7 @@ function Dado({ rotulo, valor, extra = null }: { rotulo: string; valor: string; 
   );
 }
 
-/** Grava a sugestão do painel como margem mínima, com dois toques. */
+/** Grava a sugestão do painel como margem ideal, com dois toques. */
 function UsarSugestao({ valor }: { valor: number }) {
   const router = useRouter();
   const [confirmar, setConfirmar] = useState(false);
@@ -243,7 +251,7 @@ function UsarSugestao({ valor }: { valor: number }) {
   const [salvando, comecar] = useTransition();
   const gravar = () =>
     comecar(async () => {
-      const r = await salvarParametrosDeCusto({ margemMinima: valor });
+      const r = await salvarParametrosDeCusto({ margemIdeal: valor });
       if (!r.ok) setErro(r.erro);
       else router.refresh();
     });
@@ -252,7 +260,7 @@ function UsarSugestao({ valor }: { valor: number }) {
       {confirmar ? (
         <span className="flex flex-wrap items-center gap-2">
           <button type="button" disabled={salvando} onClick={gravar} className="rounded-full bg-ink px-3 py-1 text-xs font-semibold text-white disabled:opacity-60">
-            {salvando ? "Gravando..." : `Gravar ${porcento(valor, 0)} como margem mínima`}
+            {salvando ? "Gravando..." : `Gravar ${porcento(valor, 0)} como margem ideal`}
           </button>
           <button type="button" onClick={() => setConfirmar(false)} className="text-xs font-semibold text-muted hover:underline">
             Cancelar
@@ -260,7 +268,7 @@ function UsarSugestao({ valor }: { valor: number }) {
         </span>
       ) : (
         <button type="button" onClick={() => setConfirmar(true)} className="text-xs font-semibold text-brand-nav hover:underline">
-          Usar como margem mínima
+          Usar como margem ideal
         </button>
       )}
       {erro ? <span className="mt-1 block text-xs text-wine">{erro}</span> : null}

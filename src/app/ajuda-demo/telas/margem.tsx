@@ -70,14 +70,14 @@ const demo: Demo = {
         },
       }}
       precos={{
-        alvo: { alvo: 0.35, origem: "catalogo", sugestao: 0.35, anuncio: 0.23, equilibrio: 0.44, vendasNaSugestao: 1200 },
-        resumo: { barato: { produtos: 1, vendidos: 300 }, bom: { produtos: 1, vendidos: 60 }, ideal: { produtos: 1, vendidos: 800 }, caro: { produtos: 1, vendidos: 6 }, prejuizo: { produtos: 0, vendidos: 0 } },
+        alvo: { alvo: 0.4, origem: "margem_ideal", sugestao: 0.35, minima: 0.3, anuncio: 0.23, equilibrio: 0.44, vendasNaSugestao: 1200 },
+        resumo: { barato: { produtos: 1, vendidos: 300 }, bom: { produtos: 1, vendidos: 60 }, ideal: { produtos: 1, vendidos: 800 }, caro: { produtos: 1, vendidos: 6 }, prejuizo: { produtos: 0, vendidos: 0 }, abaixoDaMinima: { produtos: 1, vendidos: 300 } },
         semCusto: 20,
         itens: [
-          { id: "a10", codigo: "10", nome: "Par de alianças Exemplo em Prata 950 3mm + Anel Solitário Brinde", vendidos: 800, precoCheio: 449.9, precoHoje: 399.9, margem: 0.36, margemHoje: 0.3, veredito: "ideal", prejuizo: false, precoIdeal: 439.9, diferenca: -10 },
-          { id: "a11", codigo: "11", nome: "Par de alianças Exemplo em Prata 950 2mm + Anel Solitário Brinde", vendidos: 300, precoCheio: 199.9, precoHoje: null, margem: 0.14, margemHoje: null, veredito: "barato", prejuizo: false, precoIdeal: 299.9, diferenca: 100 },
-          { id: "a12", codigo: "12", nome: "Par de alianças Exemplo em Prata 950 4mm + Anel Solitário Brinde", vendidos: 60, precoCheio: 319.9, precoHoje: null, margem: 0.29, margemHoje: null, veredito: "bom", prejuizo: false, precoIdeal: 349.9, diferenca: 30 },
-          { id: "a13", codigo: "13", nome: "Par de alianças Exemplo em Prata 950 1,5mm + Anel Solitário Brinde", vendidos: 6, precoCheio: 499.9, precoHoje: null, margem: 0.49, margemHoje: null, veredito: "caro", prejuizo: false, precoIdeal: 329.9, diferenca: -170 },
+          { id: "a10", codigo: "10", nome: "Par de alianças Exemplo em Prata 950 3mm + Anel Solitário Brinde", vendidos: 800, precoCheio: 449.9, precoHoje: 399.9, margem: 0.36, margemHoje: 0.3, veredito: "ideal", prejuizo: false, abaixoDaMinima: false, precoIdeal: 439.9, diferenca: -10 },
+          { id: "a11", codigo: "11", nome: "Par de alianças Exemplo em Prata 950 2mm + Anel Solitário Brinde", vendidos: 300, precoCheio: 199.9, precoHoje: null, margem: 0.14, margemHoje: null, veredito: "barato", prejuizo: false, abaixoDaMinima: true, precoIdeal: 299.9, diferenca: 100 },
+          { id: "a12", codigo: "12", nome: "Par de alianças Exemplo em Prata 950 4mm + Anel Solitário Brinde", vendidos: 60, precoCheio: 319.9, precoHoje: null, margem: 0.29, margemHoje: null, veredito: "bom", prejuizo: false, abaixoDaMinima: true, precoIdeal: 349.9, diferenca: 30 },
+          { id: "a13", codigo: "13", nome: "Par de alianças Exemplo em Prata 950 1,5mm + Anel Solitário Brinde", vendidos: 6, precoCheio: 499.9, precoHoje: null, margem: 0.49, margemHoje: null, veredito: "caro", prejuizo: false, abaixoDaMinima: false, precoIdeal: 329.9, diferenca: -170 },
         ],
       }}
       semCusto={[

@@ -40,7 +40,7 @@ export function TelaDaMargem({
         </p>
       </header>
 
-      <ComoLer margemMinima={parametros.margemMinima} />
+      <ComoLer margemMinima={parametros.margemMinima} margemIdeal={parametros.margemIdeal ?? null} />
 
       <section className="mt-8 grid gap-4 sm:grid-cols-3">
         <Numero rotulo="Produtos com custo" valor={`${comCusto} de ${total}`} />
@@ -98,7 +98,7 @@ export function TelaDaMargem({
 }
 
 /** As quatro palavras da tela, em linguagem de gente, com um exemplo de conta. */
-function ComoLer({ margemMinima }: { margemMinima: number | null }) {
+function ComoLer({ margemMinima, margemIdeal }: { margemMinima: number | null; margemIdeal: number | null }) {
   const itens: { termo: string; texto: React.ReactNode }[] = [
     {
       termo: "Margem",
@@ -118,10 +118,19 @@ function ComoLer({ margemMinima }: { margemMinima: number | null }) {
       termo: "Margem mínima",
       texto: (
         <>
-          A menor margem que a JK aceita numa venda. Abaixo dela não se dá desconto, e a campanha que passar disso precisa de justificativa.
-          {margemMinima === null
-            ? " Ainda não foi definida. Um jeito seguro de começar: usar a margem em que a loja já vende bem hoje (a sugestão em Preço de cada produto, logo abaixo) e subir aos poucos."
-            : ` Hoje está em ${Math.round(margemMinima * 100)}%.`}
+          O PISO: a menor margem que a JK aceita numa venda. Abaixo dela não se dá desconto, e a campanha que passar disso precisa de
+          justificativa.
+          {margemMinima === null ? " Ainda não foi definida." : ` Hoje está em ${Math.round(margemMinima * 100)}%.`}
+        </>
+      ),
+    },
+    {
+      termo: "Margem ideal",
+      texto: (
+        <>
+          O ALVO: a margem que se quer em cada produto. É com ela que cada produto sai como barato, bom, ideal ou caro, e que sai o
+          preço ideal. Fica acima da mínima: a mínima protege, a ideal é onde se quer chegar.
+          {margemIdeal === null ? " Ainda não foi definida: a tela usa a sugestão do painel." : ` Hoje está em ${Math.round(margemIdeal * 100)}%.`}
         </>
       ),
     },
