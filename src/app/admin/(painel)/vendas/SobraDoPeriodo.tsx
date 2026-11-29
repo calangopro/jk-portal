@@ -227,9 +227,21 @@ export function CpaIdealDoPeriodo({ cpa }: { cpa: CpaIdeal }) {
         {texto}
         {cpa.parcial ? ` Ainda falta ${cpa.faltam.join(", ")}: o ideal está otimista até esses custos entrarem.` : ""}
       </p>
+      {cpa.volume ? (
+        <p className="mt-3 rounded-[10px] bg-white/70 px-3 py-2 text-xs leading-snug text-ink">
+          <span className="font-semibold">Volume: </span>
+          {cpa.volume.vendasParaOFixo === null
+            ? `com o anúncio de hoje, a venda média não deixa sobra, e nenhum volume paga os ${reais(cpa.volume.fixoNoPeriodo)} de custo fixo do período.`
+            : cpa.volume.vendasParaOFixo <= cpa.volume.vendas
+              ? `com o anúncio de hoje, as ${cpa.volume.vendas.toLocaleString("pt-BR")} vendas do período já pagam o custo fixo.`
+              : `com o anúncio de hoje, o custo fixo do período (${reais(cpa.volume.fixoNoPeriodo)}) caberia em ${cpa.volume.vendasParaOFixo.toLocaleString("pt-BR")} vendas; foram ${cpa.volume.vendas.toLocaleString("pt-BR")}.`}
+        </p>
+      ) : null}
       <p className="mt-3 text-xs leading-relaxed text-muted">
         ROAS é o mesmo número visto ao contrário: quantos reais de venda cada real de anúncio precisa trazer. O custo fixo não entra no
         empate porque não muda com uma venda a mais; entra só no limite que paga o custo fixo. Tudo usa as médias acima, não um pedido específico.
+        O CPA aqui é o gasto total dividido por todas as vendas pagas, com ou sem anúncio: o que o Meta e o Google mostram por campanha conta só a venda
+        atribuída a eles e sai maior.
       </p>
     </section>
   );

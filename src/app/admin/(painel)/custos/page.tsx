@@ -4,6 +4,8 @@ import { lerCustoDeFabrica, lerDespesas, lerProducao } from "@/lib/custos/dados"
 import { lerResumoDeGasto } from "@/lib/trafego/dados";
 import { lerResumoDeVendas } from "@/lib/vendas/dados";
 import { lerResumoPorFora } from "@/lib/vendas/por-fora";
+import { mediasDeHoje } from "@/lib/vendas/sobra";
+import { gastoComImposto } from "@/lib/painel/premissas";
 import { hojeEmSaoPaulo, primeiroDoMes } from "@/lib/vendas/periodo";
 import { ligarDespesa, salvarDespesa, salvarProducao } from "./actions";
 import { PainelDeCustos, type MesDaLoja } from "./PainelDeCustos";
@@ -28,13 +30,15 @@ export default async function CustosPage() {
   await requireAdmin();
   const db = await createClient();
   const hoje = hojeEmSaoPaulo();
-  const [despesas, vendas, porFora, gasto, producao, fabrica] = await Promise.all([
+  const [despesas, vendas, porFora, gasto, producao, fabrica, medias] = await Promise.all([
     lerDespesas(db),
     lerResumoDeVendas(db, primeiroDoMes(hoje), hoje),
     lerResumoPorFora(db, primeiroDoMes(hoje), hoje),
     lerResumoDeGasto(db, primeiroDoMes(hoje), hoje),
     lerProducao(db),
     lerCustoDeFabrica(db, hoje).catch(() => null),
+    // A taxa medida na Appmax entra no lugar da estimativa da lista (cartão 98).
+    mediasDeHoje().catch(() => null),
   ]);
 
   const mes: MesDaLoja | null = vendas
@@ -44,7 +48,9 @@ export default async function CustosPage() {
         pedidosPagos: vendas.totais.pagos,
         faturamento: Number(vendas.totais.valor_pago),
         porFora: porFora?.valor ?? 0,
-        anuncio: gasto ? { gasto: gasto.gasto, dias: gasto.dias_com_gasto } : null,
+        // Com o imposto da fatura do Meta, que é o que a JK paga (cartão 98).
+        anuncio: gasto ? { gasto: gastoComImposto(gasto.por_plataforma), dias: gasto.dias_com_gasto } : null,
+        taxaMedida: medias?.medias.taxa?.fracao ?? null,
       }
     : null;
 

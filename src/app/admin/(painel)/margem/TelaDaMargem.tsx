@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { AlertTriangle } from "lucide-react";
 import type { CoberturaDoCusto, MotivoDaFalta, Parametros } from "@/lib/margem/calculo";
+import type { Pendencia } from "@/lib/painel/conta-pendente";
+import { ContaPendente } from "../ContaPendente";
 import type { FamiliaComProdutos } from "@/lib/margem/dados";
 import { FormParametros, ImportarPlanilha, TabelaDeFamilias } from "./PainelDeMargem";
 import { FormRegrasDeCusto, type GramasMedidas } from "./RegrasDeCusto";
@@ -10,7 +12,7 @@ export type LinhaDaMargem = { codigo: string; nome: string; direita: string };
 
 /** O desenho da tela de Margem. A leitura fica em `page.tsx`, para a tela de exemplo do Como usar poder montar este desenho com dados inventados. */
 export function TelaDaMargem({
-  parametros, daLista, familias, comCusto, total, hojePassa, abaixo, semCusto, cobertura, medidas, precos, exemplo,
+  parametros, daLista, familias, comCusto, total, hojePassa, abaixo, semCusto, cobertura, medidas, precos, exemplo, pendencias,
 }: {
   parametros: Parametros;
   /** O que a lista de Custos daria para os parâmetros vazios (imposto em fração, frete e embalagem em reais). */
@@ -29,6 +31,8 @@ export function TelaDaMargem({
   precos?: PrecosParaTela;
   /** Só na tela de exemplo do Como usar: abre o produto sem servidor. */
   exemplo?: AcoesDeExemplo;
+  /** O que falta para fechar a conta (cartão 98): o resumo do topo. */
+  pendencias?: Pendencia[] | null;
 }) {
   return (
     <div data-painel-largo>
@@ -39,6 +43,8 @@ export function TelaDaMargem({
           Quanto sobra de cada venda, se o preço de cada produto está bom e até quanto dá para dar de desconto. Só administradores veem esta tela.
         </p>
       </header>
+
+      {pendencias ? <ContaPendente itens={pendencias} /> : null}
 
       <ComoLer margemMinima={parametros.margemMinima} margemIdeal={parametros.margemIdeal ?? null} />
 
@@ -212,7 +218,7 @@ function Cobertura({ c }: { c: CoberturaDoCusto }) {
     { rotulo: "Sem custo", n: c.semCusto, tom: c.semCusto.produtos ? "text-wine" : "text-ink" },
   ];
   return (
-    <section className="glass mt-6 rounded-[20px] p-5" aria-labelledby="cobertura-titulo">
+    <section id="cobertura" className="glass mt-6 scroll-mt-24 rounded-[20px] p-5" aria-labelledby="cobertura-titulo">
       <p id="cobertura-titulo" className="text-sm font-semibold text-ink">
         Cobertura do custo
       </p>

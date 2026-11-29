@@ -49,6 +49,8 @@ export type MesDaLoja = {
   porFora: number;
   /** Gasto de anúncio lançado em Tráfego do dia 1 até hoje, e em quantos dias. */
   anuncio?: { gasto: number; dias: number } | null;
+  /** A taxa medida na Appmax, em fração do que a loja vendeu (cartão 98). Presente, substitui a linha de taxa da lista na conta do mês. */
+  taxaMedida?: number | null;
 };
 
 const campo = "w-full rounded-[8px] border border-border bg-white px-2.5 py-1.5 text-sm text-ink";
@@ -254,7 +256,7 @@ export function PainelDeCustos({
 
   const dia = mes ? Number(mes.hoje.slice(8, 10)) : 0;
   const conta = mes
-    ? contaDoMes({ despesas: [...doSite, ...(operacaoDoSite ? [{ tipo: "mensal" as const, categoria: "pessoal", valor: operacaoDoSite, ativo: true }] : [])], hoje: mes.hoje, diasNoMes: mes.diasNoMes, pedidosPagos: mes.pedidosPagos, anuncioReal: mes.anuncio })
+    ? contaDoMes({ despesas: [...doSite, ...(operacaoDoSite ? [{ tipo: "mensal" as const, categoria: "pessoal", valor: operacaoDoSite, ativo: true }] : [])], hoje: mes.hoje, diasNoMes: mes.diasNoMes, pedidosPagos: mes.pedidosPagos, anuncioReal: mes.anuncio, taxaMedida: mes.taxaMedida != null ? { fracao: mes.taxaMedida, vendidoNaLoja: mes.faturamento } : null })
     : null;
   const embalagemAteHoje = conta?.porPedidoAteHoje ?? 0;
   const custoAteHoje = conta?.total ?? 0;
@@ -334,13 +336,21 @@ export function PainelDeCustos({
             {conta && comGastoReal ? (
               <p className="glass mt-4 max-w-3xl rounded-[14px] p-4 text-xs leading-relaxed text-muted">
                 <span className="font-semibold text-ink">Anúncio no mês: {reais(conta.anuncioAteHoje)}.</span> São{" "}
-                {reais(conta.anuncioReal)} de gasto lançado em Tráfego, em {conta.diasComGastoReal}{" "}
+                {reais(conta.anuncioReal)} de gasto lançado em Tráfego (com o imposto da fatura do Meta), em {conta.diasComGastoReal}{" "}
                 {conta.diasComGastoReal === 1 ? "dia" : "dias"}
                 {conta.diasSoNaEstimativa > 0
                   ? `, mais a estimativa para ${conta.diasSoNaEstimativa} ${conta.diasSoNaEstimativa === 1 ? "dia que ainda não foi lançado" : "dias que ainda não foram lançados"}`
                   : ""}
                 . Pela estimativa da lista seriam {reais(conta.anuncioEstimado)} no mesmo período. A conta usa o gasto de verdade, e a estimativa
                 não é somada junto.
+              </p>
+            ) : null}
+
+            {conta && conta.taxaAteHoje !== null ? (
+              <p className="glass mt-4 max-w-3xl rounded-[14px] p-4 text-xs leading-relaxed text-muted">
+                <span className="font-semibold text-ink">Taxa do cartão e do Pix no mês: {reais(conta.taxaAteHoje)}.</span> É o que a Appmax
+                descontou, medido venda a venda. A linha de taxa da lista daria {reais(conta.taxaDaListaAteHoje)} no mesmo período: a conta usa a
+                medida e não soma a da lista. Se a diferença for antecipação, preencha a antecipação em Margem.
               </p>
             ) : null}
 

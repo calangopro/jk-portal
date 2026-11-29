@@ -75,7 +75,10 @@ for (const p of escolhidos) {
   const ctx = await navegador.newContext({ viewport: tam, deviceScaleFactor: 1, locale: "pt-BR", timezoneId: "America/Sao_Paulo", reducedMotion: "reduce", hasTouch: Boolean(p.celular) });
   const page = await ctx.newPage();
   const url = `${BASE}/ajuda-demo/${p.demo}?nivel=${p.nivel ?? "vendas"}${p.consulta ? `&${p.consulta}` : ""}`;
-  const r = await page.goto(url, { waitUntil: "networkidle" });
+  // AJUDA_ESPERA=load: espera a página carregar e mais 2,5 s, para servidor de desenvolvimento lento em que a rede não fica quieta a tempo.
+  const soCarregar = process.env.AJUDA_ESPERA === "load";
+  const r = await page.goto(url, { waitUntil: soCarregar ? "load" : "networkidle", timeout: soCarregar ? 90000 : 30000 });
+  if (soCarregar) await page.waitForTimeout(2500);
   if (!r || !r.ok()) throw new Error(`${url} respondeu ${r?.status()}. O servidor está ligado e é de desenvolvimento?`);
   // Sem o indicador do Next, que não faz parte da tela.
   await page.addStyleTag({ content: "nextjs-portal, [data-nextjs-toast] { display: none !important }" });

@@ -3,6 +3,8 @@ import { createClient } from "@/lib/supabase/server";
 import { listarCatalogo } from "@/lib/catalogo/fotos";
 import { lerFamilias, margensDoCatalogo, periodoDoVeredito, produtosParaAvaliar } from "@/lib/margem/dados";
 import { avaliarCatalogo, coberturaDoCusto, gramasPorMmMedidas, porcento, reais, type Custo } from "@/lib/margem/calculo";
+import { lerContaPendente } from "@/lib/painel/conta-pendente-dados";
+import { hojeEmSaoPaulo } from "@/lib/vendas/periodo";
 import { TelaDaMargem, type LinhaDaMargem } from "./TelaDaMargem";
 
 export const metadata = { title: "Margem" };
@@ -21,10 +23,11 @@ export default async function MargemPage() {
   await requireAdmin();
   const db = await createClient();
   const itens = (await listarCatalogo(db)).filter((p) => p.disponivel);
-  const [{ parametros, efetivos, daLista, porProduto }, familias, periodo] = await Promise.all([
+  const [{ parametros, efetivos, daLista, porProduto }, familias, periodo, pendencias] = await Promise.all([
     margensDoCatalogo(db, itens),
     lerFamilias(db),
     periodoDoVeredito(),
+    lerContaPendente(db, hojeEmSaoPaulo()).catch(() => null),
   ]);
   const precos = avaliarCatalogo(produtosParaAvaliar(itens, porProduto), efetivos, periodo);
 
@@ -78,6 +81,7 @@ export default async function MargemPage() {
           precoPraticado: i.precoPraticado, margemCheio: i.margemCheio, veredito: i.veredito, prejuizo: i.prejuizo, abaixoDaMinima: i.abaixoDaMinima, precoIdeal: i.precoIdeal, diferenca: i.diferenca,
         })),
       }}
+      pendencias={pendencias}
       semCusto={semCustoMaisVendidos.map((p) => linhaDe(p, porProduto[p.id].falta ?? "Sem custo"))}
     />
   );

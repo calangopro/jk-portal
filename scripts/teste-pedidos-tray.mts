@@ -32,7 +32,8 @@ import { completarDias, lerInsightsDoMeta, lerLotesDoGoogle } from "../src/lib/t
 import { lerItensDoGoogle, lerItensDoMeta, tipoDoGoogle, tipoDoMeta } from "../src/lib/trafego/leitura-itens.ts";
 import { diagnosticar, objetivoDe, type Item } from "../src/lib/trafego/diagnostico.ts";
 import { juntarMeios, mapearGargalos, meioDePagamento } from "../src/lib/painel/gargalos.ts";
-import { voltaParaEmpatar } from "../src/lib/painel/premissas.ts";
+import { gastoComImposto, voltaParaEmpatar } from "../src/lib/painel/premissas.ts";
+import { contaPendente, type EntradaDaContaPendente } from "../src/lib/painel/conta-pendente.ts";
 import { alteradosEm, compararComOBanco, pedidoDaApi, semOsJaLidos, ultimaAlteracao } from "../src/lib/vendas/tray-api.ts";
 import vm from "node:vm";
 import { ABERTAS, contarPorEstado, lerRoadmap, origemDaCasa, telaDoPainel } from "../src/lib/sugestoes/sugestoes.ts";
@@ -412,6 +413,49 @@ console.log("\nConta de custos do mês");
   confere("todos os dias lançados: só o gasto de verdade", cheio.anuncioAteHoje === 9100 && cheio.diasSoNaEstimativa === 0);
   confere("leitura com zero dia não derruba a estimativa", contaDoMes({ ...base, anuncioReal: { gasto: 0, dias: 0 } }).anuncioAteHoje === 6500);
   confere("sem linha de anúncio na lista, o gasto de verdade entra sozinho", contaDoMes({ ...base, despesas: despesas.filter((d) => d.categoria !== "anuncios"), anuncioReal: { gasto: 500, dias: 12 } }).anuncioAteHoje === 500);
+
+  // Cartão 98: a taxa medida no lugar da linha de taxa da lista, e as peças estimadas.
+  const comTaxa = [...despesas, { tipo: "mensal" as const, categoria: "impostos_e_taxas", nome: "Taxas de cartão", valor: 9000, ativo: true }];
+  const pela = contaDoMes({ ...base, despesas: comTaxa });
+  confere("sem a taxa medida, a linha da lista entra no fixo", pela.fixoAteHoje === 13000 + 3900 && pela.taxaAteHoje === null);
+  const medida = contaDoMes({ ...base, despesas: comTaxa, taxaMedida: { fracao: 0.025, vendidoNaLoja: 40000 } });
+  confere("com a taxa medida, a linha da lista sai e a medida entra", medida.fixoAteHoje === 13000 && medida.taxaAteHoje === 1000 && medida.taxaDaListaAteHoje === 3900 && medida.total === 13000 + 700 + 6500 + 1000, JSON.stringify(medida));
+  const pecas = contaDoMes({ ...base, pecas: { fracao: 0.3, vendido: 50000 } });
+  confere("as peças estimadas somam no total", pecas.pecasAteHoje === 15000 && pecas.total === sem.total + 15000);
+}
+
+console.log("\nO que falta para fechar a conta (cartão 98)");
+{
+  const base: EntradaDaContaPendente = {
+    despesas: [
+      { nome: "Impostos", categoria: "impostos_e_taxas", valor: 6000, confirmado: false, tipo: "mensal" },
+      { nome: "Taxas de cartão", categoria: "impostos_e_taxas", valor: 9800, confirmado: false, tipo: "mensal" },
+      { nome: "Tray, a plataforma do site", categoria: "plataformas", valor: 1500, confirmado: true, tipo: "mensal" },
+      { nome: "Growth", categoria: "servicos", valor: 2000, confirmado: false, tipo: "mensal" },
+      { nome: "Anúncios", categoria: "anuncios", valor: 25000, confirmado: false, tipo: "mensal" },
+    ],
+    parametros: { margemMinima: 0.15, margemIdeal: 0.25, anuncioMeta: 0.15, brindeGratis: null, antecipacaoAoMes: 0.0249, fracaoAntecipada: null, prazoMeses: null },
+    periodo: { pedidos: 200, faturamento: 90000, receitaSemCusto: 20000, pedidosComPecaSemCusto: 30, motivos: [{ motivo: "Semijoia", receita: 12000, itens: 20 }], brindes: { itens: 150, pedidos: 140 }, taxaMedida: 0.025 },
+    temMetaDoMes: true,
+  };
+  const l = contaPendente(base);
+  const chaves = l.map((p) => p.chave);
+  confere("lista o brinde, as peças, o imposto, a taxa, a antecipação, as plataformas e as estimativas", ["brinde_gratis", "pecas_sem_custo", "imposto", "taxa_da_lista", "antecipacao", "plataformas", "estimativas"].every((c) => chaves.includes(c)), chaves.join());
+  confere("as altas vêm antes das médias", l.findIndex((p) => p.gravidade === "media") > l.findLastIndex((p) => p.gravidade === "alta"));
+  confere("o anúncio estimado da lista não vira pendência (o gasto real substitui)", !(l.find((p) => p.chave === "estimativas")?.texto ?? "").includes("Anúncios"));
+  confere("o texto das peças diz quanto pesa", (l.find((p) => p.chave === "pecas_sem_custo")?.titulo ?? "").startsWith("22,2%"), l.find((p) => p.chave === "pecas_sem_custo")?.titulo);
+  const fechada = contaPendente({
+    ...base,
+    despesas: [
+      { nome: "Impostos", categoria: "impostos_e_taxas", valor: 6000, confirmado: true, tipo: "mensal" },
+      ...["Kommo", "RD Station", "Google Workspace", "Vercel", "Supabase", "OpenAI", "DevZapp"].map((nome) => ({ nome, categoria: "plataformas", valor: 100, confirmado: true, tipo: "mensal" as const })),
+    ],
+    parametros: { ...base.parametros, brindeGratis: 6, fracaoAntecipada: 0.5, prazoMeses: 3 },
+    periodo: { ...base.periodo!, receitaSemCusto: 500 },
+  });
+  confere("com tudo preenchido, a conta fecha", fechada.length === 0, JSON.stringify(fechada.map((p) => p.chave)));
+  confere("sem as metas, a pendência das metas vem primeiro", contaPendente({ ...base, parametros: { ...base.parametros, margemIdeal: null } })[0].chave === "metas");
+  confere("o gasto do Meta leva o imposto da fatura, o do Google não", gastoComImposto([{ plataforma: "meta", gasto: 1000 }, { plataforma: "google", gasto: 500 }]) === 1638);
 }
 
 console.log("\nLeitura das APIs de anúncio");
@@ -1764,6 +1808,13 @@ console.log("\nPadrão de UTM (Links e UTMs)");
   confere("meta: o real de 98,10 passa da meta em 36,86", meta.passou === 36.86, String(meta.passou));
   confere("meta: sobra = contribuição - meta, e o lucro desconta o fixo", meta.sobra === 124.53 && meta.lucro === Math.round((124.53 - 179.5) * 100) / 100, JSON.stringify([meta.sobra, meta.lucro]));
   confere("meta: sem meta gravada não há conta", calcularCpaDaMeta(cpa, { anuncio: null, margemIdeal: 0.25, margemMinima: 0.1 }) === null);
+  // O volume (cartão 98): quantas vendas fazem o fixo caber.
+  const comVolume = calcularCpaIdeal({ ...base, vendas: 200 });
+  confere("volume: fixo do período = fixo por venda x vendas", comVolume.volume?.fixoNoPeriodo === 35900 && comVolume.volume?.vendas === 200, JSON.stringify(comVolume.volume));
+  confere("volume: com o anúncio de hoje, 35.900 / (185,77 - 98,10) vendas", comVolume.volume?.vendasParaOFixo === Math.ceil(35900 / (185.77 - 98.1)));
+  const metaComVolume = calcularCpaDaMeta(comVolume, { anuncio: 0.15, margemIdeal: 0.25, margemMinima: 0.1 })!;
+  confere("volume na meta: 35.900 / sobra de 124,53, e a verba é a meta x vendas", metaComVolume.volume?.vendasParaOFixo === Math.ceil(35900 / 124.53) && metaComVolume.verba?.naMeta === 12248 && metaComVolume.verba?.hoje === 19620, JSON.stringify([metaComVolume.volume, metaComVolume.verba]));
+  confere("volume: sem vendas não há conta", calcularCpaIdeal(base).volume === null);
   confere("CPA: sem custo fixo e sem margem mínima, o ideal é o de empate (nada vira zero)", calcularCpaIdeal({ ...base, fixo: null, margemMinima: null }).cpaDeLucro === null && calcularCpaIdeal({ ...base, fixo: null, margemMinima: null }).cpaComMargem === null);
 
   // A cascata de um pedido SEM leitura: tudo o que não tem o exato vem da média, e diz que é média.

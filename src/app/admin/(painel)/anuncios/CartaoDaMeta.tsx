@@ -75,6 +75,8 @@ export function CartaoDaMeta({ m }: { m: CpaDaMeta }) {
         ) : null}
       </dl>
 
+      {m.volume || m.verba ? <VolumeDaMeta m={m} /> : null}
+
       <p className="mt-4 rounded-[10px] px-3 py-2 text-xs leading-snug" style={{ background: COR_DO_TOM[tom].fundo, color: COR_DO_TOM[tom].texto }}>
         {m.passou === null
           ? "Sem gasto de anúncio lançado nos últimos 30 dias para comparar com a meta."
@@ -90,6 +92,7 @@ export function CartaoDaMeta({ m }: { m: CpaDaMeta }) {
         </Link>
         . O ticket médio, os custos por venda e o gasto de hoje são dos últimos 30 dias.
       </p>
+      <ReguaDoCpa />
     </section>
   );
 }
@@ -106,5 +109,58 @@ function Linha({ rotulo, valor, apoio, dica, cor }: { rotulo: string; valor: str
       </div>
       <p className="text-[0.68rem] leading-snug text-muted">{dica}</p>
     </div>
+  );
+}
+
+/** O volume que faz o custo fixo caber com o anúncio na meta, e a verba do mês na meta (cartão 98). */
+function VolumeDaMeta({ m }: { m: CpaDaMeta }) {
+  const v = m.volume;
+  const fecha = v && v.vendasParaOFixo !== null && v.vendasParaOFixo <= v.vendas;
+  return (
+    <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+      {v ? (
+        <div className="rounded-[12px] bg-white/70 p-3.5">
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted">Vendas para o custo fixo caber</p>
+          {v.vendasParaOFixo !== null ? (
+            <>
+              <p className="numeros mt-1 text-2xl font-semibold" style={{ color: COR_DO_TOM[fecha ? "bom" : "ruim"].texto }}>
+                {v.vendasParaOFixo.toLocaleString("pt-BR")} <span className="text-sm font-medium text-muted">em 30 dias</span>
+              </p>
+              <p className="mt-1 text-xs leading-snug text-muted">
+                Hoje são {v.vendas.toLocaleString("pt-BR")}.{" "}
+                {fecha
+                  ? "Com o anúncio na meta, o volume de hoje já paga o custo fixo."
+                  : `Faltam ${(v.vendasParaOFixo - v.vendas).toLocaleString("pt-BR")} vendas (${reais((v.vendasParaOFixo - v.vendas) * m.ticket)} a mais de faturamento) para os ${reais(v.fixoNoPeriodo)} de custo fixo caberem com o anúncio na meta.`}
+              </p>
+            </>
+          ) : (
+            <p className="mt-1 text-sm" style={{ color: COR_DO_TOM.ruim.texto }}>
+              Com o anúncio na meta, a venda média não deixa sobra: nenhum volume paga o custo fixo. O caminho é preço ou custo.
+            </p>
+          )}
+        </div>
+      ) : null}
+      {m.verba ? (
+        <div className="rounded-[12px] bg-white/70 p-3.5">
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted">Verba de anúncio no mês, na meta</p>
+          <p className="numeros mt-1 text-2xl font-semibold text-ink">{reais(m.verba.naMeta)}</p>
+          <p className="mt-1 text-xs leading-snug text-muted">
+            {pct(m.anuncio)} do faturamento de 30 dias.
+            {m.verba.hoje !== null ? ` Nos últimos 30 dias foram ${reais(m.verba.hoje)} de anúncio.` : ""} Se o faturamento crescer, a verba cresce junto.
+          </p>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** Que régua é esta, e por que ela não é o CPA da campanha no gerenciador. */
+export function ReguaDoCpa() {
+  return (
+    <p className="mt-2 text-xs leading-relaxed text-muted">
+      <span className="font-semibold text-ink">Que CPA é este:</span> o gasto total de anúncio dividido por TODAS as vendas pagas, com ou sem
+      anúncio, que é a mesma régua da meta (parte do faturamento). O CPA que o Meta e o Google mostram por campanha conta só a venda que eles
+      atribuem a si e sai maior. Para comparar campanha com campanha, use a tela de Campanhas.
+    </p>
   );
 }

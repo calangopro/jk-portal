@@ -66,9 +66,13 @@ export function ResultadoDoMes({ r }: { r: Resultado }) {
   const base = Math.max(vendido, c.total, 1);
   const positivo = sobra >= 0;
   const fatia = vendido > 0 ? Math.round((Math.abs(sobra) / vendido) * 100) : null;
+  const comPecas = c.pecasAteHoje !== null;
+  // Nunca verde: mesmo com as peças, o custo delas é estimado pela média (cartão 98).
   const estado = positivo
-    ? { nome: "Conta incompleta: falta o custo das peças", cor: ATENCAO, Icone: TriangleAlert }
-    : { nome: "Não cobre os custos", cor: PROBLEMA, Icone: CircleAlert };
+    ? comPecas
+      ? { nome: "Sobra estimada: peças pela média", cor: ATENCAO, Icone: TriangleAlert }
+      : { nome: "Conta incompleta: falta o custo das peças", cor: ATENCAO, Icone: TriangleAlert }
+    : { nome: comPecas ? "Não cobre os custos e as peças" : "Não cobre os custos", cor: PROBLEMA, Icone: CircleAlert };
 
   return (
     <section className="glass mt-6 rounded-[18px] p-5" aria-label="Resultado do mês">
@@ -86,12 +90,30 @@ export function ResultadoDoMes({ r }: { r: Resultado }) {
 
       <p className="mt-2 text-[0.68rem] font-semibold uppercase tracking-wider text-muted">Saiu</p>
       <ul className="divide-y divide-border/50">
-        <Linha nome="Custos do mês" detalhe={`${dia} de ${r.diasNoMes} dias de pessoas, plataformas, estrutura, impostos e taxas`} valor={c.fixoAteHoje} base={base} cor={SAIU} />
+        {comPecas ? (
+          <Linha nome="Custo das peças" detalhe="estimado: o custo da Margem sobre o preço, medido nas vendas dos últimos 30 dias, aplicado ao vendido" valor={c.pecasAteHoje ?? 0} base={base} cor={SAIU} />
+        ) : null}
+        <Linha
+          nome="Custos do mês"
+          detalhe={`${dia} de ${r.diasNoMes} dias de pessoas, plataformas, estrutura${c.taxaAteHoje !== null ? " e impostos" : ", impostos e taxas"}`}
+          valor={c.fixoAteHoje}
+          base={base}
+          cor={SAIU}
+        />
+        {c.taxaAteHoje !== null ? (
+          <Linha
+            nome="Taxa do cartão e do Pix"
+            detalhe={`medida na Appmax, no lugar da estimativa da lista${c.taxaDaListaAteHoje > 0 ? ` (que daria ${reais(c.taxaDaListaAteHoje)})` : ""}`}
+            valor={c.taxaAteHoje}
+            base={base}
+            cor={SAIU}
+          />
+        ) : null}
         <Linha
           nome="Anúncio"
           detalhe={
             c.diasComGastoReal > 0
-              ? `gasto lançado em Tráfego em ${c.diasComGastoReal} ${c.diasComGastoReal === 1 ? "dia" : "dias"}${c.diasSoNaEstimativa > 0 ? `, mais a estimativa de ${c.diasSoNaEstimativa} ${c.diasSoNaEstimativa === 1 ? "dia" : "dias"}` : ""}`
+              ? `gasto lançado em Tráfego, com o imposto da fatura do Meta, em ${c.diasComGastoReal} ${c.diasComGastoReal === 1 ? "dia" : "dias"}${c.diasSoNaEstimativa > 0 ? `, mais a estimativa de ${c.diasSoNaEstimativa} ${c.diasSoNaEstimativa === 1 ? "dia" : "dias"}` : ""}`
               : "estimativa da lista de custos, sem gasto lançado em Tráfego"
           }
           valor={c.anuncioAteHoje}
@@ -102,7 +124,9 @@ export function ResultadoDoMes({ r }: { r: Resultado }) {
       </ul>
 
       <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-t border-border pt-3">
-        <p className="text-sm font-semibold text-ink">{positivo ? "Sobra antes do custo das peças" : "Falta para cobrir os custos, antes do custo das peças"}</p>
+        <p className="text-sm font-semibold text-ink">
+          {comPecas ? (positivo ? "Sobra estimada do mês" : "Falta para cobrir custos e peças") : positivo ? "Sobra antes do custo das peças" : "Falta para cobrir os custos, antes do custo das peças"}
+        </p>
         <p className="font-display numeros text-[clamp(1.4rem,2.2vw,1.9rem)] leading-tight" style={{ color: positivo ? "var(--color-ink)" : PROBLEMA }}>
           {reais(Math.abs(sobra))}
           {fatia !== null ? <span className="ml-2 font-sans text-xs font-normal text-muted">{fatia}% do vendido</span> : null}
@@ -110,8 +134,10 @@ export function ResultadoDoMes({ r }: { r: Resultado }) {
       </div>
 
       <p className="mt-3 max-w-3xl text-xs leading-relaxed text-muted">
-        Isto ainda não é lucro: falta tirar o custo das peças vendidas, que depende da planilha de custos em Margem. Venda
-        por fora só entra se foi registrada. {r.estimativas} de {r.itens} custos da lista são estimativa.{" "}
+        {comPecas
+          ? "O custo das peças é estimado pela média das vendas com custo, e por isso o número é uma estimativa, não o lucro fechado."
+          : "Isto ainda não é lucro: falta tirar o custo das peças vendidas, que depende da planilha de custos em Margem."}{" "}
+        Venda por fora só entra se foi registrada. {r.estimativas} de {r.itens} custos da lista são estimativa.{" "}
         <Link href="/admin/custos" className="inline-flex items-center gap-1 font-semibold text-brand-nav hover:underline">
           Ver os custos <ArrowRight size={12} aria-hidden />
         </Link>

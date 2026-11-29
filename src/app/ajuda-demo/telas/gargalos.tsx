@@ -26,6 +26,7 @@ const dados: GargalosDaTela = {
     { plataforma: "google", nome: "Google Ads", gasto: 5000, gastoComImposto: 5000, comprasInformadas: 20, valorInformado: 30000, criados: 40, pagos: 20, cancelados: 15, valorPago: 25000, valorCancelado: 20000, volta: 5, custoPorVendaPaga: 250, foraDeVenda: null },
   ],
   margem: 0.3,
+  margemOrigem: "premissa",
   empate: 3.33,
   gargalos: [
     { chave: "pagamento-alto", sistema: "Pagamento", situacao: "grave", titulo: "Pedido acima de R$ 1.500 quase nunca é pago", texto: "Dos 20 pedidos nessa faixa, 17 foram cancelados. É dinheiro que chegou até o fim do caminho e travou no pagamento.", peso: 40000, link: { href: "/admin/recuperacao", rotulo: "Abrir a fila de recuperação" } },

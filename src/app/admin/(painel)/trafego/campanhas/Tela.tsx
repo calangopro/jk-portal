@@ -2,7 +2,8 @@ import Link from "next/link";
 import { CircleAlert, Megaphone, Receipt, ShoppingBag, Store, Target, TrendingUp } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { itensQueVenderam, type ItemQueVendeu } from "@/lib/origem/anotado";
-import { IMPOSTO_DA_FATURA, MARGEM_DE_REFERENCIA, voltaParaEmpatar } from "@/lib/painel/premissas";
+import { IMPOSTO_DA_FATURA, voltaParaEmpatar } from "@/lib/painel/premissas";
+import { deOndeVemOEmpate, type ReguaDoAnuncio } from "@/lib/trafego/regua-texto";
 import type { CampanhasDaTela } from "@/lib/trafego/dados";
 import { resultadoEmPalavra, type Achado, type Avaliado } from "@/lib/trafego/diagnostico";
 import { COR_DO_TOM as TOM, type Tom } from "@/lib/painel/tons";
@@ -218,8 +219,8 @@ function DoWhats({ whats }: { whats: CampanhasDaTela["whats"] }) {
 }
 
 export function TelaDeCampanhas({
-  plataforma, de, ate, diagnostico, loja, anotado, whats, chave, lidaEm,
-}: CampanhasDaTela & { chave: ChaveDePeriodo; lidaEm: string | null }) {
+  plataforma, de, ate, diagnostico, loja, anotado, whats, chave, lidaEm, regua = null,
+}: CampanhasDaTela & { chave: ChaveDePeriodo; lidaEm: string | null; regua?: ReguaDoAnuncio | null }) {
   const nome = NOME_DA_PLATAFORMA[plataforma];
   const d = diagnostico;
   const rever = (d?.achados ?? []).filter((a) => a.tipo === "rever").slice(0, 5);
@@ -230,13 +231,14 @@ export function TelaDeCampanhas({
   // Pedidos pagos com clique em anúncio comprovado pela UTM: a soma das campanhas (cada pedido está em uma só).
   const utmPagos = linhas.filter((l) => l.nivel === "campanha").reduce((n, l) => n + (l.loja?.pagos ?? 0), 0);
   const gasto = d?.totais.gasto ?? 0;
-  const empate = voltaParaEmpatar();
-  const voltaDaLoja = gasto > 0 ? loja.valor / gasto : null;
+  const empate = voltaParaEmpatar(regua?.margem);
+  // A volta é sobre o que a JK paga: no Meta, com o imposto da fatura (cartão 98).
+  const imposto = IMPOSTO_DA_FATURA[plataforma] ?? 0;
+  const voltaDaLoja = gasto > 0 ? loja.valor / (gasto * (1 + imposto)) : null;
   // A média da conta nas campanhas de venda: é contra ela que a volta de cada item ganha cor.
   const deVenda = (d?.campanhas ?? []).filter((c) => c.objetivo === "venda");
   const gastoDeVenda = deVenda.reduce((s, c) => s + c.gasto, 0);
   const mediaDaVolta = d && gastoDeVenda > 0 && d.totais.valor > 0 ? d.totais.valor / gastoDeVenda : null;
-  const imposto = IMPOSTO_DA_FATURA[plataforma] ?? 0;
 
   return (
     <div data-painel-largo>
@@ -302,7 +304,7 @@ export function TelaDeCampanhas({
               rotulo="Volta pelo canal"
               valor={voltaDaLoja === null ? "·" : vezes(voltaDaLoja)}
               tom={tomDaVoltaDaLoja(voltaDaLoja, empate)}
-              apoio={`venda paga do canal inteiro por R$ 1 gasto. Empate em ${vezes(empate)}, pela premissa de margem de ${porcento(MARGEM_DE_REFERENCIA)}`}
+              apoio={`venda paga do canal inteiro por R$ 1 pago${imposto > 0 ? " (com o imposto da fatura)" : ""}. Empate em ${vezes(empate)}, ${deOndeVemOEmpate(regua)}`}
             />
             <Indicador
               Icone={Megaphone}
@@ -323,6 +325,8 @@ export function TelaDeCampanhas({
               />
             </div>
           </section>
+
+          {regua?.meta && regua.faturamento && regua.gasto !== null ? <GastoContraAMeta regua={regua} /> : null}
 
           <div className="mt-5 grid items-start gap-3 md:grid-cols-2">
             <ListaDeAchados titulo="Vencedores: tem espaço para crescer" vazio="Nada ligado está bem melhor que a média da conta." achados={crescer} Icone={TrendingUp} tom="bom" />
@@ -417,5 +421,40 @@ export function TelaDeCampanhas({
         </>
       )}
     </div>
+  );
+}
+
+/**
+ * A meta é da loja inteira (cartão 98): a parte do faturamento de 30 dias que
+ * foi para anúncio, Meta e Google somados e com o imposto da fatura, contra a
+ * meta gravada em Margem. É a mesma régua da tela de Anúncios; o CPA de cada
+ * campanha, que conta só a venda atribuída, não se compara com ela.
+ */
+function GastoContraAMeta({ regua }: { regua: ReguaDoAnuncio }) {
+  const fatia = (regua.gasto ?? 0) / (regua.faturamento ?? 1);
+  const meta = regua.meta ?? 0;
+  const naMeta = meta * (regua.faturamento ?? 0);
+  const acima = fatia > meta;
+  const cor = TOM[acima ? "ruim" : "bom"];
+  return (
+    <section aria-label="Gasto contra a meta" className="glass mt-5 rounded-[16px] p-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <p className="eyebrow">A meta da loja inteira</p>
+        <p className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider" style={{ color: cor.texto }}>
+          {acima ? <CircleAlert size={14} aria-hidden /> : <TrendingUp size={14} aria-hidden />} {acima ? "Acima da meta" : "Dentro da meta"}
+        </p>
+      </div>
+      <p className="mt-1 text-sm text-ink">
+        Nos últimos 30 dias o anúncio levou <span className="numeros font-semibold">{porcento(fatia)}</span> do faturamento ({reais(regua.gasto ?? 0)} de{" "}
+        {reais(regua.faturamento ?? 0)}). A meta é {porcento(meta)}, ou {reais(naMeta)}.
+      </p>
+      <p className="mt-1 text-xs text-muted">
+        Meta e Google somados, com o imposto da fatura do Meta. É a régua da tela{" "}
+        <Link href="/admin/anuncios" className="font-semibold text-brand-nav hover:underline">
+          Anúncios
+        </Link>
+        : o CPA de cada campanha aqui conta só a venda atribuída a ela e não se compara com a meta.
+      </p>
+    </section>
   );
 }

@@ -186,6 +186,8 @@ export type EntradaDoCpa = {
   margemMinima: number | null;
   /** O gasto de anúncio por venda no período. Nulo sem gasto lançado. */
   cpaReal: number | null;
+  /** Quantas vendas pagas o período teve (cartão 98): é o que vira o custo fixo por venda em custo fixo do período. */
+  vendas?: number | null;
 };
 
 export type SituacaoDoCpa = "dentro" | "acima_do_ideal" | "acima_do_empate" | "sem_gasto";
@@ -210,6 +212,13 @@ export type CpaIdeal = {
   roasDeLucro: number | null;
   roasReal: number | null;
   situacao: SituacaoDoCpa;
+  /**
+   * O volume (cartão 98): quantas vendas o período teve, o custo fixo do período
+   * e quantas vendas fariam o fixo caber com o anúncio de hoje. Nulo sem vendas
+   * ou sem custo fixo; `vendasParaOFixo` nulo quando a venda não deixa nada
+   * depois do anúncio (nenhum volume paga o fixo).
+   */
+  volume: { vendas: number; fixoNoPeriodo: number; vendasParaOFixo: number | null } | null;
 };
 
 const ROTULO_DA_VARIAVEL = { pecas: "custo das peças", taxa: "taxa do gateway", imposto: "imposto", frete: "frete", embalagem: "embalagem" } as const;
@@ -250,7 +259,15 @@ export function calcularCpaIdeal(e: EntradaDoCpa): CpaIdeal {
     roasDeLucro: roas(cpaDeLucro),
     roasReal: e.cpaReal !== null && e.cpaReal > 0 ? e.ticket / e.cpaReal : null,
     situacao,
+    volume: volumeParaOFixo(e.vendas ?? null, e.fixo, contribuicao - (e.cpaReal ?? 0)),
   };
+}
+
+/** Quantas vendas no período fazem o custo fixo caber, deixando `porVenda` de cada uma depois do anúncio. */
+function volumeParaOFixo(vendas: number | null, fixoPorVenda: number | null, porVenda: number): CpaIdeal["volume"] {
+  if (!vendas || vendas <= 0 || fixoPorVenda === null) return null;
+  const fixoNoPeriodo = centavos(fixoPorVenda * vendas);
+  return { vendas, fixoNoPeriodo, vendasParaOFixo: porVenda > 0 ? Math.ceil(fixoNoPeriodo / porVenda) : null };
 }
 
 // ------------------------------------------------------------------ a meta de anúncio (cartão 97)
@@ -276,6 +293,10 @@ export type CpaDaMeta = {
   passou: number | null;
   /** Mesma régua do CPA ideal: com custo faltando, a sobra está otimista. */
   parcial: boolean;
+  /** Vendas no período que fazem o custo fixo caber com o anúncio NA META. Nulo sem volume; `vendasParaOFixo` nulo se a meta não deixa sobra. */
+  volume: { vendas: number; fixoNoPeriodo: number; vendasParaOFixo: number | null } | null;
+  /** O anúncio do período na meta (meta x faturamento no ritmo de hoje) e o gasto de hoje no mesmo período. */
+  verba: { naMeta: number; hoje: number | null } | null;
 };
 
 /**
@@ -304,5 +325,11 @@ export function calcularCpaDaMeta(cpa: CpaIdeal, meta: { anuncio: number | null;
     roasReal: cpa.roasReal,
     passou: cpa.cpaReal !== null ? centavos(cpa.cpaReal - cpaMeta) : null,
     parcial: cpa.parcial,
+    volume: cpa.volume
+      ? { vendas: cpa.volume.vendas, fixoNoPeriodo: cpa.volume.fixoNoPeriodo, vendasParaOFixo: sobra > 0 ? Math.ceil(cpa.volume.fixoNoPeriodo / sobra) : null }
+      : null,
+    verba: cpa.volume
+      ? { naMeta: centavos(cpaMeta * cpa.volume.vendas), hoje: cpa.cpaReal !== null ? centavos(cpa.cpaReal * cpa.volume.vendas) : null }
+      : null,
   };
 }

@@ -5,6 +5,7 @@ import { requireSessao, ROLE_LABEL } from "@/lib/auth/session";
 import { ehAdmin } from "@/lib/auth/acessos";
 import { Skeleton } from "@/components/ui/states";
 import { ChatParaMim } from "./ChatParaMim";
+import { ContaPendente } from "./ContaPendente";
 import { definirMeta } from "./meta-actions";
 import { MetaDoMes } from "./MetaDoMes";
 import { MeuMesNoInicio } from "./MeuMes";
@@ -69,6 +70,12 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
         </Suspense>
       ) : null}
 
+      {ehAdmin(profile.role) ? (
+        <Suspense fallback={<Esqueleto altura="h-40" />}>
+          <BlocoContaPendente />
+        </Suspense>
+      ) : null}
+
       <Suspense fallback={<Esqueleto altura="h-28" />}>
         <BlocoSalas areas={profile.areas} />
       </Suspense>
@@ -125,6 +132,11 @@ async function BlocoMeuMes({ areas }: { areas: Parameters<typeof MeuMesNoInicio>
 async function BlocoMeta({ admin }: { admin: boolean }) {
   const [andamento, porFora] = await Promise.all([v.andamento(), v.porForaNoMes()]);
   return <MetaDoMes andamento={andamento} hoje={v.datas().hoje} porFora={porFora} acao={admin ? definirMeta : undefined} />;
+}
+
+async function BlocoContaPendente() {
+  const itens = await v.contaPendenteDaDiretoria();
+  return itens ? <ContaPendente itens={itens} /> : null;
 }
 
 async function BlocoSalas({ areas }: { areas: Parameters<typeof Salas>[0]["areas"] }) {

@@ -24,6 +24,10 @@ import { lerResumoDoChat } from "@/lib/time/dados";
 import { lerResumoDeGasto } from "@/lib/trafego/dados";
 import { retornoPorPlataforma } from "@/lib/trafego/retorno";
 import { lerResumoDeVendas, ultimaImportacao } from "@/lib/vendas/dados";
+import { mediasDeHoje } from "@/lib/vendas/sobra";
+import type { Pendencia } from "@/lib/painel/conta-pendente";
+import { lerContaPendente } from "@/lib/painel/conta-pendente-dados";
+import { gastoComImposto } from "@/lib/painel/premissas";
 import { agruparPorCanal } from "@/lib/vendas/origem";
 import { hojeEmSaoPaulo, primeiroDoMes, somarDias } from "@/lib/vendas/periodo";
 import { lerResumoPorFora } from "@/lib/vendas/por-fora";
@@ -140,15 +144,21 @@ const contaDeCustos = cache(async () => {
   // Mais a parte do site na operação compartilhada da fábrica (expedição, escritório), como custo fixo (cartão 94).
   const lista = [...doEcommerce(todas, hoje), ...(operacao ? [operacao] : [])];
   // A mesma conta da tela de custos: com gasto de anúncio lançado, ele entra no lugar da estimativa.
+  // A taxa medida na Appmax e a fração das peças, das médias dos últimos 30 dias (cartão 98). Se falhar, a conta segue pela lista.
+  const medias = await mediasDeHoje().catch(() => null);
+  const loja = Number(doMes.totais.valor_pago);
   const conta = contaDoMes({
     despesas: lista,
     hoje,
     diasNoMes: diasDoMes(hoje),
     pedidosPagos: doMes.totais.pagos,
-    anuncioReal: gastoMes ? { gasto: gastoMes.gasto, dias: gastoMes.dias_com_gasto } : null,
+    anuncioReal: gastoMes ? { gasto: gastoComImposto(gastoMes.por_plataforma), dias: gastoMes.dias_com_gasto } : null,
+    taxaMedida: medias?.medias.taxa ? { fracao: medias.medias.taxa.fracao, vendidoNaLoja: loja } : null,
+    pecas: medias?.paraCascata.pecasFracao ? { fracao: medias.paraCascata.pecasFracao, vendido: faturamento } : null,
   });
   const ativos = lista.filter((d) => d.ativo);
-  const custos: EntradaDosSinais["custos"] = { custoAteHoje: conta.total, faturamento };
+  // O sinal "custos comendo o faturamento" é antes do custo das peças, como o texto dele diz.
+  const custos: EntradaDosSinais["custos"] = { custoAteHoje: conta.total - (conta.pecasAteHoje ?? 0), faturamento };
   const resultado: Resultado = {
     hoje,
     diasNoMes: diasDoMes(hoje),
@@ -285,3 +295,9 @@ export const semNada = cache(async () => {
 });
 
 export { datas };
+
+/** O que falta para fechar a conta de custo e preço (cartão 98): só diretoria. */
+export const contaPendenteDaDiretoria = cache(async (): Promise<Pendencia[] | null> => {
+  if (!(await souAdmin())) return null;
+  return lerContaPendente(await db(), datas().hoje, await despesas()).catch(() => null);
+});

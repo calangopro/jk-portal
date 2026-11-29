@@ -12,7 +12,7 @@ const parametros: Parametros = { cotacao18k: 500, cotacao10k: 300,
   prataResto: 30, taxa: 0.05, imposto: 0.1, frete: 0, embalagem: 10, margemMinima: 0.15, margemIdeal: 0.25, anuncioMeta: 0.15, anuncioMedido: 0.23 };
 
 // O negócio inteiro nos últimos 30 dias, com números redondos.
-const cpa = calcularCpaIdeal({ ticket: 400, pecas: 150, taxa: 10, imposto: 26, frete: 17, embalagem: 7, fixo: 200, margemMinima: 0.15, cpaReal: 92 });
+const cpa = calcularCpaIdeal({ ticket: 400, pecas: 150, taxa: 10, imposto: 26, frete: 17, embalagem: 7, fixo: 200, margemMinima: 0.15, cpaReal: 92, vendas: 200 });
 const meta = calcularCpaDaMeta(cpa, { anuncio: 0.15, margemIdeal: 0.25, margemMinima: 0.15 });
 
 const p = (id: string, nome: string, categoria: string, vendidos: number, preco: number, custo: number | null): LinhaDeAnuncio => ({

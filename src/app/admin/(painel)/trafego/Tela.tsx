@@ -3,7 +3,8 @@ import { ArrowRight, CircleAlert, CircleCheck, Megaphone, Minus, Scale, Tag, Tre
 import type { LucideIcon } from "lucide-react";
 import type { TrafegoDaTela } from "@/lib/trafego/dados";
 import type { Conexao } from "@/lib/trafego/plataformas";
-import { MARGEM_DE_REFERENCIA, voltaParaEmpatar } from "@/lib/painel/premissas";
+import { voltaParaEmpatar } from "@/lib/painel/premissas";
+import { deOndeVemOEmpate, type ReguaDoAnuncio } from "@/lib/trafego/regua-texto";
 import { PLATAFORMAS, tomDaFaixaDeVolta, type LinhaDeRetorno } from "@/lib/trafego/retorno";
 import { diaCurto, type ChaveDePeriodo } from "@/lib/vendas/periodo";
 import { BotaoDeAcao } from "../recuperacao/BotaoDeAcao";
@@ -111,7 +112,7 @@ const campo = "w-full rounded-[10px] border border-border bg-white px-3 py-2 tex
 const rotulo = "block text-[0.68rem] font-semibold uppercase tracking-wider text-muted";
 
 export function TelaDeTrafego({
-  chave, hoje, acao, conexoes, origem, saude, blocoDeOrigem, de, ate, comparacao, gasto, gastoAnterior, linhas, vendaDaLoja, porFora, semEtiqueta, porDia,
+  chave, hoje, acao, conexoes, origem, saude, blocoDeOrigem, regua, de, ate, comparacao, gasto, gastoAnterior, linhas, vendaDaLoja, porFora, semEtiqueta, porDia,
 }: TrafegoDaTela & {
   /** A origem anotada pelo coletor no período, e como o coletor está. Sem `saude` (prévia), o bloco não aparece. */
   origem?: OrigemDosPedidos | null;
@@ -123,6 +124,8 @@ export function TelaDeTrafego({
   acao: (f: FormData) => Promise<void>;
   /** Estado da leitura por API de cada plataforma. Sem ele (prévia), o bloco não aparece. */
   conexoes?: Conexao[] | null;
+  /** A margem medida e a meta de anúncio (cartão 98). Sem ela, vale a premissa. */
+  regua?: ReguaDoAnuncio | null;
 }) {
   const total = gasto?.gasto ?? 0;
   const comEtiqueta = linhas.reduce((s, l) => s + l.faturamento, 0);
@@ -131,9 +134,9 @@ export function TelaDeTrafego({
   const diasSemGasto = porDia.length - (gasto?.dias_com_gasto ?? 0);
   const maiorGasto = Math.max(...linhas.map((l) => l.gasto), 1);
   const tudo = vendaDaLoja + porFora;
-  const empate = voltaParaEmpatar();
+  const empate = voltaParaEmpatar(regua?.margem);
   const tons = tomDaFaixaDeVolta(total > 0 ? comEtiqueta / total : null, total > 0 ? tudo / total : null, empate);
-  const empatePorExtenso = `empate em ${reais(empate)}, pela premissa de margem de ${Math.round(MARGEM_DE_REFERENCIA * 100)}%`;
+  const empatePorExtenso = `empate em ${reais(empate)}, ${deOndeVemOEmpate(regua ?? null)}`;
 
   return (
     <div data-painel-largo>
