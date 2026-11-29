@@ -18,7 +18,7 @@ import {
 } from "../src/lib/vendas/tray-csv.ts";
 import { appmaxDoPedido, lerLiquido, taxaMedida } from "../src/lib/appmax/liquido.ts";
 import { mediaDasCascatas, montarCascata } from "../src/lib/vendas/cascata.ts";
-import { calcularCpaIdeal, calcularMedias, type DespesaParaMedia } from "../src/lib/custos/medias.ts";
+import { calcularCpaDaMeta, calcularCpaIdeal, calcularMedias, type DespesaParaMedia } from "../src/lib/custos/medias.ts";
 import { parametrosComMedias } from "../src/lib/margem/calculo.ts";
 import { SO_DA_CHEGADA, agruparPorCanal, canalDaOrigem, nomeLimpo } from "../src/lib/vendas/origem.ts";
 import { diasEntre, hojeEmSaoPaulo, intervaloDoPeriodo, lerPeriodo, somarDias } from "../src/lib/vendas/periodo.ts";
@@ -1758,6 +1758,12 @@ console.log("\nPadrão de UTM (Links e UTMs)");
     calcularCpaIdeal({ ...base, cpaReal: 200 }).situacao === "acima_do_empate" && calcularCpaIdeal({ ...base, cpaReal: 5 }).situacao === "dentro" && calcularCpaIdeal({ ...base, cpaReal: null }).situacao === "sem_gasto");
   const parcial = calcularCpaIdeal({ ...base, pecas: null, embalagem: null });
   confere("CPA: sem o custo das peças e da embalagem fica parcial e diz o que falta", parcial.parcial && parcial.faltam.join() === "custo das peças,embalagem" && parcial.contribuicao === 408.25 - (10.25 + 27.2 + 18.43), JSON.stringify(parcial.faltam));
+  // A meta de anúncio (cartão 97): 15% do ticket, contra o real.
+  const meta = calcularCpaDaMeta(cpa, { anuncio: 0.15, margemIdeal: 0.25, margemMinima: 0.1 })!;
+  confere("meta: 15% de 408,25 = 61,24 por venda, ROAS 6,7", meta.cpaMeta === 61.24 && Math.abs(meta.roasMeta - 1 / 0.15) < 1e-9, JSON.stringify(meta));
+  confere("meta: o real de 98,10 passa da meta em 36,86", meta.passou === 36.86, String(meta.passou));
+  confere("meta: sobra = contribuição - meta, e o lucro desconta o fixo", meta.sobra === 124.53 && meta.lucro === Math.round((124.53 - 179.5) * 100) / 100, JSON.stringify([meta.sobra, meta.lucro]));
+  confere("meta: sem meta gravada não há conta", calcularCpaDaMeta(cpa, { anuncio: null, margemIdeal: 0.25, margemMinima: 0.1 }) === null);
   confere("CPA: sem custo fixo e sem margem mínima, o ideal é o de empate (nada vira zero)", calcularCpaIdeal({ ...base, fixo: null, margemMinima: null }).cpaDeLucro === null && calcularCpaIdeal({ ...base, fixo: null, margemMinima: null }).cpaComMargem === null);
 
   // A cascata de um pedido SEM leitura: tudo o que não tem o exato vem da média, e diz que é média.

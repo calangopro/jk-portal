@@ -38,6 +38,7 @@ function valoresIniciais(r: RegrasDeCusto): Record<string, string> {
   v.solLarg = mostrar(r.solitarioLarguraMm, 2);
   v.solPedra = mostrar(r.solitarioPedra, 2);
   v.caixinha = mostrar(r.caixinha, 2);
+  v.brindeGratis = mostrar(r.brindeGratis, 2);
   v.folga = r.folga === null ? "" : mostrar(r.folga * 100, 2);
   return v;
 }
@@ -89,6 +90,7 @@ export function FormRegrasDeCusto({ inicial, medidas = [] }: { inicial: RegrasDe
     { chave: "solLarg", rotulo: "Solitário com nome: largura do aro (mm)", max: 20, ajuda: "Roma, Diamond, Forever, Maldivas, Queen e os outros custam mais que o de brinde: o painel calcula como peça de prata (largura x gramas por mm do anel, ou da aliança, x preço do grama), mais a pedra central e a fábrica de uma peça." },
     { chave: "solPedra", rotulo: "Solitário com nome: pedra central (R$)", ajuda: "Zircônia maior que as da meia volta. Vazio: não entra, com aviso." },
     { chave: "caixinha", rotulo: "Caixinha de alianças (R$)", ajuda: "Uma por produto de aliança, par ou peça. Preenchida, a caixinha sai da média de embalagem da lista de Custos, para não contar duas vezes." },
+    { chave: "brindeGratis", rotulo: "Brinde grátis no pedido (R$ por peça)", ajuda: "O item que entra no pedido por R$ 0, como o brinco de semijoia que vai de presente. Vazio: conta zero na conta da venda e no CPA, com aviso." },
     { chave: "folga", rotulo: "Folga sobre o custo estimado (%)", pct: true, max: 99, ajuda: "Só no metal calculado pela largura e nas pedras. Não entra no peso gravado nem no brinde e na caixinha. Não é a margem mínima." },
   ];
   const todos = [...GRAMAS, ...FATORES, ...PEDRAS, ...OUTROS];
@@ -105,6 +107,7 @@ export function FormRegrasDeCusto({ inicial, medidas = [] }: { inicial: RegrasDe
     solitarioLarguraMm: numero("solLarg"),
     solitarioPedra: numero("solPedra"),
     caixinha: numero("caixinha"),
+    brindeGratis: numero("brindeGratis"),
     folga: numero("folga") === null ? null : (numero("folga") as number) / 100,
   });
 

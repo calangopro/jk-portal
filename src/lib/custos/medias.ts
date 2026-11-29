@@ -252,3 +252,57 @@ export function calcularCpaIdeal(e: EntradaDoCpa): CpaIdeal {
     situacao,
   };
 }
+
+// ------------------------------------------------------------------ a meta de anúncio (cartão 97)
+
+export type CpaDaMeta = {
+  ticket: number;
+  /** A meta gravada em Margem, em fração do faturamento (0,15 = 15%). */
+  anuncio: number;
+  /** O que a meta deixa gastar por venda: a meta x o ticket médio. */
+  cpaMeta: number;
+  roasMeta: number;
+  /** O que sobra por venda depois do anúncio na meta, antes do custo fixo. */
+  sobra: number;
+  fracao: number;
+  /** A margem ideal (ou a mínima, sem a ideal) sobre o ticket, em reais. Nula sem nenhuma das duas. */
+  alvo: number | null;
+  alvoFracao: number | null;
+  /** O que a venda média deixa depois da meta E do custo fixo. Nulo sem custo fixo. */
+  lucro: number | null;
+  cpaReal: number | null;
+  roasReal: number | null;
+  /** Quanto o real passa da meta, por venda (negativo: abaixo da meta). Nulo sem gasto. */
+  passou: number | null;
+  /** Mesma régua do CPA ideal: com custo faltando, a sobra está otimista. */
+  parcial: boolean;
+};
+
+/**
+ * A régua da META, ao lado da de hoje (o CPA ideal dos últimos 30 dias). A meta
+ * é uma escolha da diretoria, gravada em Margem: quanto do faturamento pode ir
+ * para anúncio. Aqui ela vira dinheiro por venda e ROAS, e a conta mostra o que
+ * sobra da venda média se o anúncio ficar na meta. Pura, com teste.
+ */
+export function calcularCpaDaMeta(cpa: CpaIdeal, meta: { anuncio: number | null; margemIdeal: number | null; margemMinima: number | null }): CpaDaMeta | null {
+  if (!meta.anuncio || meta.anuncio <= 0 || cpa.ticket <= 0) return null;
+  const cpaMeta = centavos(meta.anuncio * cpa.ticket);
+  const sobra = centavos(cpa.contribuicao - cpaMeta);
+  const alvoFracao = meta.margemIdeal ?? meta.margemMinima;
+  const fixo = cpa.cpaDeLucro !== null ? cpa.contribuicao - cpa.cpaDeLucro : null;
+  return {
+    ticket: cpa.ticket,
+    anuncio: meta.anuncio,
+    cpaMeta,
+    roasMeta: 1 / meta.anuncio,
+    sobra,
+    fracao: sobra / cpa.ticket,
+    alvo: alvoFracao !== null ? centavos(alvoFracao * cpa.ticket) : null,
+    alvoFracao,
+    lucro: fixo !== null ? centavos(sobra - fixo) : null,
+    cpaReal: cpa.cpaReal,
+    roasReal: cpa.roasReal,
+    passou: cpa.cpaReal !== null ? centavos(cpa.cpaReal - cpaMeta) : null,
+    parcial: cpa.parcial,
+  };
+}

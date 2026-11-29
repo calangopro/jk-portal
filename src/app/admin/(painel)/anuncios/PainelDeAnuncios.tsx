@@ -3,7 +3,8 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Download, Search } from "lucide-react";
-import { limiteDeAnuncio, precoComDesconto, type LimiteDeAnuncio, type Parametros } from "@/lib/margem/calculo";
+import { limiteDeAnuncio, metaDeAnuncio, precoComDesconto, type LimiteDeAnuncio, type MetaDoProduto, type Parametros } from "@/lib/margem/calculo";
+import type { ModoDosAnuncios } from "./TelaDeAnuncios";
 import { lerNumero } from "../margem/PainelDeMargem";
 import { pct, reais } from "../produtos/util";
 
@@ -20,12 +21,13 @@ export type LinhaDeAnuncio = {
 };
 
 type Ordem = "folga" | "roas" | "vendidos" | "sem_folga";
-type Calculada = LinhaDeAnuncio & { l: LimiteDeAnuncio; lHoje: LimiteDeAnuncio | null };
+type Calculada = LinhaDeAnuncio & { l: LimiteDeAnuncio; lHoje: LimiteDeAnuncio | null; m: MetaDoProduto | null; ritmo: number | null };
 
 const semAcento = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 const vezes = (n: number | null) => (n === null ? "não fecha" : `${n.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}x`);
 
-export function PainelDeAnuncios({ linhas, parametros }: { linhas: LinhaDeAnuncio[]; parametros: Parametros }) {
+export function PainelDeAnuncios({ linhas, parametros, modo = "hoje" }: { linhas: LinhaDeAnuncio[]; parametros: Parametros; modo?: ModoDosAnuncios }) {
+  const naMeta = modo === "meta" && !!parametros.anuncioMeta;
   const [cenario, setCenario] = useState<"hoje" | "desconto">("hoje");
   const [desconto, setDesconto] = useState("20");
   const [busca, setBusca] = useState("");
@@ -46,6 +48,9 @@ export function PainelDeAnuncios({ linhas, parametros }: { linhas: LinhaDeAnunci
           ...p,
           l: limiteDeAnuncio(preco, p.custo!, parametros),
           lHoje: cenario === "hoje" ? null : limiteDeAnuncio(hoje, p.custo!, parametros),
+          m: metaDeAnuncio(preco, p.custo!, parametros),
+          // O anúncio no ritmo dos últimos 30 dias: a parte do faturamento que foi para anúncio, neste preço.
+          ritmo: parametros.anuncioMedido ? Math.round(parametros.anuncioMedido * preco * 100) / 100 : null,
         };
       }),
     [comCusto, cenario, d, parametros],
@@ -58,38 +63,48 @@ export function PainelDeAnuncios({ linhas, parametros }: { linhas: LinhaDeAnunci
     const lista = calculadas.filter(
       (p) => (!categoria || p.categoria === categoria) && (!t || semAcento(p.nome).includes(t) || p.trayId === t),
     );
+    const folga = (p: Calculada) => (naMeta && p.m ? p.m.teto - p.m.cpaMeta : p.l.cpaMaximo);
     const por: Record<Ordem, (a: Calculada, b: Calculada) => number> = {
-      folga: (a, b) => b.l.cpaMaximo - a.l.cpaMaximo,
+      folga: (a, b) => folga(b) - folga(a),
       roas: (a, b) => (a.l.roasMinimo ?? Infinity) - (b.l.roasMinimo ?? Infinity),
       vendidos: (a, b) => b.vendidos - a.vendidos,
-      sem_folga: (a, b) => a.l.cpaMaximo - b.l.cpaMaximo,
+      sem_folga: (a, b) => folga(a) - folga(b),
     };
     return lista.sort(por[ordem]);
-  }, [calculadas, busca, categoria, ordem]);
+  }, [calculadas, busca, categoria, ordem, naMeta]);
 
-  const aguentam = filtradas.filter((p) => p.l.cpaMaximo > 0);
-  const naoAguentam = filtradas.filter((p) => p.l.cpaMaximo <= 0);
+  // Na meta, "aguenta" é a meta caber na margem ideal; hoje, é sobrar alguma coisa acima da margem mínima.
+  const aguenta = (p: Calculada) => (naMeta ? p.m?.cabe === true : p.l.cpaMaximo > 0);
+  const aguentam = filtradas.filter(aguenta);
+  const naoAguentam = filtradas.filter((p) => !aguenta(p));
   const mediana = (() => {
-    const v = aguentam.map((p) => p.l.cpaMaximo).sort((a, b) => a - b);
+    const v = (naMeta ? filtradas.map((p) => p.m?.cpaMeta ?? 0) : aguentam.map((p) => p.l.cpaMaximo)).sort((a, b) => a - b);
     return v.length ? v[Math.floor(v.length / 2)] : null;
   })();
   const perdemNoCenario = cenario === "desconto" ? filtradas.filter((p) => (p.lHoje?.cpaMaximo ?? 0) > 0 && p.l.cpaMaximo <= 0) : [];
 
   // "Onde vale anunciar": já vende e tem a maior folga por venda.
+  const limite = (p: Calculada) => (naMeta && p.m ? p.m.teto : p.l.cpaMaximo);
   const melhores = [...calculadas]
-    .filter((p) => p.vendidos > 0 && p.l.cpaMaximo > 0)
-    .sort((a, b) => b.l.cpaMaximo * Math.log1p(b.vendidos) - a.l.cpaMaximo * Math.log1p(a.vendidos))
+    .filter((p) => p.vendidos > 0 && aguenta(p))
+    .sort((a, b) => limite(b) * Math.log1p(b.vendidos) - limite(a) * Math.log1p(a.vendidos))
     .slice(0, 6);
-  const maisVendidosSemFolga = [...calculadas].filter((p) => p.l.cpaMaximo <= 0).sort((a, b) => b.vendidos - a.vendidos).slice(0, 6);
+  const maisVendidosSemFolga = [...calculadas].filter((p) => !aguenta(p)).sort((a, b) => b.vendidos - a.vendidos).slice(0, 6);
 
   const baixarCsv = () => {
     const n = (v: number | null, casas = 2) => (v === null ? "" : v.toFixed(casas).replace(".", ","));
-    const cab = ["Código", "Produto", "Categoria", "Preço", "CPA máximo", "CPA de empate", "ROAS mínimo", "ROAS de empate", "Vendidos"];
-    const corpo = filtradas.map((p) => [p.trayId, p.nome, p.categoria, n(p.l.preco), n(p.l.cpaMaximo), n(p.l.cpaEmpate), n(p.l.roasMinimo, 1), n(p.l.roasEmpate, 1), String(p.vendidos)]);
+    const cab = naMeta
+      ? ["Código", "Produto", "Categoria", "Preço", "CPA da meta", "Teto com a margem ideal", "ROAS da meta", "Cabe na meta", "Vendidos"]
+      : ["Código", "Produto", "Categoria", "Preço", "CPA máximo", "CPA de empate", "ROAS mínimo", "ROAS de empate", "Vendidos"];
+    const corpo = filtradas.map((p) =>
+      naMeta
+        ? [p.trayId, p.nome, p.categoria, n(p.l.preco), n(p.m?.cpaMeta ?? null), n(p.m?.teto ?? null), n(p.m?.roasMeta ?? null, 1), p.m?.cabe ? "sim" : "não", String(p.vendidos)]
+        : [p.trayId, p.nome, p.categoria, n(p.l.preco), n(p.l.cpaMaximo), n(p.l.cpaEmpate), n(p.l.roasMinimo, 1), n(p.l.roasEmpate, 1), String(p.vendidos)],
+    );
     const csv = "﻿" + [cab, ...corpo].map((l) => l.map((c) => `"${c.replace(/"/g, '""')}"`).join(";")).join("\r\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-    a.download = `limite-de-anuncio-${cenario === "hoje" ? "preco-de-hoje" : `desconto-${Math.round(d * 100)}`}.csv`;
+    a.download = `limite-de-anuncio-${naMeta ? "meta-" : "hoje-"}${cenario === "hoje" ? "preco-de-hoje" : `desconto-${Math.round(d * 100)}`}.csv`;
     a.click();
     URL.revokeObjectURL(a.href);
   };
@@ -145,13 +160,19 @@ export function PainelDeAnuncios({ linhas, parametros }: { linhas: LinhaDeAnunci
             % sobre o preço cheio
           </label>
         ) : null}
-        {parametros.margemMinima === null ? (
+        {naMeta ? (
+          <p className="w-full text-xs text-muted">
+            O CPA da meta é {Math.round((parametros.anuncioMeta ?? 0) * 100)}% do preço. O teto é o máximo que ainda deixa a margem{" "}
+            {parametros.margemIdeal != null ? `ideal de ${pct(parametros.margemIdeal)}` : parametros.margemMinima !== null ? `mínima de ${pct(parametros.margemMinima)}` : "acima de zero"}: quando a meta passa do teto, o preço não comporta a meta.
+          </p>
+        ) : parametros.margemMinima === null ? (
           <p className="w-full text-xs text-wine">
             Sem margem mínima em Margem, o CPA máximo é igual ao de empate: tudo que sobra vira anúncio.
           </p>
         ) : (
           <p className="w-full text-xs text-muted">
             CPA máximo mantém a margem mínima de {pct(parametros.margemMinima)}. CPA de empate é o limite do prejuízo.
+            {parametros.anuncioMedido ? ` No ritmo de hoje, ${pct(parametros.anuncioMedido)} de cada venda vai para anúncio.` : ""}
           </p>
         )}
       </section>
@@ -159,9 +180,9 @@ export function PainelDeAnuncios({ linhas, parametros }: { linhas: LinhaDeAnunci
       {/* Números */}
       <section className="mt-5 grid gap-4 sm:grid-cols-4">
         <Numero rotulo="Produtos com custo" valor={`${comCusto.length} de ${linhas.length}`} />
-        <Numero rotulo="Aguentam anúncio" valor={String(aguentam.length)} />
-        <Numero rotulo="Não aguentam anúncio" valor={String(naoAguentam.length)} alerta={naoAguentam.length > 0} />
-        <Numero rotulo="CPA máximo mediano" valor={mediana !== null ? reais(mediana) : "sem dado"} />
+        <Numero rotulo={naMeta ? "Cabem na meta" : "Aguentam anúncio"} valor={String(aguentam.length)} />
+        <Numero rotulo={naMeta ? "A meta não cabe no preço" : "Não aguentam anúncio"} valor={String(naoAguentam.length)} alerta={naoAguentam.length > 0} />
+        <Numero rotulo={naMeta ? "CPA da meta mediano" : "CPA máximo mediano"} valor={mediana !== null ? reais(mediana) : "sem dado"} />
       </section>
 
       {perdemNoCenario.length ? (
@@ -176,13 +197,21 @@ export function PainelDeAnuncios({ linhas, parametros }: { linhas: LinhaDeAnunci
       <section className="mt-5 grid gap-5 lg:grid-cols-2">
         <Destaques
           titulo="Onde vale anunciar"
-          explica="Já vendem e têm a maior folga por venda."
-          itens={melhores.map((p) => ({ id: p.trayId, nome: p.nome, valor: `até ${reais(p.l.cpaMaximo)} · ROAS ${vezes(p.l.roasMinimo)}` }))}
+          explica={naMeta ? "Já vendem e a meta cabe com folga." : "Já vendem e têm a maior folga por venda."}
+          itens={melhores.map((p) => ({
+            id: p.trayId,
+            nome: p.nome,
+            valor: naMeta && p.m ? `meta ${reais(p.m.cpaMeta)} · teto ${reais(p.m.teto)}` : `até ${reais(p.l.cpaMaximo)} · ROAS ${vezes(p.l.roasMinimo)}`,
+          }))}
         />
         <Destaques
-          titulo="Não anuncie neste preço"
-          explica="Qualquer real de anúncio tira a peça da margem mínima."
-          itens={maisVendidosSemFolga.map((p) => ({ id: p.trayId, nome: p.nome, valor: `empata em ${reais(p.l.cpaEmpate)}` }))}
+          titulo={naMeta ? "A meta não cabe neste preço" : "Não anuncie neste preço"}
+          explica={naMeta ? "Gastando a meta, a margem fica abaixo da ideal: suba o preço ou anuncie abaixo da meta." : "Qualquer real de anúncio tira a peça da margem mínima."}
+          itens={maisVendidosSemFolga.map((p) => ({
+            id: p.trayId,
+            nome: p.nome,
+            valor: naMeta && p.m ? (p.m.teto > 0 ? `teto ${reais(p.m.teto)}, meta ${reais(p.m.cpaMeta)}` : "sem folga nem sem anúncio") : `empata em ${reais(p.l.cpaEmpate)}`,
+          }))}
           alerta
         />
       </section>
@@ -224,9 +253,20 @@ export function PainelDeAnuncios({ linhas, parametros }: { linhas: LinhaDeAnunci
               <tr className="border-y border-border/70 text-xs uppercase tracking-wider text-muted">
                 <th className="px-4 py-3 font-semibold">Produto</th>
                 <th className="px-4 py-3 font-semibold">Preço</th>
-                <th className="px-4 py-3 font-semibold">Pode pagar por venda</th>
-                <th className="px-4 py-3 font-semibold">Empata em</th>
-                <th className="px-4 py-3 font-semibold">ROAS mínimo</th>
+                {naMeta ? (
+                  <>
+                    <th className="px-4 py-3 font-semibold">Meta por venda</th>
+                    <th className="px-4 py-3 font-semibold">Teto com a margem ideal</th>
+                    <th className="px-4 py-3 font-semibold">ROAS da meta</th>
+                  </>
+                ) : (
+                  <>
+                    <th className="px-4 py-3 font-semibold">Pode pagar por venda</th>
+                    <th className="px-4 py-3 font-semibold">No ritmo de hoje</th>
+                    <th className="px-4 py-3 font-semibold">Empata em</th>
+                    <th className="px-4 py-3 font-semibold">ROAS mínimo</th>
+                  </>
+                )}
                 <th className="px-4 py-3 font-semibold">Vendidos</th>
               </tr>
             </thead>
@@ -242,18 +282,38 @@ export function PainelDeAnuncios({ linhas, parametros }: { linhas: LinhaDeAnunci
                     </span>
                   </td>
                   <td className="px-4 py-2 text-muted">{reais(p.l.preco)}</td>
-                  <td className="px-4 py-2">
-                    {p.l.cpaMaximo > 0 ? (
-                      <span className="font-semibold text-emerald-800">até {reais(p.l.cpaMaximo)}</span>
-                    ) : (
-                      <span className="font-semibold text-wine">não aguenta</span>
-                    )}
-                    {p.lHoje && p.lHoje.cpaMaximo !== p.l.cpaMaximo ? (
-                      <span className="block text-xs text-muted">hoje: {reais(p.lHoje.cpaMaximo)}</span>
-                    ) : null}
-                  </td>
-                  <td className="px-4 py-2 text-muted">{p.l.cpaEmpate > 0 ? reais(p.l.cpaEmpate) : "prejuízo sem anúncio"}</td>
-                  <td className="px-4 py-2 text-ink">{vezes(p.l.roasMinimo)}</td>
+                  {naMeta && p.m ? (
+                    <>
+                      <td className="px-4 py-2">
+                        <span className={`font-semibold ${p.m.cabe ? "text-emerald-800" : "text-wine"}`}>{reais(p.m.cpaMeta)}</span>
+                        <span className="block text-xs text-muted">{p.m.cabe ? "cabe" : "não cabe"} · sobra {pct(p.m.fracaoComMeta)}</span>
+                      </td>
+                      <td className="px-4 py-2 text-muted">{p.m.teto > 0 ? `até ${reais(p.m.teto)}` : "sem folga"}</td>
+                      <td className="px-4 py-2 text-ink">{vezes(p.m.roasMeta)}</td>
+                    </>
+                  ) : (
+                    <>
+                      <td className="px-4 py-2">
+                        {p.l.cpaMaximo > 0 ? (
+                          <span className="font-semibold text-emerald-800">até {reais(p.l.cpaMaximo)}</span>
+                        ) : (
+                          <span className="font-semibold text-wine">não aguenta</span>
+                        )}
+                        {p.lHoje && p.lHoje.cpaMaximo !== p.l.cpaMaximo ? (
+                          <span className="block text-xs text-muted">hoje: {reais(p.lHoje.cpaMaximo)}</span>
+                        ) : null}
+                      </td>
+                      <td className="px-4 py-2">
+                        {p.ritmo !== null ? (
+                          <span className={p.ritmo > p.l.cpaMaximo ? "font-semibold text-wine" : "text-muted"}>{reais(p.ritmo)}</span>
+                        ) : (
+                          <span className="text-muted">sem gasto</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-2 text-muted">{p.l.cpaEmpate > 0 ? reais(p.l.cpaEmpate) : "prejuízo sem anúncio"}</td>
+                      <td className="px-4 py-2 text-ink">{vezes(p.l.roasMinimo)}</td>
+                    </>
+                  )}
                   <td className="px-4 py-2 text-muted">{p.vendidos.toLocaleString("pt-BR")}</td>
                 </tr>
               ))}

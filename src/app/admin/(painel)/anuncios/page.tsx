@@ -5,8 +5,9 @@ import { listarCatalogo } from "@/lib/catalogo/fotos";
 import { margensDoCatalogo } from "@/lib/margem/dados";
 import { hojeEmSaoPaulo, somarDias } from "@/lib/vendas/periodo";
 import { sobraDoPeriodo } from "@/lib/vendas/sobra";
-import { CpaIdealDoPeriodo } from "../vendas/SobraDoPeriodo";
-import { PainelDeAnuncios, type LinhaDeAnuncio } from "./PainelDeAnuncios";
+import { calcularCpaDaMeta } from "@/lib/custos/medias";
+import type { LinhaDeAnuncio } from "./PainelDeAnuncios";
+import { TelaDeAnuncios } from "./TelaDeAnuncios";
 
 export const metadata = { title: "Anúncios" };
 
@@ -53,7 +54,7 @@ export default async function AnunciosPage() {
         <p className="eyebrow">Tráfego</p>
         <h1 className="font-display mt-2 text-4xl text-ink">Anúncios</h1>
         <p className="mt-3 max-w-3xl text-muted">
-          Quanto cada produto aguenta pagar de anúncio por venda sem ficar abaixo da margem mínima. É o número para o
+          Quanto cada venda pode pagar de anúncio: pela meta, ou pelo que os últimos 30 dias mediram. É o número para o
           lance de custo por resultado no Meta e no Google. Usa o custo e os parâmetros de{" "}
           <Link href="/admin/margem" className="font-semibold text-brand-nav hover:underline">
             Margem
@@ -61,8 +62,12 @@ export default async function AnunciosPage() {
           .
         </p>
       </header>
-      {geral?.cpa ? <CpaIdealDoPeriodo cpa={geral.cpa} /> : null}
-      <PainelDeAnuncios linhas={linhas} parametros={efetivos} />
+      <TelaDeAnuncios
+        cpa={geral?.cpa ?? null}
+        meta={geral?.cpa ? calcularCpaDaMeta(geral.cpa, { anuncio: efetivos.anuncioMeta ?? null, margemIdeal: efetivos.margemIdeal ?? null, margemMinima: efetivos.margemMinima }) : null}
+        linhas={linhas}
+        parametros={efetivos}
+      />
     </div>
   );
 }
