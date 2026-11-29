@@ -8,6 +8,8 @@ import { Salas, type NumerosDasSalas } from "@/app/admin/(painel)/Salas";
 import { ResultadoDoMes, type Resultado } from "@/app/admin/(painel)/ResultadoDoMes";
 import { PainelGeral, type DadosDeVendas } from "@/app/admin/(painel)/PainelGeral";
 import { ChatParaMim } from "@/app/admin/(painel)/ChatParaMim";
+import { ContaPendente } from "@/app/admin/(painel)/ContaPendente";
+import { contaPendente } from "@/lib/painel/conta-pendente";
 import type { Demo } from "../tipos";
 
 const HOJE = "2026-11-19";
@@ -55,12 +57,29 @@ const resultado: Resultado = {
     despesas: [
       { tipo: "mensal", categoria: "pessoas", valor: 30000, ativo: true },
       { tipo: "mensal", categoria: "plataformas", valor: 5000, ativo: true },
+      { tipo: "mensal", categoria: "impostos_e_taxas", nome: "Taxas de cartão", valor: 8000, ativo: true },
       { tipo: "por_pedido", categoria: "embalagem", valor: 20, ativo: true },
     ],
     hoje: HOJE, diasNoMes: 30, pedidosPagos: 45, anuncioReal: { gasto: 15000, dias: 18 },
+    taxaMedida: { fracao: 0.025, vendidoNaLoja: 70000 },
+    pecas: { fracao: 0.3, vendido: 80000 },
   }),
-  estimativas: 2, itens: 3,
+  estimativas: 2, itens: 4,
 };
+
+/** O que falta para fechar a conta, com números redondos inventados. */
+const pendencias = contaPendente({
+  despesas: [
+    { nome: "Impostos", categoria: "impostos_e_taxas", valor: 6000, confirmado: false, tipo: "mensal" },
+    { nome: "Tray, a plataforma do site", categoria: "plataformas", valor: 1500, confirmado: true, tipo: "mensal" },
+    { nome: "Kommo", categoria: "plataformas", valor: 1000, confirmado: true, tipo: "mensal" },
+    { nome: "Google Workspace", categoria: "plataformas", valor: 300, confirmado: true, tipo: "mensal" },
+    { nome: "Consultoria", categoria: "servicos", valor: 2000, confirmado: false, tipo: "mensal" },
+  ],
+  parametros: { margemMinima: 0.15, margemIdeal: 0.25, anuncioMeta: 0.15, brindeGratis: null, antecipacaoAoMes: null, fracaoAntecipada: null, prazoMeses: null },
+  periodo: { pedidos: 200, faturamento: 80000, receitaSemCusto: 9000, pedidosComPecaSemCusto: 20, motivos: [{ motivo: "Semijoia", receita: 6000, itens: 12 }, { motivo: "Sem largura no nome", receita: 3000, itens: 4 }], brindes: { itens: 150, pedidos: 150 }, taxaMedida: null },
+  temMetaDoMes: true,
+});
 
 const AREAS_DIRETORIA: Area[] = ["time", "consulta", "lancar_venda", "vendas", "suporte", "recuperacao", "trafego", "catalogo", "loja", "campanhas", "fabrica", "metricas", "anuncios", "margem", "custos", "conteudo", "site", "redes"];
 const AREAS_TODOS: Area[] = ["time", "consulta", "lancar_venda", "trafego"];
@@ -79,6 +98,7 @@ const demo: Demo = {
         {diretoria ? (
           <MetaDoMes andamento={andamento} hoje={HOJE} porFora={10000} acao={async () => { "use server"; }} />
         ) : null}
+        {diretoria ? <ContaPendente itens={pendencias} /> : null}
         <Salas areas={diretoria ? AREAS_DIRETORIA : AREAS_TODOS} numeros={diretoria ? salasDaDiretoria : { time: { valor: "2", apoio: "mensagens esperando você no chat" } }} />
         <ChatParaMim resumo={{ novas: 2, pedidos: 0, pedidosDoSetor: 0, desde: null }} agora={AGORA} />
         {diretoria ? <ResultadoDoMes r={resultado} /> : null}

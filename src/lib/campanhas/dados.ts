@@ -6,13 +6,13 @@ import {
   custoDoProduto,
   descontoMaximo,
   limiteDeAnuncio,
-  margemNoPreco,
+  margemDepoisDoAnuncio,
   precoComDesconto,
   terminadoEm90ParaCima,
   type CustoGravado,
   type Material,
 } from "@/lib/margem/calculo";
-import { lerFamilias, lerParametrosEfetivos } from "@/lib/margem/dados";
+import { lerFamilias, lerParametrosEfetivos, lerPedrasDaDescricao } from "@/lib/margem/dados";
 
 /**
  * Campanhas de desconto: a equipe monta, o administrador aprova, e a planilha
@@ -188,14 +188,16 @@ export async function avaliarItens(
 ): Promise<{ porProduto: Record<string, Avaliacao>; margemMinima: number | null }> {
   if (!itens.length) return { porProduto: {}, margemMinima: null };
   const ids = itens.map((i) => i.productId);
-  const [{ efetivos: parametros }, familias, { data: custos }, { data: produtos }] = await Promise.all([
+  const [{ efetivos: parametros }, familias, { data: custos }, { data: produtos }, pedras] = await Promise.all([
     lerParametrosEfetivos(servico),
     lerFamilias(servico),
     servico.from("produto_custos").select("product_id, material, familia, gramas, resto, custo_fixo").in("product_id", ids),
-    // O nome dá a largura da prata 950, que não tem linha de custo.
-    servico.from("products").select("id, name").in("id", ids),
+    // O nome dá a largura da prata 950, que não tem linha de custo; o código da Tray liga às pedras da descrição (cartão 96).
+    servico.from("products").select("id, name, tray_id").in("id", ids),
+    lerPedrasDaDescricao(servico),
   ]);
   const nomes = new Map((produtos ?? []).map((p) => [p.id as string, p.name as string]));
+  const trayDe = new Map((produtos ?? []).map((p) => [p.id as string, String(p.tray_id ?? "")]));
   const mapaFamilias = new Map(familias.map((f) => [f.codigo, f]));
   const porId = new Map(
     (custos ?? []).map((c) => [
@@ -212,12 +214,15 @@ export async function avaliarItens(
 
   const porProduto: Record<string, Avaliacao> = {};
   for (const i of itens) {
-    const c = custoDoProduto(porId.get(i.productId) ?? null, mapaFamilias, parametros, nomes.get(i.productId) ?? null);
+    // A mesma conta da Margem: com as pedras da descrição (cartão 98, que achou a campanha sem elas).
+    const c = custoDoProduto(porId.get(i.productId) ?? null, mapaFamilias, parametros, nomes.get(i.productId) ?? null, pedras.get(trayDe.get(i.productId) ?? "") ?? null);
     if (c.valor === null || !i.precoCheio) {
       porProduto[i.productId] = { situacao: "sem_custo" };
       continue;
     }
-    const m = margemNoPreco(i.precoCampanha, c.valor, parametros);
+    // A margem mínima se compara DEPOIS do anúncio, como na Margem (cartão 98): antes, a campanha passava como
+    // "dentro" com uma margem que a Margem chama de abaixo da mínima.
+    const m = margemDepoisDoAnuncio(i.precoCampanha, c.valor, parametros);
     const max = descontoMaximo(i.precoCheio, c.valor, parametros);
     const situacao = abaixoDoMinimo(m.fracao, parametros) ? "passa" : "ok";
     porProduto[i.productId] = completo

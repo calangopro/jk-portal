@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { requireArea } from "@/lib/auth/session";
+import { lerReguaDoAnuncio } from "@/lib/trafego/regua";
 import { Skeleton } from "@/components/ui/states";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -34,7 +35,7 @@ export default async function TrafegoPage({ searchParams }: { searchParams: Prom
   // voltar (cartão 76).
   const origem = lerOrigemDosPedidos(db, de, ate);
   const saude = lerSaudeDoColetor(db);
-  const [dados, conexoes] = await Promise.all([lerTrafegoDaTela(db, chave, hoje), lerConexoes(createAdminClient())]);
+  const [dados, conexoes, regua] = await Promise.all([lerTrafegoDaTela(db, chave, hoje), lerConexoes(createAdminClient()), lerReguaDoAnuncio().catch(() => null)]);
   const blocoDeOrigem = (
     <Suspense
       fallback={
@@ -47,7 +48,7 @@ export default async function TrafegoPage({ searchParams }: { searchParams: Prom
       <BlocoDeOrigem origem={origem} saude={saude} />
     </Suspense>
   );
-  return <TelaDeTrafego chave={chave} hoje={hoje} acao={lancarGasto} conexoes={conexoes} blocoDeOrigem={blocoDeOrigem} {...dados} />;
+  return <TelaDeTrafego chave={chave} hoje={hoje} acao={lancarGasto} conexoes={conexoes} blocoDeOrigem={blocoDeOrigem} regua={regua} {...dados} />;
 }
 
 async function BlocoDeOrigem({ origem, saude }: { origem: ReturnType<typeof lerOrigemDosPedidos>; saude: ReturnType<typeof lerSaudeDoColetor> }) {

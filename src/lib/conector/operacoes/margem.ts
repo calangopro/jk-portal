@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { listarCatalogo } from "@/lib/catalogo/fotos";
 import { margensDoCatalogo, precosDoCatalogo } from "@/lib/margem/dados";
-import { limiteDeAnuncio, precoComDesconto, VEREDITOS } from "@/lib/margem/calculo";
+import { limiteDeAnuncio, metaDeAnuncio, precoComDesconto, VEREDITOS } from "@/lib/margem/calculo";
 import { operacao } from "../tipos";
 import { painel } from "./apoio";
 
@@ -22,7 +22,9 @@ export const OPERACOES_MARGEM = [
       "cpa_maximo: o máximo por venda que ainda deixa a margem mínima (zero ou negativo: não anunciar neste preço). " +
       "cpa_empate: a partir daí é prejuízo. roas_minimo: o retorno que o anúncio precisa dar (5 = R$ 5 vendidos por R$ 1 de anúncio). " +
       "Sem desconto_pct, a conta usa o preço de hoje na loja; com ele, o preço cheio menos o desconto, em ,90, como numa campanha. " +
-      "Produto sem custo cadastrado não entra (conta em sem_custo). Valores em reais.",
+      "Produto sem custo cadastrado não entra (conta em sem_custo). Valores em reais. " +
+      "A META (cartão 98): meta_anuncio é a parte do faturamento que a diretoria aceita gastar em anúncio (gravada em Margem). cpa_meta = meta x preço; teto_ideal é o máximo por venda que ainda deixa a margem ideal; cabe_na_meta diz se a meta cabe nesse preço. " +
+      "Esses CPAs são da loja inteira (gasto dividido por todas as vendas); o CPA que o Meta e o Google mostram por campanha conta só a venda atribuída e sai maior.",
     entrada: z.object({
       produto: z.string().max(60).optional().describe("Código da Tray ou nome (parte do nome serve)."),
       categoria: z.string().max(80).optional().describe("Nome da categoria, ou parte dele."),
@@ -31,7 +33,7 @@ export const OPERACOES_MARGEM = [
       quantos: z.number().int().min(1).max(200).default(20),
     }),
     retorno:
-      "{ margem_minima: number|null; cenario: string; itens: Array<{ produto, nome, categoria, preco, cpa_maximo, cpa_empate, roas_minimo: number|null, vendidos, painel }>; sem_custo: number }",
+      "{ margem_minima: number|null; margem_ideal: number|null; meta_anuncio: number|null; cenario: string; itens: Array<{ produto, nome, categoria, preco, cpa_maximo, cpa_empate, roas_minimo: number|null, cpa_meta: number|null, teto_ideal: number|null, cabe_na_meta: boolean|null, vendidos, painel }>; sem_custo: number }",
     risco: "leitura",
     soAdmin: true,
     async executar(a, ctx) {
@@ -49,6 +51,7 @@ export const OPERACOES_MARGEM = [
         const cheio = (p.precoAntes ?? p.preco)!;
         const preco = a.desconto_pct !== undefined ? precoComDesconto(cheio, a.desconto_pct / 100) : (p.preco ?? cheio);
         const l = limiteDeAnuncio(preco, porProduto[p.id].custo!, parametros);
+        const m = metaDeAnuncio(preco, porProduto[p.id].custo!, parametros);
         return {
           produto: p.trayId,
           nome: p.nome,
@@ -57,6 +60,9 @@ export const OPERACOES_MARGEM = [
           cpa_maximo: dinheiro(l.cpaMaximo),
           cpa_empate: dinheiro(l.cpaEmpate),
           roas_minimo: l.roasMinimo === null ? null : Math.round(l.roasMinimo * 10) / 10,
+          cpa_meta: m ? dinheiro(m.cpaMeta) : null,
+          teto_ideal: m ? dinheiro(m.teto) : null,
+          cabe_na_meta: m ? m.cabe : null,
           vendidos: p.vendidos,
           painel: painel(ctx, `/produtos?p=${p.trayId}`),
         };
@@ -68,6 +74,8 @@ export const OPERACOES_MARGEM = [
       }[a.ordem];
       return {
         margem_minima: parametros.margemMinima,
+        margem_ideal: parametros.margemIdeal ?? null,
+        meta_anuncio: parametros.anuncioMeta ?? null,
         cenario: a.desconto_pct !== undefined ? `${a.desconto_pct}% sobre o preço cheio` : "preço de hoje na loja",
         itens: linhas.sort(ordem).slice(0, a.quantos),
         sem_custo: escolhidos.length - comCusto.length,

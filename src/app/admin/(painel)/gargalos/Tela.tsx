@@ -102,7 +102,7 @@ function Funil({ site, criados, pagos }: { site: Etapas | null; criados: number;
 }
 
 export function TelaDeGargalos({
-  chave, de, ate, totais, faixas, meios, repetidos, site, plataformas, margem, empate, gargalos, vencedores, pessimos,
+  chave, de, ate, totais, faixas, meios, repetidos, site, plataformas, margem, margemOrigem, empate, gargalos, vencedores, pessimos,
 }: GargalosDaTela & { chave: ChaveDePeriodo }) {
   const problemas = gargalos.filter((g) => g.situacao !== "ok");
   const bons = gargalos.filter((g) => g.situacao === "ok");
@@ -253,7 +253,10 @@ export function TelaDeGargalos({
           </ul>
           <p className="mt-2 max-w-3xl text-[0.7rem] leading-relaxed text-muted">
             A loja só enxerga o pedido que chegou com a etiqueta da plataforma, então a venda real é um pouco maior. O
-            imposto de {pct1(IMPOSTO_DA_FATURA.meta)} do Meta e a margem de {pct(margem)} são premissas da análise de 09/11, não medidas.
+            imposto de {pct1(IMPOSTO_DA_FATURA.meta)} do Meta é premissa da análise de 09/11.{" "}
+            {margemOrigem === "medida"
+              ? `A margem de ${pct(margem)} é a de contribuição, medida nas vendas dos últimos 30 dias (peças, taxa, imposto, frete e embalagem já descontados).`
+              : `A margem de ${pct(margem)} é premissa, enquanto a medida não existe.`}
           </p>
         </section>
       ) : null}
@@ -270,8 +273,9 @@ export function TelaDeGargalos({
             ))}
           </dl>
           <p className="mt-3 max-w-3xl text-[0.7rem] leading-relaxed text-muted">
-            Com esse ticket e essa margem, é o que sobra por venda para pagar anúncio, frete grátis, cupom e taxa do cartão.
-            A margem certa de cada peça entra quando a planilha de custos for preenchida em Margem.
+            {margemOrigem === "medida"
+              ? "Com esse ticket e essa margem, é o que sobra por venda para pagar o anúncio (e o custo fixo). A conta por produto e a meta estão em Anúncios."
+              : "Com esse ticket e essa margem, é o que sobra por venda para pagar anúncio, frete grátis, cupom e taxa do cartão. A margem medida entra quando a conta das vendas tiver o custo das peças."}
           </p>
         </section>
       ) : null}

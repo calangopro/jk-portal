@@ -476,6 +476,7 @@ function LinhaDoItem({
           {avaliacao?.margem !== undefined ? (
             <>
               <span className={`font-semibold ${situacao === "passa" ? "text-wine" : "text-emerald-800"}`}>{pct(avaliacao.margem, 1)}</span>
+              <span className="text-muted"> depois do anúncio</span>
               <span className="block text-muted">
                 máx. {pct(avaliacao.descontoMaximo ?? 0)}
                 {situacao === "passa" && avaliacao.precoMinimo ? `, mín. ${reais(avaliacao.precoMinimo)}` : ""}

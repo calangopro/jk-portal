@@ -1,5 +1,7 @@
 /**
- * Premissas da conta de anúncio, enquanto o dono não preenche a margem real.
+ * Premissas da conta de anúncio. Desde o cartão 98 a margem de contribuição
+ * sai MEDIDA das vendas (`lib/trafego/regua.ts`) e esta de 30% só vale quando
+ * a medida não existe.
  *
  * Os dois números vêm da análise de 09/11/2026 ("onde o tráfego erra e o plano
  * de dezembro"), feita pela equipe. São PREMISSAS, não medidas: a tela mostra
@@ -22,3 +24,12 @@ export const IMPOSTO_DA_FATURA: Record<string, number> = { meta: 0.138, google: 
 
 /** Quanto de venda paga cada real de anúncio precisa trazer para a conta empatar. */
 export const voltaParaEmpatar = (margem = MARGEM_DE_REFERENCIA) => (margem > 0 ? 1 / margem : Infinity);
+
+/**
+ * O gasto de anúncio como a JK paga (cartão 98): o do Gerenciador do Meta mais o
+ * imposto da fatura, e o do Google como vem. É o gasto que entra no CPA, no
+ * resultado do mês e na parte do faturamento que foi para anúncio.
+ */
+export function gastoComImposto(porPlataforma: { plataforma: string; gasto: number }[]): number {
+  return Math.round(porPlataforma.reduce((s, p) => s + p.gasto * (1 + (IMPOSTO_DA_FATURA[p.plataforma] ?? 0)), 0) * 100) / 100;
+}

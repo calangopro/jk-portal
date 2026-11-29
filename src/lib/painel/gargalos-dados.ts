@@ -7,6 +7,7 @@ import { canalDaOrigem } from "../vendas/origem";
 import { intervaloDoPeriodo, type ChaveDePeriodo } from "../vendas/periodo";
 import { juntarMeios, mapearGargalos, type Faixa, type Gargalo, type Meio } from "./gargalos";
 import { IMPOSTO_DA_FATURA, MARGEM_DE_REFERENCIA, voltaParaEmpatar } from "./premissas";
+import { lerReguaDoAnuncio } from "@/lib/trafego/regua";
 
 /**
  * Tudo o que a tela de gargalos cruza: os pedidos da Tray, o gasto e as
@@ -46,6 +47,8 @@ export type GargalosDaTela = {
   site: LeituraDoFunil;
   plataformas: PlataformaContraLoja[];
   margem: number;
+  /** De onde veio a margem (cartão 98): medida nas vendas ou a premissa de 30%. */
+  margemOrigem: "medida" | "premissa";
   empate: number;
   gargalos: Gargalo[];
   vencedores: (Achado & { plataforma: string })[];
@@ -56,6 +59,7 @@ type Origem = { origem: string; criados: number; pagos: number; cancelados: numb
 
 export async function lerGargalosDaTela(db: SupabaseClient, chave: ChaveDePeriodo, hoje: string): Promise<GargalosDaTela> {
   const { de, ate } = intervaloDoPeriodo(chave, hoje);
+  const reguaLida = lerReguaDoAnuncio().catch(() => null);
   const [raioX, gasto, itensDoMeta, itensDoGoogle, site] = await Promise.all([
     db.rpc("raio_x_dos_pedidos", { p_de: de, p_ate: ate }),
     lerResumoDeGasto(db, de, ate),
@@ -117,7 +121,9 @@ export async function lerGargalosDaTela(db: SupabaseClient, chave: ChaveDePeriod
     })
     .filter((p) => p.gasto > 0 || p.valorPago > 0);
 
-  const empate = voltaParaEmpatar();
+  const regua = await reguaLida;
+  const margem = regua?.margem ?? MARGEM_DE_REFERENCIA;
+  const empate = voltaParaEmpatar(margem);
   const gargalos = mapearGargalos({
     pedidos: totais,
     faixas,
@@ -142,7 +148,8 @@ export async function lerGargalosDaTela(db: SupabaseClient, chave: ChaveDePeriod
     repetidos: r?.repetidos ?? null,
     site,
     plataformas,
-    margem: MARGEM_DE_REFERENCIA,
+    margem,
+    margemOrigem: regua?.origem ?? "premissa",
     empate,
     gargalos,
     vencedores: achados("crescer"),

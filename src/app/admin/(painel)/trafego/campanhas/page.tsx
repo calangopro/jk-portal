@@ -2,6 +2,7 @@ import { requireArea } from "@/lib/auth/session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { lerCampanhasDaTela } from "@/lib/trafego/dados";
+import { lerReguaDoAnuncio } from "@/lib/trafego/regua";
 import { hojeEmSaoPaulo, lerPeriodo } from "@/lib/vendas/periodo";
 import { TelaDeCampanhas } from "./Tela";
 
@@ -22,7 +23,7 @@ export default async function CampanhasPage({ searchParams }: { searchParams: Pr
   // Trinta dias é o padrão aqui: em sete, anúncio pequeno não junta dado para ser julgado.
   const chave = lerPeriodo(sp.periodo ?? "30d");
 
-  const [dados, leitura] = await Promise.all([
+  const [dados, leitura, regua] = await Promise.all([
     lerCampanhasDaTela(await createClient(), plataforma, chave, hojeEmSaoPaulo()),
     createAdminClient()
       .from("sync_logs")
@@ -32,7 +33,8 @@ export default async function CampanhasPage({ searchParams }: { searchParams: Pr
       .order("finished_at", { ascending: false })
       .limit(1)
       .maybeSingle(),
+    lerReguaDoAnuncio().catch(() => null),
   ]);
 
-  return <TelaDeCampanhas {...dados} chave={chave} lidaEm={(leitura.data?.finished_at as string | undefined) ?? null} />;
+  return <TelaDeCampanhas {...dados} chave={chave} lidaEm={(leitura.data?.finished_at as string | undefined) ?? null} regua={regua} />;
 }

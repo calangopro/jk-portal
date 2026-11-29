@@ -51,7 +51,7 @@ export function MetaDoMes({
   if (!andamento) {
     if (!acao) return null;
     return (
-      <section className="glass mt-9 rounded-[18px] p-5" aria-label="Meta do mês">
+      <section id="meta" className="glass mt-9 scroll-mt-24 rounded-[18px] p-5" aria-label="Meta do mês">
         <p className="eyebrow flex items-center gap-1.5"><Target size={14} aria-hidden /> Meta de {nomeDoMes(hoje)}</p>
         <p className="mt-2 text-sm text-muted">
           Ainda não há meta para este mês. Com ela, o painel passa a dizer se a loja está no ritmo e quanto precisa
@@ -71,7 +71,7 @@ export function MetaDoMes({
         : { nome: "Atrás do ritmo", cor: PROBLEMA, Icone: CircleAlert };
 
   return (
-    <section className="glass mt-9 rounded-[18px] p-5" aria-label="Meta do mês">
+    <section id="meta" className="glass mt-9 scroll-mt-24 rounded-[18px] p-5" aria-label="Meta do mês">
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
         <p className="eyebrow flex items-center gap-1.5"><Target size={14} aria-hidden /> Meta de {nomeDoMes(hoje)}</p>
         <p className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider" style={{ color: estado.cor }}>

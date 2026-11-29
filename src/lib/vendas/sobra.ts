@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { calcularCpaIdeal, calcularMedias, type CpaIdeal, type Medias } from "@/lib/custos/medias";
 import { comBrindeGratis, custoDoProduto, type CustoGravado, type Familia, type Material, type Parametros } from "@/lib/margem/calculo";
 import { lerFamilias, lerParametros, lerPedrasDaDescricao } from "@/lib/margem/dados";
+import { gastoComImposto } from "@/lib/painel/premissas";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { lerCustoDeFabrica, linhaDaOperacaoDoSite } from "@/lib/custos/dados";
 import { vigenteEm } from "@/lib/custos/fabrica";
@@ -96,6 +97,21 @@ type Carga = {
   medias: Medias;
   paraCascata: MediasParaCascata;
   cortado: boolean;
+  lacunas: LacunasDasPecas;
+};
+
+/**
+ * O que falta na conta das peças no período (cartão 98): quanto se vendeu de
+ * peça sem custo, por motivo, e quantos brindes de R$ 0 saíram. É o que o bloco
+ * "O que falta para fechar a conta" da Visão geral mostra em dinheiro.
+ */
+export type LacunasDasPecas = {
+  /** Venda (preço x quantidade) das peças sem custo, e em quantos pedidos. */
+  receitaSemCusto: number;
+  pedidosComPecaSemCusto: number;
+  motivos: { motivo: string; receita: number; itens: number; exemplo: string }[];
+  /** Itens de R$ 0 (o brinde grátis) e em quantos pedidos. */
+  brindes: { itens: number; pedidos: number };
 };
 
 const TETO_DE_PEDIDOS = 3000;
@@ -137,7 +153,7 @@ async function carregarPeriodo(db: SupabaseClient, de: string, ate: string): Pro
   const itensCrus = pedidos.flatMap((p) => (Array.isArray(p.itens) ? (p.itens as Cru[]) : []));
   const [{ parametros, doItem }, gasto, despesas] = await Promise.all([
     contextoDeCusto(db, itensCrus),
-    db.from("anuncios_gasto").select("gasto").eq("campanha", "").gte("dia", de).lte("dia", ate).limit(5000),
+    db.from("anuncios_gasto").select("plataforma, gasto").eq("campanha", "").gte("dia", de).lte("dia", ate).limit(5000),
     // Só o setor e-commerce é custo fixo da loja online; a fábrica entra pela peça (cartão 93).
     db.from("despesas").select("nome, categoria, tipo, valor, ativo, confirmado, setor, vigente_de, vigente_ate").eq("ativo", true).eq("setor", "ecommerce"),
   ]);
@@ -169,7 +185,8 @@ async function carregarPeriodo(db: SupabaseClient, de: string, ate: string): Pro
       }
     }
   }
-  const gastoTotal = (gasto.data ?? []).reduce((s, l) => s + (num((l as Cru).gasto) ?? 0), 0);
+  // Com o imposto da fatura do Meta: é o que a JK paga (cartão 98).
+  const gastoTotal = gastoComImposto((gasto.data ?? []).map((l) => ({ plataforma: String((l as Cru).plataforma ?? ""), gasto: num((l as Cru).gasto) ?? 0 })));
 
   // A parte do site na operação compartilhada da fábrica (expedição, escritório) é custo fixo do e-commerce (cartão 94).
   const operacao = linhaDaOperacaoDoSite(await lerCustoDeFabrica(db, ate).catch(() => null));
@@ -193,6 +210,8 @@ async function carregarPeriodo(db: SupabaseClient, de: string, ate: string): Pro
     caixinhaNoProduto: parametros.regras?.caixinha !== null && parametros.regras?.caixinha !== undefined,
   });
 
+  const lacunas = lacunasDasPecas(pedidos, itensDe);
+
   const paraCascata: MediasParaCascata = {
     taxaFracao: medias.taxa?.fracao ?? null,
     impostoFracao: medias.imposto?.fracao ?? null,
@@ -200,7 +219,46 @@ async function carregarPeriodo(db: SupabaseClient, de: string, ate: string): Pro
     embalagem: medias.embalagem?.porVenda ?? null,
     pecasFracao: medias.pecas?.confiavel ? medias.pecas.fracaoDaReceita : null,
   };
-  return { de, ate, pedidos, itensDe, taxas, parametros, medias, paraCascata, cortado };
+  return { de, ate, pedidos, itensDe, taxas, parametros, medias, paraCascata, cortado, lacunas };
+}
+
+function lacunasDasPecas(pedidos: Cru[], itensDe: Map<number, ItemComCusto[]>): LacunasDasPecas {
+  let receitaSemCusto = 0, pedidosComPecaSemCusto = 0, brindeItens = 0, brindePedidos = 0;
+  const porMotivo = new Map<string, { receita: number; itens: number; exemplo: string; maior: number }>();
+  for (const p of pedidos) {
+    const itens = itensDe.get(Number(p.pedido)) ?? [];
+    let semCusto = false, brinde = false;
+    for (const i of itens) {
+      if (i.preco === 0) {
+        brindeItens += i.quantidade;
+        brinde = true;
+      }
+      if (i.custo !== null) continue;
+      semCusto = true;
+      const receita = (i.preco ?? 0) * i.quantidade;
+      receitaSemCusto += receita;
+      // O motivo é o texto antes dos dois pontos ("Semijoia: sem custo informado" vira "Semijoia").
+      const motivo = (i.falta ?? "Sem custo").split(":")[0].trim();
+      const m = porMotivo.get(motivo) ?? { receita: 0, itens: 0, exemplo: i.nome, maior: 0 };
+      m.receita += receita;
+      m.itens += i.quantidade;
+      if (receita > m.maior) {
+        m.maior = receita;
+        m.exemplo = i.nome;
+      }
+      porMotivo.set(motivo, m);
+    }
+    if (semCusto) pedidosComPecaSemCusto++;
+    if (brinde) brindePedidos++;
+  }
+  return {
+    receitaSemCusto: centavos(receitaSemCusto),
+    pedidosComPecaSemCusto,
+    motivos: [...porMotivo.entries()]
+      .map(([motivo, m]) => ({ motivo, receita: centavos(m.receita), itens: m.itens, exemplo: m.exemplo.slice(0, 90) }))
+      .sort((a, b) => b.receita - a.receita),
+    brindes: { itens: brindeItens, pedidos: brindePedidos },
+  };
 }
 
 const textoDoAnuncio = (m: Medias) =>
@@ -221,7 +279,7 @@ function cascataDoPedido(c: Carga, p: Cru): Cascata {
 
 // ------------------------------------------------------------------ as médias da loja, guardadas
 
-export type MediasDaLoja = { medias: Medias; paraCascata: MediasParaCascata };
+export type MediasDaLoja = { medias: Medias; paraCascata: MediasParaCascata; lacunas: LacunasDasPecas; pedidos: number };
 
 const DIAS_DAS_MEDIAS = 30;
 
@@ -229,9 +287,9 @@ const DIAS_DAS_MEDIAS = 30;
 export const lerMediasDaLoja = unstable_cache(
   async (hoje: string): Promise<MediasDaLoja> => {
     const c = await carregarPeriodo(createAdminClient(), somarDias(hoje, -(DIAS_DAS_MEDIAS - 1)), hoje);
-    return { medias: c.medias, paraCascata: c.paraCascata };
+    return { medias: c.medias, paraCascata: c.paraCascata, lacunas: c.lacunas, pedidos: c.pedidos.length };
   },
-  ["medias-da-loja-v3"],
+  ["medias-da-loja-v5"],
   { revalidate: 600, tags: ["medias-da-loja"] },
 );
 
@@ -342,6 +400,7 @@ async function sobraDoPeriodoSemCache(de: string, ate: string): Promise<SobraDoP
         fixo: c.medias.fixo?.porVenda ?? null,
         margemMinima: c.parametros.margemMinima,
         cpaReal: c.medias.anuncio?.porVenda ?? null,
+        vendas: m.vendas,
       })
     : null;
   return {
@@ -364,4 +423,4 @@ async function sobraDoPeriodoSemCache(de: string, ate: string): Promise<SobraDoP
 }
 
 /** A média por venda do período. Guardada por 2 minutos por período; é custo da empresa, só o administrador chama. */
-export const sobraDoPeriodo = unstable_cache(sobraDoPeriodoSemCache, ["sobra-do-periodo-v3"], { revalidate: 120, tags: ["sobra-do-periodo"] });
+export const sobraDoPeriodo = unstable_cache(sobraDoPeriodoSemCache, ["sobra-do-periodo-v5"], { revalidate: 120, tags: ["sobra-do-periodo"] });
