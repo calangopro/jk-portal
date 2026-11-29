@@ -248,7 +248,8 @@ export const numerosDasSalas = cache(async (): Promise<NumerosDasSalas> => {
   if (doMes) {
     salas.vendas = {
       valor: dinheiro(faturamento),
-      apoio: `em ${mes}, com ${doMes.totais.pagos} ${doMes.totais.pagos === 1 ? "pedido pago" : "pedidos pagos"} na loja`,
+      // O valor é a loja online mais a venda por fora (a régua da meta); o texto diz as duas partes (cartão 99).
+      apoio: `em ${mes}: ${doMes.totais.pagos} ${doMes.totais.pagos === 1 ? "pedido pago" : "pedidos pagos"} na loja online, mais a venda por fora`,
     };
   }
   if (g) salas.trafego = { valor: dinheiro(g.gasto), apoio: `em anúncio nos últimos ${DIAS} dias` };

@@ -49,7 +49,7 @@ export function CartaoDaMeta({ m }: { m: CpaDaMeta }) {
       </div>
 
       <dl className="mt-4 grid grid-cols-1 gap-x-8 gap-y-2.5 sm:grid-cols-2">
-        <Linha rotulo="Gastando hoje" valor={m.cpaReal !== null ? reais(m.cpaReal) : "sem gasto lançado"} apoio={m.roasReal ? `ROAS ${vezes(m.roasReal)}` : null} dica="o gasto de anúncio dos últimos 30 dias dividido pelas vendas pagas" />
+        <Linha rotulo="Gastando hoje" valor={m.cpaReal !== null ? reais(m.cpaReal) : "sem gasto lançado"} apoio={m.roasReal ? `ROAS ${vezes(m.roasReal)}` : null} dica="o gasto de anúncio dos últimos 30 dias dividido pelas vendas pagas, da loja online e por fora" />
         <Linha
           rotulo={acima ? "Passa da meta em" : "Abaixo da meta em"}
           valor={m.passou !== null ? reais(Math.abs(m.passou)) : "sem número"}

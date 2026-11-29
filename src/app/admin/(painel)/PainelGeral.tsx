@@ -180,7 +180,7 @@ export function PainelGeral({ vendas, sinais }: { vendas: DadosDeVendas | null; 
           </Link>
         </div>
         <div className="mt-4 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-          <Numero rotulo="Faturamento pago" valor={reais(Number(t.valor_pago))} serie={serie.map((d) => d.valor)}>
+          <Numero rotulo="Faturamento pago na loja online" valor={reais(Number(t.valor_pago))} serie={serie.map((d) => d.valor)}>
             <Variacao d={ta ? variacao(Number(t.valor_pago), Number(ta.valor_pago)) : null} />
           </Numero>
           <Numero rotulo="Pedidos pagos" valor={inteiro(t.pagos)}>

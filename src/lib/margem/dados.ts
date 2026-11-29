@@ -109,7 +109,7 @@ export async function lerParametrosEfetivos(db: SupabaseClient): Promise<Paramet
       frete: medias.frete?.liquidoPorVenda ?? null,
       embalagem: medias.embalagem?.porVenda ?? null,
       // A parte do faturamento que foi para anúncio: entra na margem como custo da venda.
-      anuncio: medias.anuncio && medias.faturamento > 0 ? medias.anuncio.gasto / medias.faturamento : null,
+      anuncio: medias.anuncio && medias.faturamentoTotal > 0 ? medias.anuncio.gasto / medias.faturamentoTotal : null,
     };
   } catch (e) {
     console.error("[margem] médias da lista de Custos:", e instanceof Error ? e.message : e);
@@ -313,7 +313,7 @@ export async function periodoDoVeredito(): Promise<{ faturamento: number | null;
   try {
     const { mediasDeHoje } = await import("@/lib/vendas/sobra");
     const { medias } = await mediasDeHoje();
-    return { faturamento: medias.faturamento || null, fixo: medias.fixo?.noPeriodo ?? null };
+    return { faturamento: medias.faturamentoTotal || null, fixo: medias.fixo?.noPeriodo ?? null };
   } catch (e) {
     console.error("[margem] médias para o veredito de preço:", e instanceof Error ? e.message : e);
     return { faturamento: null, fixo: null };

@@ -220,7 +220,7 @@ export function CpaIdealDoPeriodo({ cpa }: { cpa: CpaIdeal }) {
         <Linha rotulo="Sem prejuízo (empate)" valor={cpa.cpaDeEmpate} apoio={cpa.roasDeEmpate ? `ROAS ${cpa.roasDeEmpate.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}` : null} dica="gastando isso por venda, o anúncio leva tudo o que sobrou: nem perde, nem ganha" />
         {cpa.cpaComMargem !== null ? <Linha rotulo="Deixando a margem mínima" valor={cpa.cpaComMargem} apoio={null} dica="o empate menos a margem mínima sobre o ticket: o que dá para gastar e ainda guardar a mínima" /> : null}
         {cpa.cpaDeLucro !== null ? <Linha rotulo="Pagando também o custo fixo" valor={cpa.cpaDeLucro} apoio={cpa.roasDeLucro ? `ROAS ${cpa.roasDeLucro.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}` : null} dica="o empate menos o custo fixo do mês dividido pelas vendas: abaixo disso, a loja tem lucro" /> : null}
-        <Linha rotulo="O que está gastando hoje" valor={cpa.cpaReal} apoio={cpa.roasReal ? `ROAS ${cpa.roasReal.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}` : null} dica="o gasto de anúncio do período dividido pelas vendas pagas" />
+        <Linha rotulo="O que está gastando hoje" valor={cpa.cpaReal} apoio={cpa.roasReal ? `ROAS ${cpa.roasReal.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}` : null} dica="o gasto de anúncio do período dividido pelas vendas pagas, da loja online e por fora" />
       </dl>
 
       <p className="mt-4 rounded-[10px] px-3 py-2 text-xs leading-snug" style={{ background: COR_DO_TOM[tom].fundo, color: COR_DO_TOM[tom].texto }}>

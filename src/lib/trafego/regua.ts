@@ -22,7 +22,7 @@ export async function lerReguaDoAnuncio(): Promise<ReguaDoAnuncio> {
     origem: medida !== null ? "medida" : "premissa",
     parcial: medida !== null && !!cpa?.parcial,
     meta: parametros?.anuncioMeta ?? null,
-    faturamento: sobra?.medias.faturamento ?? null,
+    faturamento: sobra?.medias.faturamentoTotal ?? null,
     gasto: sobra?.medias.anuncio?.gasto ?? null,
   };
 }

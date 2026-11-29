@@ -449,7 +449,7 @@ function GastoContraAMeta({ regua }: { regua: ReguaDoAnuncio }) {
         {reais(regua.faturamento ?? 0)}). A meta é {porcento(meta)}, ou {reais(naMeta)}.
       </p>
       <p className="mt-1 text-xs text-muted">
-        Meta e Google somados, com o imposto da fatura do Meta. É a régua da tela{" "}
+        Meta e Google somados, com o imposto da fatura do Meta, sobre a loja online mais a venda por fora. É a régua da tela{" "}
         <Link href="/admin/anuncios" className="font-semibold text-brand-nav hover:underline">
           Anúncios
         </Link>
