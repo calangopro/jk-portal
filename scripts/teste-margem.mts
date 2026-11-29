@@ -15,7 +15,9 @@ import { readFileSync } from "node:fs";
 import {
   calcularMargem,
   chaveDaFamilia,
+  comBrindeGratis,
   custoDoProduto,
+  metaDeAnuncio,
   descontoMaximo,
   limiteDeAnuncio,
   margemNoPreco,
@@ -516,6 +518,28 @@ if (real) {
   const r = ehPlanilhaDePesos(pasta) ? lerPlanilhaDePesos(pasta) : lerPlanilhaDoDono(pasta);
   console.log(`  ..  ${real.split("/").pop()}: ${Object.keys(r.parametros).length} parâmetros, ${r.familias.length} famílias, ${r.ouro.length} exceções de ouro, ${r.fixos.length} custos fixos, ${r.avisos.length} avisos`);
   confere("a planilha real abre sem erro", true);
+}
+
+// 5g. Brinde grátis no pedido e a meta por produto (cartão 97).
+{
+  const semCusto = { valor: null, detalhe: null, falta: "Semijoia: sem custo informado" } as const;
+  const R0: RegrasDeCusto = { ...REGRAS_VAZIAS };
+  const zero = comBrindeGratis(0, semCusto, R0);
+  confere("item de R$ 0 sem custo e sem regra conta zero, com aviso", zero.valor === 0 && zero.falta === null && (zero.detalhe ?? "").includes("contou zero"), JSON.stringify(zero));
+  const comRegra = comBrindeGratis(0, semCusto, { ...R0, brindeGratis: 6.5 });
+  confere("com a regra, o brinde grátis custa o valor dela", comRegra.valor === 6.5, JSON.stringify(comRegra));
+  confere("item com preço continua sem custo", comBrindeGratis(120, semCusto, { ...R0, brindeGratis: 6.5 }).valor === null);
+  const comCusto = { valor: 40, detalhe: "x", falta: null } as const;
+  confere("item de R$ 0 com custo fica com o custo dele", comBrindeGratis(0, comCusto, { ...R0, brindeGratis: 6.5 }).valor === 40);
+
+  const Q: Parametros = { ...P, anuncioMeta: 0.15, margemIdeal: 0.25, margemMinima: 0.15 };
+  const empate = margemNoPreco(400, 150, Q).reais;
+  const m = metaDeAnuncio(400, 150, Q)!;
+  confere("CPA da meta = 15% do preço e ROAS 6,7", m.cpaMeta === 60 && perto(m.roasMeta, 1 / 0.15, 1e-9), JSON.stringify(m));
+  confere("o teto guarda a margem ideal", perto(m.teto, empate - 100, 0.01) && m.cabe === m.cpaMeta <= m.teto, JSON.stringify(m));
+  confere("sem meta gravada, não há conta da meta", metaDeAnuncio(400, 150, { ...Q, anuncioMeta: null }) === null);
+  const caro = metaDeAnuncio(400, 330, Q)!;
+  confere("custo alto: a meta não cabe", caro.cabe === false, JSON.stringify(caro));
 }
 
 if (falhas) {

@@ -293,6 +293,12 @@ export type RegrasDeCusto = {
   solitarioPedra: number | null;
   /** A caixinha das alianças, uma por produto de aliança. */
   caixinha: number | null;
+  /**
+   * O brinde que vai DE GRAÇA no pedido, como item de R$ 0 (o brinco de semijoia
+   * infantil que sai em quase todo pedido). Custo de uma peça. Vazio: o item
+   * conta zero na conta da venda, com aviso (cartão 97).
+   */
+  brindeGratis: number | null;
   /** Folga sobre o custo estimado, em fração (0,05 = 5%). */
   folga: number | null;
 };
@@ -309,6 +315,7 @@ export const REGRAS_VAZIAS: RegrasDeCusto = {
   solitarioLarguraMm: null,
   solitarioPedra: null,
   caixinha: null,
+  brindeGratis: null,
   folga: null,
 };
 
@@ -337,6 +344,7 @@ export function lerRegras(cru: unknown): RegrasDeCusto {
     solitarioLarguraMm: num(r.solitarioLarguraMm, 20) || null,
     solitarioPedra: num(r.solitarioPedra, 10000),
     caixinha: num(r.caixinha, 100000),
+    brindeGratis: num(r.brindeGratis, 100000),
     folga,
   };
 }
@@ -568,6 +576,20 @@ function metalPelasRegras(
  * O custo de um produto. `nome` é o do catálogo: com ele, o produto sem linha
  * de custo (ou de ouro sem peso) sai calculado pelas regras.
  */
+/**
+ * Item que entra no pedido por R$ 0 e não tem custo é o brinde grátis (cartão 97):
+ * em 30 dias de novembro, 154 dos 228 pedidos pagos levavam um brinco de semijoia
+ * a R$ 0, e cada um deixava o pedido inteiro "sem custo das peças". Entra pela
+ * regra `brindeGratis`; vazia, conta zero e diz isso no detalhe.
+ */
+export function comBrindeGratis(preco: number | null, c: Custo, r: RegrasDeCusto | null | undefined): Custo {
+  if (c.valor !== null || preco !== 0) return c;
+  const v = r?.brindeGratis ?? null;
+  return v !== null
+    ? { valor: v, detalhe: `Brinde grátis no pedido: ${reais(v)}, pela regra`, falta: null, origem: "regras" }
+    : { valor: 0, detalhe: "Brinde grátis no pedido: sem valor nas regras, contou zero", falta: null, origem: "regras" };
+}
+
 export function custoDoProduto(
   c: CustoGravado | null,
   familias: Map<string, Familia>,
@@ -789,6 +811,30 @@ export function limiteDeAnuncio(preco: number, custo: number, p: Parametros): Li
     roasMinimo: maximo > 0 ? preco / maximo : null,
     roasEmpate: empate > 0 ? preco / empate : null,
   };
+}
+
+/** A meta de anúncio vista por produto (cartão 97): o que a meta deixa gastar e se ela cabe na margem ideal. */
+export type MetaDoProduto = {
+  preco: number;
+  /** A meta gravada x o preço: o lance por venda que a meta pede. */
+  cpaMeta: number;
+  roasMeta: number;
+  /** O máximo por venda que ainda deixa a margem ideal (ou a mínima). Pode ser negativo: o preço não deixa a margem nem sem anúncio. */
+  teto: number;
+  /** A margem que sobra no preço com o anúncio na meta. */
+  fracaoComMeta: number;
+  /** A meta cabe: gastando a meta, a margem fica na ideal (ou na mínima) ou acima. */
+  cabe: boolean;
+};
+
+export function metaDeAnuncio(preco: number, custo: number, p: Parametros): MetaDoProduto | null {
+  const meta = p.anuncioMeta;
+  if (!meta || meta <= 0 || preco <= 0) return null;
+  const empate = margemNoPreco(preco, custo, p).reais;
+  const cpaMeta = Math.round(meta * preco * 100) / 100;
+  const alvo = p.margemIdeal ?? p.margemMinima ?? 0;
+  const teto = Math.round((empate - alvo * preco) * 100) / 100;
+  return { preco, cpaMeta, roasMeta: 1 / meta, teto, fracaoComMeta: (empate - cpaMeta) / preco, cabe: cpaMeta <= teto };
 }
 
 /** A margem (depois do anúncio) ficou abaixo da mínima. */

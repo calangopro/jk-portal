@@ -2,7 +2,7 @@ import "server-only";
 import { unstable_cache } from "next/cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { calcularCpaIdeal, calcularMedias, type CpaIdeal, type Medias } from "@/lib/custos/medias";
-import { custoDoProduto, type CustoGravado, type Familia, type Material, type Parametros } from "@/lib/margem/calculo";
+import { comBrindeGratis, custoDoProduto, type CustoGravado, type Familia, type Material, type Parametros } from "@/lib/margem/calculo";
 import { lerFamilias, lerParametros, lerPedrasDaDescricao } from "@/lib/margem/dados";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { lerCustoDeFabrica, linhaDaOperacaoDoSite } from "@/lib/custos/dados";
@@ -61,7 +61,8 @@ async function contextoDeCusto(db: SupabaseClient, itensCrus: Cru[]) {
     const produto = doCodigo.get(String(i.produto_tray_id ?? ""));
     const nome = String(i.nome ?? produto?.nome ?? "Peça");
     const custo = custoDoProduto(produto ? (gravadoDe.get(produto.id) ?? null) : null, mapaFamilias, parametros, produto?.nome ?? nome, pedras.get(String(i.produto_tray_id ?? "")) ?? null);
-    return { nome, quantidade: Math.max(Math.round(num(i.quantidade) ?? 1), 1), custo: custo.valor, falta: custo.falta, preco: num(i.preco) };
+    const final = comBrindeGratis(num(i.preco), custo, parametros.regras);
+    return { nome, quantidade: Math.max(Math.round(num(i.quantidade) ?? 1), 1), custo: final.valor, falta: final.falta, preco: num(i.preco) };
   };
   return { parametros, doItem };
 }
@@ -76,6 +77,7 @@ function parametrosVazios(p: Parametros): string[] {
     ["preço do grama", p.cotacao18k === null && p.cotacaoPrata === null],
     ["gramas por mm da prata", !p.regras?.gramasPorMm.prata_950.alianca && !p.prataGramasPorMm],
     ["margem mínima", p.margemMinima === null],
+    ["brinde grátis no pedido", p.regras?.brindeGratis === null || p.regras?.brindeGratis === undefined],
   ];
   return vazios.filter(([, vazio]) => vazio).map(([nome]) => nome);
 }
