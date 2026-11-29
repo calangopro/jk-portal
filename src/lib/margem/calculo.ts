@@ -714,3 +714,248 @@ export function chaveDaFamilia(nome: string): { material: Material; tipo: string
   const tipo = t.includes("par ") || t.includes("alianças") || t.includes("aliancas") ? "Par" : "Peça";
   return { material, tipo, largura, perfil: perfis.join(" ") || "Sem perfil no nome" };
 }
+
+// ------------------------------------------------------------------ veredito de preço
+
+/**
+ * O veredito de preço de cada produto (cartão 85): barato, bom, ideal ou caro.
+ * Mora aqui, e não num arquivo à parte, porque o teste roda os módulos puros
+ * sem resolver import entre irmãos.
+ *
+ * A RÉGUA É A MARGEM ANTES DO ANÚNCIO, a mesma do resto da tela da Margem
+ * (`margemNoPreco`): preço menos taxa do gateway, imposto, tarifa, custo das
+ * peças, frete e embalagem, dividido pelo preço. É o que sobra para pagar o
+ * anúncio, o custo fixo e o lucro.
+ *
+ * A MARGEM IDEAL (o alvo) vem de um de dois lugares, nesta ordem:
+ *   1. a margem mínima que a diretoria gravou nos parâmetros, quando existe;
+ *   2. senão, uma SUGESTÃO tirada do próprio catálogo: a margem do meio dos
+ *      produtos com custo, pesada pela RAIZ do que cada um vende. É o nível em
+ *      que a loja já vende bem hoje, e serve de régua até a diretoria decidir.
+ *      A raiz é de propósito: medido em 28/11/2026, um produto só (o Eternal
+ *      Love com Solitário Diamond) tinha 29% das vendas, e com o peso cheio
+ *      ele puxava a sugestão para a margem dele (63%) e deixava 66 dos 146
+ *      produtos vendidos como "barato". Com a raiz, a sugestão foi a 58%.
+ *
+ * Duas referências ficam ao lado, sem mudar o veredito:
+ *   - o PISO DO ANÚNCIO: a parte do faturamento que vai para anúncio. Margem
+ *     abaixo disso quer dizer que, na média, a venda não paga nem o anúncio que
+ *     a trouxe (o produto aparece marcado como prejuízo);
+ *   - PARA PAGAR TUDO: anúncio mais custo fixo, em fração do faturamento. É a
+ *     margem que pagaria a empresa inteira com o volume de hoje. Fica como
+ *     informação porque custo fixo depende de volume, não do preço de uma peça.
+ *
+ * As faixas em volta do alvo são PREMISSA, ditas na tela (`FAIXAS`).
+ */
+
+export const VEREDITOS = ["barato", "bom", "ideal", "caro"] as const;
+export type Veredito = (typeof VEREDITOS)[number];
+
+export const ROTULO_DO_VEREDITO: Record<Veredito, string> = {
+  barato: "Barato",
+  bom: "Bom",
+  ideal: "Ideal",
+  caro: "Caro",
+};
+
+export const EXPLICA_O_VEREDITO: Record<Veredito, string> = {
+  barato: "Margem bem abaixo do ideal: o preço pode subir.",
+  bom: "Um pouco abaixo do ideal.",
+  ideal: "Na faixa do ideal.",
+  caro: "Margem bem acima do ideal: dá para baixar o preço ou fazer promoção sem perder margem.",
+};
+
+/** Em pontos percentuais em volta do alvo. Premissa, dita na tela. */
+export const FAIXAS = {
+  /** Abaixo de alvo menos isto: barato. */
+  barato: 0.08,
+  /** Entre o barato e alvo menos isto: bom. */
+  bom: 0.02,
+  /** Acima de alvo mais isto: caro. */
+  caro: 0.08,
+} as const;
+
+/** Menos que isto de produtos vendidos com custo, a sugestão do catálogo não vale. */
+export const MINIMO_PARA_SUGERIR = 20;
+
+export type OrigemDoAlvo = "margem_minima" | "catalogo";
+
+export type Alvo = {
+  /** A margem ideal, em fração (0,55 = 55%). Nula quando não há margem mínima nem dados para sugerir. */
+  alvo: number | null;
+  origem: OrigemDoAlvo | null;
+  /** A parte do faturamento que vai para anúncio. Nula sem gasto lançado. */
+  pisoDoAnuncio: number | null;
+  /** Anúncio mais custo fixo, em fração do faturamento. Nula se faltar um dos dois. */
+  paraPagarTudo: number | null;
+  /** Quantas vendas a sugestão do catálogo pesou. */
+  vendasNaSugestao: number;
+};
+
+export type EntradaDoAlvo = {
+  margemMinima: number | null;
+  /** Margem e vendas de cada produto com custo. */
+  margens: { fracao: number; vendidos: number }[];
+  faturamento: number | null;
+  anuncio: number | null;
+  fixo: number | null;
+};
+
+const arredonda = (f: number) => Math.round(f * 100) / 100;
+
+/** A margem do meio, pesada pela raiz das vendas (ver o comentário do veredito: um campeão de vendas não decide sozinho). */
+export function medianaPonderada(itens: { fracao: number; vendidos: number }[]): number | null {
+  const validos = itens.filter((i) => Number.isFinite(i.fracao) && i.vendidos > 0).sort((a, b) => a.fracao - b.fracao);
+  const peso = (v: number) => Math.sqrt(v);
+  const total = validos.reduce((s, i) => s + peso(i.vendidos), 0);
+  if (!total) return null;
+  let soma = 0;
+  for (const i of validos) {
+    soma += peso(i.vendidos);
+    if (soma >= total / 2) return i.fracao;
+  }
+  return validos[validos.length - 1].fracao;
+}
+
+export function margemAlvo(e: EntradaDoAlvo): Alvo {
+  const fat = e.faturamento && e.faturamento > 0 ? e.faturamento : null;
+  const pisoDoAnuncio = fat && e.anuncio !== null ? e.anuncio / fat : null;
+  const paraPagarTudo = fat && e.anuncio !== null && e.fixo !== null ? (e.anuncio + e.fixo) / fat : null;
+  const vendasNaSugestao = e.margens.reduce((s, m) => s + Math.max(0, m.vendidos), 0);
+  if (e.margemMinima !== null && e.margemMinima > 0) {
+    return { alvo: e.margemMinima, origem: "margem_minima", pisoDoAnuncio, paraPagarTudo, vendasNaSugestao };
+  }
+  const mediana = vendasNaSugestao >= MINIMO_PARA_SUGERIR ? medianaPonderada(e.margens) : null;
+  return {
+    alvo: mediana === null ? null : arredonda(mediana),
+    origem: mediana === null ? null : "catalogo",
+    pisoDoAnuncio,
+    paraPagarTudo,
+    vendasNaSugestao,
+  };
+}
+
+/** O veredito de uma margem contra o alvo. */
+export function vereditoDaMargem(fracao: number, alvo: number): Veredito {
+  // Em centésimos inteiros, para 0,47 contra 0,55 menos 0,08 não cair do lado errado por ponto flutuante.
+  const m = Math.round(fracao * 10000);
+  const a = Math.round(alvo * 10000);
+  if (m < a - FAIXAS.barato * 10000) return "barato";
+  if (m < a - FAIXAS.bom * 10000) return "bom";
+  if (m > a + FAIXAS.caro * 10000) return "caro";
+  return "ideal";
+}
+
+/**
+ * O preço que dá exatamente a margem pedida, em ,90 para cima. Nulo quando
+ * nenhum preço chega lá (taxa e imposto já comem a margem inteira).
+ */
+export function precoParaMargem(custo: number, p: Parametros, fracao: number): number | null {
+  const divisor = 1 - n(p.taxa) - n(p.imposto) - fracao;
+  if (divisor <= 0) return null;
+  const preco = (custo + n(p.tarifaFixa) + n(p.frete) + n(p.embalagem)) / divisor;
+  return preco > 0 ? terminadoEm90ParaCima(preco) : null;
+}
+
+export type ProdutoParaAvaliar = {
+  id: string;
+  codigo: string;
+  nome: string;
+  categoria: string;
+  /** Preço cheio (sem promoção). */
+  precoCheio: number | null;
+  /** Preço de hoje, com a promoção que estiver valendo. */
+  precoHoje: number | null;
+  custo: number | null;
+  /** Por que não tem custo, quando não tem. */
+  falta: string | null;
+  vendidos: number;
+};
+
+export type PrecoAvaliado = {
+  id: string;
+  codigo: string;
+  nome: string;
+  categoria: string;
+  vendidos: number;
+  precoCheio: number;
+  precoHoje: number | null;
+  custo: number;
+  margem: number;
+  margemReais: number;
+  /** Margem no preço de hoje, quando há promoção. */
+  margemHoje: number | null;
+  veredito: Veredito;
+  /** A venda não paga nem o anúncio médio (margem abaixo do piso do anúncio). */
+  prejuizo: boolean;
+  /** Preço que daria a margem ideal, em ,90. */
+  precoIdeal: number | null;
+  /** Preço ideal menos o cheio: positivo, subir; negativo, dá para baixar. */
+  diferenca: number | null;
+};
+
+export type AvaliacaoDoCatalogo = {
+  alvo: Alvo;
+  itens: PrecoAvaliado[];
+  semCusto: { id: string; codigo: string; nome: string; vendidos: number; falta: string }[];
+  resumo: Record<Veredito, { produtos: number; vendidos: number }> & { prejuizo: { produtos: number; vendidos: number } };
+};
+
+/**
+ * Avalia o catálogo inteiro. O alvo sai dos próprios itens quando não há
+ * margem mínima; anúncio, fixo e faturamento são do mesmo período (as médias
+ * dos últimos 30 dias da tela de Custos).
+ */
+export function avaliarCatalogo(
+  produtos: ProdutoParaAvaliar[],
+  p: Parametros,
+  periodo: { faturamento: number | null; anuncio: number | null; fixo: number | null },
+): AvaliacaoDoCatalogo {
+  const comCusto = produtos.filter((x) => x.custo !== null && x.precoCheio && x.precoCheio > 0);
+  const margens = comCusto.map((x) => ({ x, m: margemNoPreco(x.precoCheio!, x.custo!, p) }));
+  const alvo = margemAlvo({
+    margemMinima: p.margemMinima,
+    margens: margens.map(({ x, m }) => ({ fracao: m.fracao, vendidos: x.vendidos })),
+    ...periodo,
+  });
+
+  const vazio = () => ({ produtos: 0, vendidos: 0 });
+  const resumo = { barato: vazio(), bom: vazio(), ideal: vazio(), caro: vazio(), prejuizo: vazio() };
+  const itens: PrecoAvaliado[] = [];
+  if (alvo.alvo !== null) {
+    for (const { x, m } of margens) {
+      const veredito = vereditoDaMargem(m.fracao, alvo.alvo);
+      const prejuizo = alvo.pisoDoAnuncio !== null ? m.fracao < alvo.pisoDoAnuncio : m.fracao < 0;
+      const precoIdeal = precoParaMargem(x.custo!, p, alvo.alvo);
+      const temPromo = x.precoHoje !== null && x.precoHoje < x.precoCheio!;
+      itens.push({
+        id: x.id,
+        codigo: x.codigo,
+        nome: x.nome,
+        categoria: x.categoria,
+        vendidos: x.vendidos,
+        precoCheio: x.precoCheio!,
+        precoHoje: temPromo ? x.precoHoje : null,
+        custo: x.custo!,
+        margem: m.fracao,
+        margemReais: m.reais,
+        margemHoje: temPromo ? margemNoPreco(x.precoHoje!, x.custo!, p).fracao : null,
+        veredito,
+        prejuizo,
+        precoIdeal,
+        diferenca: precoIdeal === null ? null : Math.round((precoIdeal - x.precoCheio!) * 100) / 100,
+      });
+      resumo[veredito].produtos++;
+      resumo[veredito].vendidos += x.vendidos;
+      if (prejuizo) {
+        resumo.prejuizo.produtos++;
+        resumo.prejuizo.vendidos += x.vendidos;
+      }
+    }
+  }
+  const semCusto = produtos
+    .filter((x) => x.custo === null || !x.precoCheio)
+    .map((x) => ({ id: x.id, codigo: x.codigo, nome: x.nome, vendidos: x.vendidos, falta: x.falta ?? (x.precoCheio ? "Sem custo" : "Sem preço") }))
+    .sort((a, b) => b.vendidos - a.vendidos);
+  return { alvo, itens: itens.sort((a, b) => b.vendidos - a.vendidos), semCusto, resumo };
+}

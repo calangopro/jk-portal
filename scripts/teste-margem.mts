@@ -37,6 +37,12 @@ import {
   pecasDoNome,
   REGRAS_VAZIAS,
   type RegrasDeCusto,
+  avaliarCatalogo,
+  margemAlvo,
+  medianaPonderada,
+  precoParaMargem,
+  vereditoDaMargem,
+  type ProdutoParaAvaliar,
 } from "../src/lib/margem/calculo.ts";
 
 let falhas = 0;
@@ -321,6 +327,59 @@ confere("para cima: 359,90 continua 359,90", terminadoEm90ParaCima(359.9) === 35
   confere("não mexe em parâmetros nem famílias", Object.keys(r.parametros).length === 0 && r.familias.length === 0);
   const dono = await lerXlsx(new Uint8Array(readFileSync(new URL("./fixtures/custos-preenchida.xlsx", import.meta.url))));
   confere("a planilha do dono não é planilha de pesos", !ehPlanilhaDePesos(dono));
+}
+
+// 5b. Veredito de preço (cartão 85): barato, bom, ideal ou caro.
+{
+  confere("mediana pesada pelas vendas", medianaPonderada([{ fracao: 0.3, vendidos: 1 }, { fracao: 0.5, vendidos: 10 }, { fracao: 0.7, vendidos: 2 }]) === 0.5);
+  // Um campeão de vendas não decide sozinho: 70 vendas a 70% contra 3 x 20 a 50% (com o peso cheio daria 70%).
+  confere("peso pela raiz: o campeão não puxa a mediana sozinho", medianaPonderada([{ fracao: 0.7, vendidos: 70 }, { fracao: 0.5, vendidos: 20 }, { fracao: 0.5, vendidos: 20 }, { fracao: 0.5, vendidos: 20 }]) === 0.5);
+  confere("mediana sem vendas é nula", medianaPonderada([{ fracao: 0.4, vendidos: 0 }]) === null);
+
+  // Margem mínima gravada vence a sugestão do catálogo.
+  const comMinima = margemAlvo({ margemMinima: 0.4, margens: [{ fracao: 0.6, vendidos: 100 }], faturamento: 1000, anuncio: 230, fixo: 440 });
+  confere("margem mínima vira o alvo", comMinima.alvo === 0.4 && comMinima.origem === "margem_minima");
+  confere("piso do anúncio = anúncio / faturamento", perto(comMinima.pisoDoAnuncio!, 0.23, 1e-9));
+  confere("para pagar tudo = anúncio + fixo", perto(comMinima.paraPagarTudo!, 0.67, 1e-9));
+  const sugerido = margemAlvo({ margemMinima: null, margens: [{ fracao: 0.574, vendidos: 30 }, { fracao: 0.4, vendidos: 5 }], faturamento: null, anuncio: null, fixo: null });
+  confere("sem mínima, o alvo é a mediana do catálogo, arredondada", sugerido.alvo === 0.57 && sugerido.origem === "catalogo");
+  confere("sem faturamento, piso nulo", sugerido.pisoDoAnuncio === null && sugerido.paraPagarTudo === null);
+  const poucas = margemAlvo({ margemMinima: null, margens: [{ fracao: 0.5, vendidos: 3 }], faturamento: null, anuncio: null, fixo: null });
+  confere("com poucas vendas não sugere nada", poucas.alvo === null && poucas.origem === null);
+
+  // Faixas: barato < alvo-8, bom < alvo-2, ideal até alvo+8, caro acima.
+  confere("47% contra 55% é bom (na beira)", vereditoDaMargem(0.47, 0.55) === "bom");
+  confere("46,9% contra 55% é barato", vereditoDaMargem(0.469, 0.55) === "barato");
+  confere("53% contra 55% é ideal", vereditoDaMargem(0.53, 0.55) === "ideal");
+  confere("63% contra 55% é ideal (na beira)", vereditoDaMargem(0.63, 0.55) === "ideal");
+  confere("63,1% contra 55% é caro", vereditoDaMargem(0.631, 0.55) === "caro");
+
+  // Preço para a margem: volta a dar a margem pedida (ou um pouco mais, pelo ,90).
+  const pi = precoParaMargem(100, P, 0.5)!;
+  confere("preço ideal termina em ,90", Math.round(pi * 100) % 100 === 90, String(pi));
+  confere("preço ideal dá pelo menos a margem pedida", margemNoPreco(pi, 100, P).fracao >= 0.5 && margemNoPreco(pi - 1, 100, P).fracao < 0.5, String(pi));
+  confere("margem impossível dá nulo", precoParaMargem(100, P, 0.95) === null);
+
+  // O catálogo inteiro.
+  const prod = (id: string, precoCheio: number | null, custo: number | null, vendidos: number, precoHoje: number | null = null): ProdutoParaAvaliar => ({
+    id, codigo: id, nome: `Produto ${id}`, categoria: "Alianças", precoCheio, precoHoje: precoHoje ?? precoCheio, custo, falta: custo === null ? "Sem largura" : null, vendidos,
+  });
+  const Q: Parametros = { ...P, margemMinima: null };
+  const a = avaliarCatalogo(
+    [prod("a", 400, 100, 50), prod("b", 200, 100, 5), prod("c", 900, 100, 3, 700), prod("d", 300, null, 40), prod("e", null, 50, 1)],
+    Q,
+    { faturamento: 10000, anuncio: 2300, fixo: 4400 },
+  );
+  const por = (id: string) => a.itens.find((i) => i.id === id)!;
+  confere("o alvo sai do produto que mais vende", a.alvo.alvo === Math.round(margemNoPreco(400, 100, Q).fracao * 100) / 100, String(a.alvo.alvo));
+  confere("o que mais vende fica ideal", por("a").veredito === "ideal");
+  confere("margem baixa fica barato e marca prejuízo abaixo do anúncio", por("b").veredito === "barato" && por("b").prejuizo === (por("b").margem < 0.23));
+  confere("margem alta fica caro, com o preço ideal abaixo do cheio", por("c").veredito === "caro" && por("c").diferenca! < 0);
+  confere("promoção de hoje aparece com a margem dela", por("c").precoHoje === 700 && por("c").margemHoje! < por("c").margem);
+  confere("sem custo e sem preço vão para a lista à parte", a.semCusto.map((s) => s.id).join(",") === "d,e", a.semCusto.map((s) => s.id).join(","));
+  confere("resumo conta produtos e vendas", a.resumo.ideal.produtos === 1 && a.resumo.ideal.vendidos === 50 && a.resumo.caro.produtos === 1);
+  const semAlvo = avaliarCatalogo([prod("a", 400, 100, 2)], Q, { faturamento: null, anuncio: null, fixo: null });
+  confere("sem alvo, ninguém ganha veredito", semAlvo.alvo.alvo === null && semAlvo.itens.length === 0);
 }
 
 // 6. A planilha de verdade (vazia ou preenchida), quando vier por argumento.
