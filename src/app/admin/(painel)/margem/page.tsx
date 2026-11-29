@@ -57,14 +57,14 @@ export default async function MargemPage() {
         n: hojePassa.length,
         linhas: hojePassa.slice(0, 15).map((p) => {
           const m = porProduto[p.id].margem!;
-          return linhaDe(p, `${porcento(m.descontoHoje ?? 0, 0)} de desconto hoje, máximo ${porcento(m.descontoMaximo, 0)}. Margem hoje ${porcento(m.fracaoHoje ?? 0)}`);
+          return linhaDe(p, `${porcento(m.descontoHoje ?? 0, 0)} de desconto hoje, máximo ${porcento(m.descontoMaximo, 0)}. Margem hoje ${porcento(m.depoisHoje?.fracao ?? 0)}`);
         }),
       }}
       abaixo={{
         n: abaixo.length,
         linhas: abaixo.slice(0, 15).map((p) => {
           const m = porProduto[p.id].margem!;
-          return linhaDe(p, `Margem ${porcento(m.fracao)} (${reais(m.reais)})`);
+          return linhaDe(p, `Margem ${porcento(m.depois.fracao)} (${reais(m.depois.reais)})`);
         }),
       }}
       cobertura={cobertura}
@@ -74,7 +74,7 @@ export default async function MargemPage() {
         resumo: precos.resumo,
         semCusto: precos.semCusto.length,
         itens: precos.itens.map((i) => ({
-          codigo: i.codigo, nome: i.nome, vendidos: i.vendidos, precoCheio: i.precoCheio, precoHoje: i.precoHoje, margem: i.margem,
+          id: i.id, codigo: i.codigo, nome: i.nome, vendidos: i.vendidos, precoCheio: i.precoCheio, precoHoje: i.precoHoje, margem: i.margem,
           margemHoje: i.margemHoje, veredito: i.veredito, prejuizo: i.prejuizo, precoIdeal: i.precoIdeal, diferenca: i.diferenca,
         })),
       }}

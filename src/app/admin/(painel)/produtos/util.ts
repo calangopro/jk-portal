@@ -1,4 +1,5 @@
 import type { Material } from "@/lib/margem/calculo";
+import type { CustoDoItem } from "@/lib/margem/dados";
 
 /** Peças pequenas que a lista e a gaveta usam. */
 
@@ -39,3 +40,27 @@ export type MargemNaLista = {
 
 export const pct = (f: number | null, casas = 0) =>
   f === null ? "" : `${(f * 100).toLocaleString("pt-BR", { maximumFractionDigits: casas })}%`;
+
+/** A margem de um produto no formato da lista e da gaveta (Produtos e a Margem usam a mesma). */
+export function paraMargemNaLista(c: CustoDoItem): MargemNaLista {
+  return {
+    custo: c.custo,
+    detalhe: c.detalhe,
+    falta: c.falta,
+    reais: c.margem?.depois.reais ?? null,
+    fracao: c.margem?.depois.fracao ?? null,
+    descontoMaximo: c.margem?.descontoMaximo ?? null,
+    abaixo: c.margem?.abaixoDoMinimo ?? false,
+    descontoHoje: c.margem?.descontoHoje ?? null,
+    fracaoHoje: c.margem?.depoisHoje?.fracao ?? null,
+    hojePassa: c.margem?.hojePassa ?? false,
+    cpaMaximo: c.margem?.anuncio.cpaMaximo ?? null,
+    cpaEmpate: c.margem?.anuncio.cpaEmpate ?? null,
+    roasMinimo: c.margem?.anuncio.roasMinimo ?? null,
+    material: c.material,
+    familia: c.gravado?.familia ?? null,
+    gramas: c.gravado?.gramas ?? null,
+    resto: c.gravado?.resto ?? null,
+    custoFixo: c.gravado?.custoFixo ?? null,
+  };
+}

@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { trayConfigurada } from "@/lib/tray/cliente";
 import { listarCatalogo, lerPadroes } from "@/lib/catalogo/fotos";
 import { margensDoCatalogo } from "@/lib/margem/dados";
-import type { MargemNaLista } from "./util";
+import { paraMargemNaLista, type MargemNaLista } from "./util";
 import { Sincronizar } from "./Sincronizar";
 import { Catalogo } from "./Catalogo";
 
@@ -62,31 +62,7 @@ export default async function ProdutosPage() {
   let margens: Record<string, MargemNaLista> | null = null;
   if (margensLidas) {
     const { porProduto } = margensLidas;
-    margens = Object.fromEntries(
-      Object.entries(porProduto).map(([id, c]) => [
-        id,
-        {
-          custo: c.custo,
-          detalhe: c.detalhe,
-          falta: c.falta,
-          reais: c.margem?.reais ?? null,
-          fracao: c.margem?.fracao ?? null,
-          descontoMaximo: c.margem?.descontoMaximo ?? null,
-          abaixo: c.margem?.abaixoDoMinimo ?? false,
-          descontoHoje: c.margem?.descontoHoje ?? null,
-          fracaoHoje: c.margem?.fracaoHoje ?? null,
-          hojePassa: c.margem?.hojePassa ?? false,
-          cpaMaximo: c.margem?.anuncio.cpaMaximo ?? null,
-          cpaEmpate: c.margem?.anuncio.cpaEmpate ?? null,
-          roasMinimo: c.margem?.anuncio.roasMinimo ?? null,
-          material: c.material,
-          familia: c.gravado?.familia ?? null,
-          gramas: c.gravado?.gramas ?? null,
-          resto: c.gravado?.resto ?? null,
-          custoFixo: c.gravado?.custoFixo ?? null,
-        } satisfies MargemNaLista,
-      ]),
-    );
+    margens = Object.fromEntries(Object.entries(porProduto).map(([id, c]) => [id, paraMargemNaLista(c)]));
   }
 
   const historico = (logs ?? []) as Log[];

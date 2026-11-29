@@ -193,7 +193,10 @@ export async function preverNaLoja(trayId: string, edicao: Edicao): Promise<Prev
 export async function gravarNaLoja(trayId: string, edicao: Edicao): Promise<Resultado> {
   const perfil = await requireArea("loja");
   const r = await alterarProdutoNaLoja(createAdminClient(), { loja: "jk", trayId: String(trayId), edicao, podePreco: ehAdmin(perfil.role), quem: perfil.id });
-  if (r.estado === "ok") revalidatePath("/admin/produtos");
+  if (r.estado === "ok") {
+    revalidatePath("/admin/produtos");
+    revalidatePath("/admin/margem");
+  }
   return r;
 }
 

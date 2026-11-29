@@ -81,7 +81,7 @@ export type ParametrosEfetivos = {
   efetivos: Parametros;
   origens: Record<"imposto" | "frete" | "embalagem", OrigemDoParametro>;
   /** Os valores que a lista de Custos daria, para a tela dizer "vazio: a lista dá tanto". */
-  daLista: { imposto: number | null; frete: number | null; embalagem: number | null };
+  daLista: { imposto: number | null; frete: number | null; embalagem: number | null; anuncio: number | null };
 };
 
 /**
@@ -92,11 +92,17 @@ export type ParametrosEfetivos = {
  */
 export async function lerParametrosEfetivos(db: SupabaseClient): Promise<ParametrosEfetivos> {
   const parametros = await lerParametros(db);
-  let daLista = { imposto: null as number | null, frete: null as number | null, embalagem: null as number | null };
+  let daLista = { imposto: null as number | null, frete: null as number | null, embalagem: null as number | null, anuncio: null as number | null };
   try {
     const { mediasDeHoje } = await import("@/lib/vendas/sobra");
     const { medias } = await mediasDeHoje();
-    daLista = { imposto: medias.imposto?.fracao ?? null, frete: medias.frete?.liquidoPorVenda ?? null, embalagem: medias.embalagem?.porVenda ?? null };
+    daLista = {
+      imposto: medias.imposto?.fracao ?? null,
+      frete: medias.frete?.liquidoPorVenda ?? null,
+      embalagem: medias.embalagem?.porVenda ?? null,
+      // A parte do faturamento que foi para anúncio: entra na margem como custo da venda.
+      anuncio: medias.anuncio && medias.faturamento > 0 ? medias.anuncio.gasto / medias.faturamento : null,
+    };
   } catch (e) {
     console.error("[margem] médias da lista de Custos:", e instanceof Error ? e.message : e);
   }
@@ -104,7 +110,7 @@ export async function lerParametrosEfetivos(db: SupabaseClient): Promise<Paramet
   return { parametros, efetivos, origens, daLista };
 }
 
-const COLUNA: Record<Exclude<keyof Parametros, "gateway" | "regras">, string> = {
+const COLUNA: Record<Exclude<keyof Parametros, "gateway" | "regras" | "anuncio">, string> = {
   cotacao18k: "cotacao_18k",
   cotacao10k: "cotacao_10k",
   cotacaoPrata: "cotacao_prata",
@@ -130,7 +136,8 @@ const COLUNA_DO_GATEWAY: Record<keyof TaxasDoGateway, string> = {
 export async function salvarParametros(db: SupabaseClient, p: Partial<Parametros>, quem: string) {
   const linha: Record<string, unknown> = { atualizado_por: quem, atualizado_em: new Date().toISOString() };
   for (const [k, v] of Object.entries(p) as [keyof Parametros, unknown][]) {
-    if (v === undefined) continue;
+    // O anúncio não se grava: é sempre o medido no período.
+    if (v === undefined || k === "anuncio") continue;
     if (k === "regras") {
       // Grava o objeto inteiro, já limpo: o que não for número válido fica vazio.
       linha.regras_custo = lerRegras(v);
@@ -277,15 +284,15 @@ export async function margensDoCatalogo(
   return { parametros, efetivos, origens, daLista, porProduto };
 }
 
-/** Anúncio, custo fixo e faturamento dos últimos 30 dias, das médias da tela de Custos. Se falharem, vêm vazios e o veredito sai igual. */
-export async function periodoDoVeredito(): Promise<{ faturamento: number | null; anuncio: number | null; fixo: number | null }> {
+/** Custo fixo e faturamento dos últimos 30 dias, das médias da tela de Custos, para o ponto de equilíbrio. Se falharem, vêm vazios e o veredito sai igual. */
+export async function periodoDoVeredito(): Promise<{ faturamento: number | null; fixo: number | null }> {
   try {
     const { mediasDeHoje } = await import("@/lib/vendas/sobra");
     const { medias } = await mediasDeHoje();
-    return { faturamento: medias.faturamento || null, anuncio: medias.anuncio?.gasto ?? null, fixo: medias.fixo?.noPeriodo ?? null };
+    return { faturamento: medias.faturamento || null, fixo: medias.fixo?.noPeriodo ?? null };
   } catch (e) {
     console.error("[margem] médias para o veredito de preço:", e instanceof Error ? e.message : e);
-    return { faturamento: null, anuncio: null, fixo: null };
+    return { faturamento: null, fixo: null };
   }
 }
 

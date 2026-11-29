@@ -4,13 +4,13 @@ import type { CoberturaDoCusto, MotivoDaFalta, Parametros } from "@/lib/margem/c
 import type { FamiliaComProdutos } from "@/lib/margem/dados";
 import { FormParametros, ImportarPlanilha, TabelaDeFamilias } from "./PainelDeMargem";
 import { FormRegrasDeCusto, type GramasMedidas } from "./RegrasDeCusto";
-import { PrecosDoCatalogo, type PrecosParaTela } from "./PrecosDoCatalogo";
+import { PrecosDoCatalogo, type AcoesDeExemplo, type PrecosParaTela } from "./PrecosDoCatalogo";
 
 export type LinhaDaMargem = { codigo: string; nome: string; direita: string };
 
 /** O desenho da tela de Margem. A leitura fica em `page.tsx`, para a tela de exemplo do Como usar poder montar este desenho com dados inventados. */
 export function TelaDaMargem({
-  parametros, daLista, familias, comCusto, total, hojePassa, abaixo, semCusto, cobertura, medidas, precos,
+  parametros, daLista, familias, comCusto, total, hojePassa, abaixo, semCusto, cobertura, medidas, precos, exemplo,
 }: {
   parametros: Parametros;
   /** O que a lista de Custos daria para os parâmetros vazios (imposto em fração, frete e embalagem em reais). */
@@ -27,6 +27,8 @@ export function TelaDaMargem({
   medidas?: GramasMedidas;
   /** O veredito de preço de cada produto (cartão 85). */
   precos?: PrecosParaTela;
+  /** Só na tela de exemplo do Como usar: abre o produto sem servidor. */
+  exemplo?: AcoesDeExemplo;
 }) {
   return (
     <div data-painel-largo>
@@ -34,9 +36,11 @@ export function TelaDaMargem({
         <p className="eyebrow">Diretoria</p>
         <h1 className="font-display mt-2 text-4xl text-ink">Margem</h1>
         <p className="mt-3 max-w-2xl text-muted">
-          Quanto sobra em cada peça e até quanto dá para dar de desconto. Só administradores veem esta tela.
+          Quanto sobra de cada venda, se o preço de cada produto está bom e até quanto dá para dar de desconto. Só administradores veem esta tela.
         </p>
       </header>
+
+      <ComoLer margemMinima={parametros.margemMinima} />
 
       <section className="mt-8 grid gap-4 sm:grid-cols-3">
         <Numero rotulo="Produtos com custo" valor={`${comCusto} de ${total}`} />
@@ -46,11 +50,12 @@ export function TelaDaMargem({
 
       <Cobertura c={cobertura} />
 
-      {precos ? <PrecosDoCatalogo dados={precos} /> : null}
+      {precos ? <PrecosDoCatalogo dados={precos} exemplo={exemplo} /> : null}
 
       {parametros.margemMinima === null ? (
         <p className="mt-4 rounded-[12px] bg-brand/10 px-4 py-3 text-sm text-brand-strong">
-          Sem margem mínima definida, nenhum produto aparece como abaixo do limite. Preencha nos parâmetros.
+          Ainda não há margem mínima. Enquanto isso, só aparece como abaixo do limite o produto que não paga nem o anúncio, e o preço de
+          cada produto é comparado com a sugestão do painel, logo abaixo.
         </p>
       ) : null}
 
@@ -89,6 +94,56 @@ export function TelaDaMargem({
         />
       ) : null}
     </div>
+  );
+}
+
+/** As quatro palavras da tela, em linguagem de gente, com um exemplo de conta. */
+function ComoLer({ margemMinima }: { margemMinima: number | null }) {
+  const itens: { termo: string; texto: React.ReactNode }[] = [
+    {
+      termo: "Margem",
+      texto: (
+        <>
+          De cada venda, quanto sobra depois de pagar <strong>tudo o que aquela venda gasta</strong>: a peça (metal, pedras, brinde e
+          caixinha), a taxa do cartão ou do Pix, o imposto, o frete, a embalagem e o anúncio. Em porcentagem do preço. Ex.: vendeu por R$
+          400 e sobraram R$ 140, a margem é 35%. É esse dinheiro que paga o custo fixo e vira lucro.
+        </>
+      ),
+    },
+    {
+      termo: "Custo fixo",
+      texto: "O que a loja gasta todo mês, vendendo ou não: pessoas, sistemas, estrutura. Não entra na conta de cada peça, porque não muda com uma venda a mais ou a menos. É pago pela soma das margens.",
+    },
+    {
+      termo: "Margem mínima",
+      texto: (
+        <>
+          A menor margem que a JK aceita numa venda. Abaixo dela não se dá desconto, e a campanha que passar disso precisa de justificativa.
+          {margemMinima === null
+            ? " Ainda não foi definida. Um jeito seguro de começar: usar a margem em que a loja já vende bem hoje (a sugestão em Preço de cada produto, logo abaixo) e subir aos poucos."
+            : ` Hoje está em ${Math.round(margemMinima * 100)}%.`}
+        </>
+      ),
+    },
+    {
+      termo: "Preço ideal",
+      texto: "O preço que faz a conta de margem do produto terminar na margem ideal, arredondado para ,90. Conta a peça, a taxa, o imposto, o frete, a embalagem e o anúncio. Toque em qualquer produto lá embaixo para ver a conta linha por linha.",
+    },
+  ];
+  return (
+    <section className="glass mt-6 rounded-[20px] p-5" aria-labelledby="como-ler-titulo">
+      <h2 id="como-ler-titulo" className="text-sm font-semibold text-ink">
+        Como ler esta tela
+      </h2>
+      <dl className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2">
+        {itens.map((i) => (
+          <div key={i.termo} className="min-w-0">
+            <dt className="text-sm font-semibold text-ink">{i.termo}</dt>
+            <dd className="mt-0.5 text-sm text-muted">{i.texto}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }
 
