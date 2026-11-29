@@ -201,3 +201,25 @@ cortado. Duas correções:
    Aplicado de novo nos 19 (conferido pela API em
    `meta-anuncios/depois-numero-primeiro.json`), e é o que a tela Links e UTMs
    mostra para anúncio novo.
+
+### Terceira rodada: conjunto e campanha só com o número (28/11, 21h40)
+
+Com o número antes do nome, os três números passaram a chegar, mas o nome da
+campanha (o último parâmetro) ainda vinha cortado (`120250879219700165|%2`).
+O padrão final leva o nome só no anúncio, que é curto:
+`utm_source={{site_source_name}}&utm_medium=paid&utm_id={{campaign.id}}&utm_content={{ad.id}}|{{ad.name}}&utm_term={{adset.id}}&utm_campaign={{campaign.id}}`.
+O painel acha o nome do conjunto e da campanha pelo número. Aplicado nos 19 e
+conferido pela API (`meta-anuncios/depois-limpo.json`).
+
+## 7. Merchant Center trocado (28/11, 21h45)
+
+O feed principal ("Feed n8n (Tray API), Conversity", 953 produtos, de
+`automatik-n8n.g6unt1.easypanel.host`) passou a ler
+`https://www.jkaliancas.com.br/guias/api/catalogo/google.xml` e foi renomeado
+para "Feed do painel JK". Antes, o arquivo do painel para o Google tinha 709
+produtos porque herdava o filtro de categoria do Meta; os 244 de fora eram
+todos disponíveis (semijoia 125, correntes 28, caixinhas 21, conjuntos 18,
+pulseiras 13, gargantilhas 13, brincos, tornozeleiras). Com o filtro só no
+Meta (calangopro/jk-portal#194), o arquivo do Google ficou com os mesmos 953
+códigos do n8n. O endereço antigo está em `site_settings`, chave
+`google:merchant_antes_da_virada`.
