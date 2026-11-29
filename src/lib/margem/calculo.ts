@@ -279,8 +279,18 @@ export type RegrasDeCusto = {
   custoDaPedra: Record<TamanhoDePedra, number | null>;
   pedrasMeiaVolta: number | null;
   pedrasVoltaCompleta: number | null;
-  /** O anel solitário que vai junto ("+ Anel Solitário Brinde"). */
+  /** O anel solitário que vai junto ("+ Anel Solitário Brinde"), preço da unidade. */
   brinde: number | null;
+  /**
+   * O solitário COM NOME ("+ Anel Solitário Roma", Diamond, Forever, Maldivas,
+   * Queen...) custa mais que o de brinde (cartão 95). Ele é calculado como uma
+   * peça de prata fina: largura (normalmente 2 mm) x gramas por mm do anel (ou da
+   * aliança) x preço do grama, mais a pedra central, mais a fábrica de uma peça.
+   * Sem a largura, o solitário com nome conta como brinde, com aviso.
+   */
+  solitarioLarguraMm: number | null;
+  /** Custo da pedra central do solitário com nome (zircônia maior que as da meia volta). */
+  solitarioPedra: number | null;
   /** A caixinha das alianças, uma por produto de aliança. */
   caixinha: number | null;
   /** Folga sobre o custo estimado, em fração (0,05 = 5%). */
@@ -296,6 +306,8 @@ export const REGRAS_VAZIAS: RegrasDeCusto = {
   pedrasMeiaVolta: null,
   pedrasVoltaCompleta: null,
   brinde: null,
+  solitarioLarguraMm: null,
+  solitarioPedra: null,
   caixinha: null,
   folga: null,
 };
@@ -322,6 +334,8 @@ export function lerRegras(cru: unknown): RegrasDeCusto {
     pedrasMeiaVolta: num(r.pedrasMeiaVolta, 1000),
     pedrasVoltaCompleta: num(r.pedrasVoltaCompleta, 1000),
     brinde: num(r.brinde, 100000),
+    solitarioLarguraMm: num(r.solitarioLarguraMm, 20) || null,
+    solitarioPedra: num(r.solitarioPedra, 10000),
     caixinha: num(r.caixinha, 100000),
     folga,
   };
@@ -340,6 +354,10 @@ export type LeituraDoNome = {
   pedras: "meia_volta" | "volta_completa" | null;
   /** "+ Anel Solitário ...": o anel que vai junto do par. */
   comBrinde: boolean;
+  /** O nome do solitário que vai junto ("roma", "diamond"); nulo quando é o de brinde ou não há. */
+  solitarioNome: string | null;
+  /** Quantos solitários vão junto ("+ 2 Anéis Solitário Forever" são dois). */
+  solitarios: number;
 };
 
 export function lerNome(nome: string): LeituraDoNome {
@@ -373,14 +391,27 @@ export function lerNome(nome: string): LeituraDoNome {
     modelo,
     modeloNoNome: modelo !== "reta" || /\breta\b/.test(antes),
     pedras,
-    comBrinde: /\banel\b/.test(depois),
+    comBrinde: /\banel\b|\baneis\b/.test(depois),
+    ...solitarioDoNome(depois),
   };
+}
+
+/** O solitário que acompanha: com nome ou de brinde, e quantos. */
+function solitarioDoNome(depois: string): { solitarioNome: string | null; solitarios: number } {
+  if (!/\banel\b|\baneis\b/.test(depois)) return { solitarioNome: null, solitarios: 0 };
+  const qtd = Number(depois.match(/\b(\d)\s+aneis\b/)?.[1] ?? 1) || 1;
+  const nome = depois.match(/\b(?:anel|aneis)\s+(?:solitarios?\s+)?([a-z]+)/)?.[1] ?? null;
+  // "Brinde" é o de brinde; o resto é nome de modelo. "Personalizado" também tem custo próprio.
+  return { solitarioNome: nome && nome !== "brinde" && nome !== "solitario" ? nome : null, solitarios: qtd };
 }
 
 /** Os extras que o nome pede, somados ao custo do metal: pedras (estimado), brinde e caixinha (preço da unidade). */
 type Extras = { estimado: number; fixo: number; partes: string[]; avisos: string[] };
 
-function extrasDoNome(l: LeituraDoNome, r: RegrasDeCusto): Extras {
+/** O que o solitário com nome precisa do resto dos parâmetros (o preço da prata e a fábrica). */
+type ParaSolitario = { cotacaoPrata: number | null; prataGramasPorMm?: number | null; fabricaPorPeca?: number | null };
+
+function extrasDoNome(l: LeituraDoNome, r: RegrasDeCusto, p?: ParaSolitario): Extras {
   const e: Extras = { estimado: 0, fixo: 0, partes: [], avisos: [] };
   if (l.pedras) {
     const qtd = l.pedras === "volta_completa" ? r.pedrasVoltaCompleta : r.pedrasMeiaVolta;
@@ -395,10 +426,32 @@ function extrasDoNome(l: LeituraDoNome, r: RegrasDeCusto): Extras {
       e.avisos.push(`pedras da ${nomeDaVolta} sem ${qtd ? "custo da pedra" : "quantidade"} nas regras, não entraram`);
     }
   }
-  if (l.comBrinde) {
+  if (l.comBrinde && l.solitarioNome) {
+    // Solitário com nome: peça de prata fina, mais a pedra central e a fábrica de uma peça (cartão 95).
+    const gmm = r.gramasPorMm.prata_950.anel ?? r.gramasPorMm.prata_950.alianca ?? p?.prataGramasPorMm ?? null;
+    const larg = r.solitarioLarguraMm;
+    const cot = p?.cotacaoPrata ?? null;
+    const nomeBonito = l.solitarioNome.charAt(0).toUpperCase() + l.solitarioNome.slice(1);
+    if (larg && gmm && cot) {
+      const prata = larg * gmm * cot;
+      const pedra = r.solitarioPedra ?? 0;
+      const fab = p?.fabricaPorPeca ?? 0;
+      e.estimado += l.solitarios * (prata + pedra);
+      e.fixo += l.solitarios * fab;
+      e.partes.push(
+        `${l.solitarios > 1 ? `${l.solitarios} solitários` : "solitário"} ${nomeBonito} (${mmTexto(larg)} x ${numTexto(gmm)} g/mm x ${reais(cot)}` +
+          `${pedra ? ` + pedra ${reais(pedra)}` : ""}${fab ? ` + fábrica ${reais(fab)}` : ""})`,
+      );
+      if (r.solitarioPedra === null) e.avisos.push("pedra central do solitário sem valor nas regras, não entrou");
+    } else if (r.brinde !== null) {
+      e.fixo += l.solitarios * r.brinde;
+      e.partes.push(`${reais(l.solitarios * r.brinde)} do solitário ${nomeBonito}, contado como brinde`);
+      e.avisos.push(`solitário ${nomeBonito} sem ${!larg ? "largura" : !gmm ? "gramas por mm da prata" : "preço do grama da prata"} nas regras: contou como brinde`);
+    } else e.avisos.push("anel solitário sem valor nas regras, não entrou");
+  } else if (l.comBrinde) {
     if (r.brinde !== null) {
-      e.fixo += r.brinde;
-      e.partes.push(`${reais(r.brinde)} do anel de brinde`);
+      e.fixo += l.solitarios * r.brinde;
+      e.partes.push(`${reais(l.solitarios * r.brinde)} do anel de brinde`);
     } else e.avisos.push("anel de brinde sem valor nas regras, não entrou");
   }
   if (l.tipo === "alianca") {
@@ -518,7 +571,7 @@ export function custoDoProduto(
   const gramas = c?.gramas ?? (material === "prata_950" ? null : (familia?.gramas ?? null));
   const restoGravado = c?.resto ?? (material === "prata_950" ? null : (familia?.resto ?? null));
   // Os extras do nome só entram quando ninguém escreveu o "resto" da peça (o resto já cobre o que não é metal).
-  const extras = l && restoGravado === null ? extrasDoNome(l, regras) : null;
+  const extras = l && restoGravado === null ? extrasDoNome(l, regras, { cotacaoPrata: p.cotacaoPrata, prataGramasPorMm: p.prataGramasPorMm, fabricaPorPeca: p.fabricaPorPeca }) : null;
   const restoGeral = material === "prata_950" ? (restoGravado ?? p.prataResto) : restoGravado;
 
   if (gramas !== null || (material !== "prata_950" && restoGravado !== null)) {

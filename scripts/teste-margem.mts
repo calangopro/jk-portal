@@ -471,6 +471,28 @@ confere("para cima: 359,90 continua 359,90", terminadoEm90ParaCima(359.9) === 35
   confere("custo fixo (semijoia comprada pronta) não leva fábrica", fixo.valor === 50);
 }
 
+// 5e. Solitário com nome custa mais que o de brinde (cartão 95).
+{
+  const b = lerNome("Par de Alianças de Namoro em Prata 950 3mm + Anel Solitário Brinde");
+  confere("brinde: sem nome, um solitário", b.comBrinde && b.solitarioNome === null && b.solitarios === 1);
+  const r = lerNome("Par de Alianças de Namoro em Prata 950 2mm + Anel Solitário Roma");
+  confere("Roma: com nome", r.solitarioNome === "roma" && r.solitarios === 1);
+  const dois = lerNome("PERSONALIZADO - Par de Alianças de Prata + 2 Anéis Solitário Forever para Namoro e Compromisso - 3mm");
+  confere("dois solitários Forever", dois.solitarioNome === "forever" && dois.solitarios === 2, JSON.stringify(dois));
+  const sem = lerNome("Par de Alianças de Namoro em Prata 950 3mm");
+  confere("sem anel junto", !sem.comBrinde && sem.solitarios === 0);
+
+  const R: RegrasDeCusto = { ...REGRAS_VAZIAS, gramasPorMm: { ...REGRAS_VAZIAS.gramasPorMm, prata_950: { alianca: 0.8, anel: null } }, brinde: 25, caixinha: 17, solitarioLarguraMm: 2, solitarioPedra: 1, folga: null };
+  const Q: Parametros = { ...P, cotacaoPrata: 15, prataGramasPorMm: null, prataResto: null, regras: R, fabricaPorPeca: 30 };
+  const comBrinde = custoDoProduto(null, new Map(), Q, "Par de Alianças de Namoro em Prata 950 2mm + Anel Solitário Brinde");
+  const comRoma = custoDoProduto(null, new Map(), Q, "Par de Alianças de Namoro em Prata 950 2mm + Anel Solitário Roma");
+  // Roma: 2 mm x 0,8 g x R$ 15 = R$ 24 + pedra R$ 1 + fábrica R$ 30 = R$ 55, contra R$ 25 do brinde.
+  confere("Roma custa a peça de prata, a pedra e a fábrica no lugar do brinde", perto(comRoma.valor! - comBrinde.valor!, 55 - 25, 0.01), `${comBrinde.valor} ${comRoma.valor}`);
+  confere("o detalhe diz o solitário", (comRoma.detalhe ?? "").includes("solitário Roma"), comRoma.detalhe ?? "");
+  const semLargura = custoDoProduto(null, new Map(), { ...Q, regras: { ...R, solitarioLarguraMm: null } }, "Par de Alianças de Namoro em Prata 950 2mm + Anel Solitário Roma");
+  confere("sem largura do solitário, conta como brinde e avisa", semLargura.valor === comBrinde.valor && (semLargura.detalhe ?? "").includes("contou como brinde"), semLargura.detalhe ?? "");
+}
+
 // 6. A planilha de verdade (vazia ou preenchida), quando vier por argumento.
 const real = process.argv[2];
 if (real) {
