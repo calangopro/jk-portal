@@ -56,6 +56,14 @@ export type EntradaDasMedias = {
    * senão a mesma caixinha contaria duas vezes.
    */
   caixinhaNoProduto?: boolean;
+  /**
+   * As vendas por fora da loja online no período (cartão 99): WhatsApp, link de
+   * pagamento, indicação. Elas dividem o custo fixo, a embalagem, o imposto e o
+   * anúncio com os pedidos da loja, porque o mesmo time e o mesmo anúncio as
+   * trazem. Ficam fora o frete (o frete cobrado só existe na loja) e o ticket.
+   * Venda da loja física não entra: não é custo do e-commerce.
+   */
+  porFora?: { vendas: number; valor: number } | null;
 };
 
 /** A despesa que é a caixinha das alianças: sai da média quando a caixinha já está no custo do produto. */
@@ -88,6 +96,10 @@ export type Medias = {
   pecas: { fracaoDaReceita: number; vendasComCusto: number; cobertura: number; confiavel: boolean } | null;
   /** O custo fixo (pessoas, estrutura, plataformas, serviços) do período e por venda. */
   fixo: { porVenda: number; noPeriodo: number } | null;
+  /** As vendas por fora que entraram na divisão, e o total de vendas e de faturamento usado para dividir (cartão 99). */
+  porFora: { vendas: number; valor: number } | null;
+  vendasTotais: number;
+  faturamentoTotal: number;
 };
 
 const DIAS_DO_MES = 30.4375;
@@ -106,7 +118,11 @@ export function calcularMedias(e: EntradaDasMedias): Medias {
   const soma = (f: (d: DespesaParaMedia) => boolean) => ativas.filter(f).reduce((s, d) => s + d.valor, 0);
   const tem = (f: (d: DespesaParaMedia) => boolean) => ativas.some(f);
   const vendas = e.vendas;
-  const porVenda = (total: number) => (vendas > 0 ? total / vendas : 0);
+  // Custo fixo, embalagem rateada, imposto e anúncio se dividem pela loja online MAIS a venda por fora (cartão 99).
+  const porFora = e.porFora && e.porFora.vendas > 0 ? e.porFora : null;
+  const vendasTotais = vendas + (porFora?.vendas ?? 0);
+  const faturamentoTotal = e.faturamento + (porFora?.valor ?? 0);
+  const porVenda = (total: number) => (vendasTotais > 0 ? total / vendasTotais : 0);
 
   const ehEmbalagem = (d: DespesaParaMedia) => d.categoria === "embalagem";
   const embalagem = tem(ehEmbalagem) && vendas > 0
@@ -136,11 +152,11 @@ export function calcularMedias(e: EntradaDasMedias): Medias {
 
   const ehImposto = (d: DespesaParaMedia) => d.categoria === "impostos_e_taxas" && d.tipo === "mensal" && /imposto/i.test(d.nome ?? "");
   const impostoNoPeriodo = soma(ehImposto) * fator;
-  const imposto = tem(ehImposto) && e.faturamento > 0 ? { fracao: impostoNoPeriodo / e.faturamento, valorNoPeriodo: centavos(impostoNoPeriodo) } : null;
+  const imposto = tem(ehImposto) && faturamentoTotal > 0 ? { fracao: impostoNoPeriodo / faturamentoTotal, valorNoPeriodo: centavos(impostoNoPeriodo) } : null;
 
   const taxa = e.taxaMedida && e.taxaMedida.total > 0 && e.taxaMedida.pedidos > 0 ? { fracao: e.taxaMedida.descontado / e.taxaMedida.total, pedidos: e.taxaMedida.pedidos } : null;
 
-  const anuncio = e.anuncioReal !== null && e.anuncioReal > 0 && vendas > 0 ? { porVenda: centavos(e.anuncioReal / vendas), gasto: centavos(e.anuncioReal) } : null;
+  const anuncio = e.anuncioReal !== null && e.anuncioReal > 0 && vendasTotais > 0 ? { porVenda: centavos(e.anuncioReal / vendasTotais), gasto: centavos(e.anuncioReal) } : null;
 
   const p = e.custoDasPecas;
   const pecas = p && p.receita > 0 && p.vendas > 0 && vendas > 0
@@ -154,7 +170,7 @@ export function calcularMedias(e: EntradaDasMedias): Medias {
 
   const ehFixo = (d: DespesaParaMedia) => !FORA_DO_FIXO.has(d.categoria) && d.tipo === "mensal";
   const fixoNoPeriodo = soma(ehFixo) * fator;
-  const fixo = tem(ehFixo) && vendas > 0 ? { porVenda: centavos(fixoNoPeriodo / vendas), noPeriodo: centavos(fixoNoPeriodo) } : null;
+  const fixo = tem(ehFixo) && vendasTotais > 0 ? { porVenda: centavos(fixoNoPeriodo / vendasTotais), noPeriodo: centavos(fixoNoPeriodo) } : null;
 
   return {
     dias: e.dias,
@@ -168,6 +184,9 @@ export function calcularMedias(e: EntradaDasMedias): Medias {
     anuncio,
     pecas,
     fixo,
+    porFora: porFora ? { vendas: porFora.vendas, valor: centavos(porFora.valor) } : null,
+    vendasTotais,
+    faturamentoTotal: centavos(faturamentoTotal),
   };
 }
 

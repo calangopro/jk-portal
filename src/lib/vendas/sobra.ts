@@ -151,11 +151,13 @@ async function carregarPeriodo(db: SupabaseClient, de: string, ate: string): Pro
   }
 
   const itensCrus = pedidos.flatMap((p) => (Array.isArray(p.itens) ? (p.itens as Cru[]) : []));
-  const [{ parametros, doItem }, gasto, despesas] = await Promise.all([
+  const [{ parametros, doItem }, gasto, despesas, porForaLidas] = await Promise.all([
     contextoDeCusto(db, itensCrus),
     db.from("anuncios_gasto").select("plataforma, gasto").eq("campanha", "").gte("dia", de).lte("dia", ate).limit(5000),
     // Só o setor e-commerce é custo fixo da loja online; a fábrica entra pela peça (cartão 93).
     db.from("despesas").select("nome, categoria, tipo, valor, ativo, confirmado, setor, vigente_de, vigente_ate").eq("ativo", true).eq("setor", "ecommerce"),
+    // As vendas por fora do período (cartão 99): dividem o custo fixo, o imposto e o anúncio com os pedidos da loja.
+    db.from("vendas_avulsas").select("valor, canal, pedido_recuperado").is("estornada_em", null).gte("dia", de).lte("dia", ate).limit(5000),
   ]);
 
   const itensDe = new Map<number, ItemComCusto[]>();
@@ -185,6 +187,10 @@ async function carregarPeriodo(db: SupabaseClient, de: string, ate: string): Pro
       }
     }
   }
+  // Fora a loja física (não é custo do e-commerce) e a venda ligada a um pedido que a loja já conta como pago (seria a mesma venda duas vezes).
+  const pagos = new Set(numeros);
+  const porForaValidas = ((porForaLidas.data ?? []) as Cru[]).filter((v) => v.canal !== "loja_fisica" && !(v.pedido_recuperado != null && pagos.has(Number(v.pedido_recuperado))));
+  const porFora = porForaValidas.length ? { vendas: porForaValidas.length, valor: porForaValidas.reduce((s, v) => s + (num(v.valor) ?? 0), 0) } : null;
   // Com o imposto da fatura do Meta: é o que a JK paga (cartão 98).
   const gastoTotal = gastoComImposto((gasto.data ?? []).map((l) => ({ plataforma: String((l as Cru).plataforma ?? ""), gasto: num((l as Cru).gasto) ?? 0 })));
 
@@ -208,6 +214,7 @@ async function carregarPeriodo(db: SupabaseClient, de: string, ate: string): Pro
     anuncioReal: gastoTotal > 0 ? gastoTotal : null,
     custoDasPecas: pecasVendas > 0 ? { vendas: pecasVendas, receita: pecasReceita, custo: pecasCusto } : null,
     caixinhaNoProduto: parametros.regras?.caixinha !== null && parametros.regras?.caixinha !== undefined,
+    porFora,
   });
 
   const lacunas = lacunasDasPecas(pedidos, itensDe);
@@ -262,7 +269,7 @@ function lacunasDasPecas(pedidos: Cru[], itensDe: Map<number, ItemComCusto[]>): 
 }
 
 const textoDoAnuncio = (m: Medias) =>
-  m.anuncio ? `Rateio: R$ ${m.anuncio.gasto.toLocaleString("pt-BR", { maximumFractionDigits: 0 })} gastos em anúncio no período, divididos pelos ${m.vendas} pedidos pagos. Não é o anúncio que trouxe este pedido.` : undefined;
+  m.anuncio ? `Rateio: R$ ${m.anuncio.gasto.toLocaleString("pt-BR", { maximumFractionDigits: 0 })} gastos em anúncio no período, divididos por ${m.vendasTotais} vendas (${m.vendas} pedidos pagos na loja${m.porFora ? ` e ${m.porFora.vendas} por fora` : ""}). Não é o anúncio que trouxe este pedido.` : undefined;
 
 function cascataDoPedido(c: Carga, p: Cru): Cascata {
   return montarCascata({
@@ -289,7 +296,7 @@ export const lerMediasDaLoja = unstable_cache(
     const c = await carregarPeriodo(createAdminClient(), somarDias(hoje, -(DIAS_DAS_MEDIAS - 1)), hoje);
     return { medias: c.medias, paraCascata: c.paraCascata, lacunas: c.lacunas, pedidos: c.pedidos.length };
   },
-  ["medias-da-loja-v5"],
+  ["medias-da-loja-v6"],
   { revalidate: 600, tags: ["medias-da-loja"] },
 );
 
@@ -400,7 +407,8 @@ async function sobraDoPeriodoSemCache(de: string, ate: string): Promise<SobraDoP
         fixo: c.medias.fixo?.porVenda ?? null,
         margemMinima: c.parametros.margemMinima,
         cpaReal: c.medias.anuncio?.porVenda ?? null,
-        vendas: m.vendas,
+        // O custo fixo do período se divide pela loja online mais a venda por fora (cartão 99).
+        vendas: c.medias.vendasTotais,
       })
     : null;
   return {
@@ -423,4 +431,4 @@ async function sobraDoPeriodoSemCache(de: string, ate: string): Promise<SobraDoP
 }
 
 /** A média por venda do período. Guardada por 2 minutos por período; é custo da empresa, só o administrador chama. */
-export const sobraDoPeriodo = unstable_cache(sobraDoPeriodoSemCache, ["sobra-do-periodo-v5"], { revalidate: 120, tags: ["sobra-do-periodo"] });
+export const sobraDoPeriodo = unstable_cache(sobraDoPeriodoSemCache, ["sobra-do-periodo-v6"], { revalidate: 120, tags: ["sobra-do-periodo"] });

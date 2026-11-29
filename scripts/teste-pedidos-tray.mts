@@ -1789,6 +1789,12 @@ console.log("\nPadrão de UTM (Links e UTMs)");
   const semCaixinha = calcularMedias({ ...entrada, caixinhaNoProduto: true });
   confere("médias: com a caixinha no custo do produto (cartão 82), ela sai da embalagem e o resto fica", semCaixinha.embalagem?.porVenda === 7.21 && semCaixinha.embalagem?.mensalRateada === 0 && semCaixinha.fixo?.noPeriodo === m.fixo?.noPeriodo, JSON.stringify(semCaixinha.embalagem));
   confere("médias: sem venda nada é dividido", calcularMedias({ ...entrada, vendas: 0, faturamento: 0 }).embalagem === null && calcularMedias({ ...entrada, vendas: 0, faturamento: 0 }).ticket === null);
+  // Cartão 99: a venda por fora divide o fixo, a embalagem rateada, o imposto e o anúncio; o frete e o ticket ficam na loja.
+  const comPorFora = calcularMedias({ ...entrada, porFora: { vendas: 43, valor: 18000 } });
+  confere("por fora: o fixo e o anúncio se dividem por 260 vendas, não 217", comPorFora.vendasTotais === 260 && Math.abs((comPorFora.fixo?.porVenda ?? 0) - (m.fixo!.noPeriodo / 260)) < 0.006 && comPorFora.anuncio?.porVenda === Math.round((21287.7 / 260) * 100) / 100, JSON.stringify([comPorFora.fixo, comPorFora.anuncio]));
+  confere("por fora: o imposto é sobre o faturamento somado", Math.abs((comPorFora.imposto?.fracao ?? 0) - (5902.95 * fator) / (88590.98 + 18000)) < 1e-9);
+  confere("por fora: o frete e o ticket continuam da loja", JSON.stringify(comPorFora.frete) === JSON.stringify(m.frete) && comPorFora.ticket === m.ticket && comPorFora.faturamentoTotal === Math.round((88590.98 + 18000) * 100) / 100);
+  confere("por fora: sem venda por fora, nada muda", JSON.stringify(calcularMedias({ ...entrada, porFora: { vendas: 0, valor: 0 } }).fixo) === JSON.stringify(m.fixo) && m.vendasTotais === 217 && m.porFora === null);
 
   // O CPA ideal: o ticket menos o que muda com a venda. O fixo só entra no CPA de lucro.
   const base = { ticket: 408.25, pecas: 150, taxa: 10.25, imposto: 27.2, frete: 18.43, embalagem: 16.6, fixo: 179.5, margemMinima: 0.1, cpaReal: 98.1 };

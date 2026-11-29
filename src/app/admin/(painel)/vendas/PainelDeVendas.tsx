@@ -247,7 +247,7 @@ function Periodo({
       <div className="mt-5 grid grid-cols-2 gap-3 sm:gap-5 xl:grid-cols-4">
         <Cartao
           Icone={Banknote}
-          rotulo="Faturamento pago"
+          rotulo="Faturamento pago na loja online"
           variacao={{ d: variacao(Number(t.valor_pago), Number(anterior?.totais.valor_pago ?? 0)) }}
           apoio={comparacao}
           serie={dias.map((d) => Number(d.valor_pago))}
