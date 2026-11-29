@@ -297,6 +297,7 @@ function ProdutoAberto({ linha, alvo, exemplo }: { linha: LinhaDePreco; alvo: nu
         nome: linha.nome,
         preco: linha.precoHoje ?? linha.precoCheio,
         precoAntes: linha.precoHoje !== null ? linha.precoCheio : null,
+        trayId: linha.codigo,
       });
       if (!vivo) return;
       if (r.ok) setDado({ margem: r.margem, conta: r.conta });

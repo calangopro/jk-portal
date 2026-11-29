@@ -493,6 +493,22 @@ confere("para cima: 359,90 continua 359,90", terminadoEm90ParaCima(359.9) === 35
   confere("sem largura do solitário, conta como brinde e avisa", semLargura.valor === comBrinde.valor && (semLargura.detalhe ?? "").includes("contou como brinde"), semLargura.detalhe ?? "");
 }
 
+// 5f. Pedras lidas da descrição, quando o nome não diz (cartão 96).
+{
+  const R: RegrasDeCusto = { ...REGRAS_VAZIAS, gramasPorMm: { ...REGRAS_VAZIAS.gramasPorMm, prata_950: { alianca: 0.82, anel: null } }, custoDaPedra: { "1,00": 0.035, "1,25": 0.039, "1,50": 0.045 }, pedrasMeiaVolta: 16, pedrasVoltaCompleta: 41, folga: null };
+  const Q: Parametros = { ...P, cotacaoPrata: 15, prataGramasPorMm: null, prataResto: null, regras: R };
+  const nome = "Par de Alianças de Namoro Snow em Prata 950 5mm";
+  const sem = custoDoProduto(null, new Map(), Q, nome);
+  const meia = custoDoProduto(null, new Map(), Q, nome, "meia_volta");
+  confere("meia volta da descrição soma 16 pedras", perto(meia.valor! - sem.valor!, 16 * 0.045, 0.001), `${sem.valor} ${meia.valor}`);
+  confere("o detalhe diz que veio da descrição", (meia.detalhe ?? "").includes("pela descrição"));
+  const uma = custoDoProduto(null, new Map(), Q, nome, "uma");
+  confere("uma pedra da descrição soma uma pedra", perto(uma.valor! - sem.valor!, 0.045, 0.01));
+  const doNome = custoDoProduto(null, new Map(), Q, "Par de Alianças em Prata 950 3mm Volta Completa", "meia_volta");
+  const doNomeSem = custoDoProduto(null, new Map(), Q, "Par de Alianças em Prata 950 3mm Volta Completa");
+  confere("quando o nome diz, o nome vence a descrição", doNome.valor === doNomeSem.valor);
+}
+
 // 6. A planilha de verdade (vazia ou preenchida), quando vier por argumento.
 const real = process.argv[2];
 if (real) {
