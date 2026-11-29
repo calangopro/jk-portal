@@ -43,6 +43,7 @@ export async function salvarDespesa(formData: FormData): Promise<void> {
   if (!CATEGORIAS.some((c) => c.chave === categoria) || (tipo !== "mensal" && tipo !== "por_pedido")) return;
 
   const setor = formData.get("setor") === "fabrica" ? "fabrica" : "ecommerce";
+  const rateio = setor === "fabrica" && formData.get("rateio") === "proporcional" ? "proporcional" : "peca";
   const vigente_de = mes(formData.get("vigente_de"));
   const vigente_ate = mes(formData.get("vigente_ate"));
   if (vigente_de && vigente_ate && vigente_ate < vigente_de) return;
@@ -53,6 +54,7 @@ export async function salvarDespesa(formData: FormData): Promise<void> {
     tipo,
     valor,
     setor,
+    rateio,
     vigente_de,
     vigente_ate,
     confirmado: formData.get("confirmado") === "on",

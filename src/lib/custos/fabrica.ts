@@ -17,6 +17,14 @@
  * e cada produto vendido carrega o das peças dele (um par são duas). O site paga
  * só pelas peças que usa, e a tela mostra quanto isso dá no mês.
  *
+ * RATEIO (cartão 94). Nem todo custo da fábrica é fabricar peça:
+ *   peca         produção, encargos dela, vale-transporte e aluguel: entram no
+ *                custo por peça e cada produto carrega o das peças dele;
+ *   proporcional expedição, motoboy e escritório: atendem todas as lojas mas não
+ *                são peça. O e-commerce paga a parte dele (a fração das peças
+ *                que o site usa) como custo FIXO do mês, junto do custo fixo
+ *                próprio.
+ *
  * O DIVISOR é a média das peças dos últimos meses FECHADOS com produção
  * registrada (`MESES_DA_MEDIA`), não o mês corrente: mês pela metade daria um
  * custo por peça inflado.
@@ -50,8 +58,12 @@ export function vigenteEm(d: ComVigencia, mes: string): boolean {
   return true;
 }
 
+export type Rateio = "peca" | "proporcional";
+
 export type DespesaComSetor = ComVigencia & {
   setor: Setor;
+  /** Só no setor fábrica. Ausente vale como peça. */
+  rateio?: Rateio;
   tipo: "mensal" | "por_pedido";
   categoria: string;
   valor: number;
@@ -69,12 +81,22 @@ export type CustoDeFabrica = {
   porPeca: number | null;
   /** Soma dos custos mensais da fábrica que valem no mês de hoje. */
   custoMes: number;
+  /** A parte que é peça (produção, aluguel): o numerador do custo por peça. */
+  custoDePeca: number;
+  /** A parte proporcional (expedição, escritório): o site paga a fração das peças dele. */
+  custoProporcional: number;
   /** Média de peças por mês nos meses usados. */
   pecasMes: number | null;
   /** Que parte das peças é do site, nos mesmos meses. */
   parteDoSite: number | null;
-  /** Quanto do custo da fábrica cabe ao site por mês (peças do site × custo por peça). */
+  /**
+   * O que o e-commerce paga da parte PROPORCIONAL por mês (custo proporcional ×
+   * parte do site). Entra no custo fixo do e-commerce. A parte de peça não entra
+   * aqui: ela já está no custo de cada produto.
+   */
   doSiteNoMes: number | null;
+  /** Quanto as peças do site carregam da parte de peça por mês (custo por peça × peças do site), só informativo. */
+  pecasDoSiteNoMes: number | null;
   /** Os meses que entraram na média (AAAA-MM). */
   meses: string[];
   porCategoria: { categoria: string; valor: number }[];
@@ -90,6 +112,8 @@ export function custoDeFabrica(despesas: DespesaComSetor[], producao: ProducaoDo
   const mes = hoje.slice(0, 7);
   const daFabrica = despesas.filter((d) => d.setor === "fabrica" && d.tipo === "mensal" && vigenteEm(d, mes));
   const custoMes = centavos(daFabrica.reduce((s, d) => s + d.valor, 0));
+  const custoProporcional = centavos(daFabrica.filter((d) => d.rateio === "proporcional").reduce((s, d) => s + d.valor, 0));
+  const custoDePeca = centavos(custoMes - custoProporcional);
   const porCat = new Map<string, number>();
   for (const d of daFabrica) porCat.set(d.categoria, (porCat.get(d.categoria) ?? 0) + d.valor);
   const porCategoria = [...porCat].map(([categoria, valor]) => ({ categoria, valor: centavos(valor) })).sort((a, b) => b.valor - a.valor);
@@ -101,14 +125,17 @@ export function custoDeFabrica(despesas: DespesaComSetor[], producao: ProducaoDo
   const total = fechados.reduce((s, p) => s + p.pecasLojas + p.pecasSite, 0);
   const site = fechados.reduce((s, p) => s + p.pecasSite, 0);
   const pecasMes = fechados.length ? total / fechados.length : null;
-  const porPeca = pecasMes && custoMes > 0 ? centavos(custoMes / pecasMes) : null;
+  const porPeca = pecasMes && custoDePeca > 0 ? centavos(custoDePeca / pecasMes) : null;
   const parteDoSite = total > 0 ? site / total : null;
   return {
     porPeca,
     custoMes,
+    custoDePeca,
+    custoProporcional,
     pecasMes: pecasMes === null ? null : Math.round(pecasMes),
     parteDoSite,
-    doSiteNoMes: porPeca !== null && parteDoSite !== null && pecasMes !== null ? centavos(porPeca * pecasMes * parteDoSite) : null,
+    doSiteNoMes: parteDoSite !== null ? centavos(custoProporcional * parteDoSite) : null,
+    pecasDoSiteNoMes: porPeca !== null && parteDoSite !== null && pecasMes !== null ? centavos(porPeca * pecasMes * parteDoSite) : null,
     meses: fechados.map((p) => p.mes.slice(0, 7)).sort(),
     porCategoria,
   };

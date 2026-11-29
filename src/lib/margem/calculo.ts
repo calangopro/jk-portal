@@ -97,6 +97,14 @@ export type Parametros = {
    */
   anuncio?: number | null;
   /**
+   * A META de anúncio, em fração do faturamento (cartão 94). Gravada pela
+   * diretoria. Quando existe, `parametrosComMedias` usa ela como `anuncio` (a
+   * conta do preço não pode depender de um mês ruim de anúncio).
+   */
+  anuncioMeta?: number | null;
+  /** O anúncio real dos últimos 30 dias, só para a tela comparar com a meta. Nunca gravado. */
+  anuncioMedido?: number | null;
+  /**
    * A MENOR MARGEM que a diretoria aceita numa venda, em fração. É sempre a
    * margem DEPOIS do anúncio (ver `margemDepoisDoAnuncio`): o que sobra para
    * pagar o custo fixo e virar lucro. Vale igual na Margem, no desconto máximo
@@ -634,11 +642,12 @@ export function parametrosComMedias(
   const [imposto, oImposto] = escolhe(p.imposto, m?.imposto);
   const [frete, oFrete] = escolhe(p.frete, m?.frete);
   const [embalagem, oEmbalagem] = escolhe(p.embalagem, m?.embalagem);
-  // O anúncio não tem campo na Margem: é sempre o medido.
-  const anuncio = m?.anuncio ?? p.anuncio ?? null;
+  // O anúncio é a META quando a diretoria gravou uma (cartão 94); sem ela, o medido nos últimos 30 dias.
+  const anuncioMedido = m?.anuncio ?? p.anuncioMedido ?? null;
+  const anuncio = p.anuncioMeta ?? anuncioMedido ?? p.anuncio ?? null;
   // A fábrica também é sempre a medida (custo do setor ÷ peças produzidas).
   const fabricaPorPeca = m?.fabricaPorPeca ?? p.fabricaPorPeca ?? null;
-  return { efetivos: { ...p, imposto, frete, embalagem, anuncio, fabricaPorPeca }, origens: { imposto: oImposto, frete: oFrete, embalagem: oEmbalagem } };
+  return { efetivos: { ...p, imposto, frete, embalagem, anuncio, anuncioMedido, fabricaPorPeca }, origens: { imposto: oImposto, frete: oFrete, embalagem: oEmbalagem } };
 }
 
 /**
@@ -867,8 +876,12 @@ export type Alvo = {
   sugestao: number | null;
   /** O piso gravado (margem mínima), para a tela mostrar ao lado. */
   minima: number | null;
-  /** A parte do preço que vai para anúncio (já descontada da margem). Nula sem gasto lançado. */
+  /** A parte do preço que vai para anúncio (já descontada da margem): a meta, ou o real sem meta. */
   anuncio: number | null;
+  /** O anúncio real dos últimos 30 dias, para comparar com a meta. */
+  anuncioReal?: number | null;
+  /** O anúncio da conta é a meta gravada? */
+  anuncioEhMeta?: boolean;
   /** Custo fixo sobre o faturamento: a margem que pagaria o fixo inteiro no volume de hoje. */
   equilibrio: number | null;
   /** Quantas peças vendidas a sugestão pesou. */
@@ -958,21 +971,24 @@ export type PrecoAvaliado = {
   categoria: string;
   vendidos: number;
   precoCheio: number;
+  /** Preço de hoje, só quando há promoção (abaixo do cheio). */
   precoHoje: number | null;
+  /** O preço que o cliente paga hoje: o da promoção, ou o cheio sem promoção. É a base do veredito (cartão 94). */
+  precoPraticado: number;
   custo: number;
-  /** Margem depois do anúncio, no preço cheio. */
+  /** Margem depois do anúncio, no preço praticado. */
   margem: number;
   margemReais: number;
-  /** Margem no preço de hoje, quando há promoção. */
-  margemHoje: number | null;
+  /** Margem no preço cheio (riscado), quando há promoção. */
+  margemCheio: number | null;
   veredito: Veredito;
   /** A venda não paga nem o anúncio médio (margem depois do anúncio negativa). */
   prejuizo: boolean;
-  /** Abaixo da margem mínima (o piso), no preço cheio. */
+  /** Abaixo da margem mínima (o piso), no preço praticado. */
   abaixoDaMinima: boolean;
   /** Preço que daria a margem ideal, em ,90. */
   precoIdeal: number | null;
-  /** Preço ideal menos o cheio: positivo, subir; negativo, dá para baixar. */
+  /** Preço ideal menos o praticado: positivo, subir; negativo, dá para baixar. */
   diferenca: number | null;
 };
 
@@ -996,7 +1012,9 @@ export function avaliarCatalogo(
   periodo: { faturamento: number | null; fixo: number | null },
 ): AvaliacaoDoCatalogo {
   const comCusto = produtos.filter((x) => x.custo !== null && x.precoCheio && x.precoCheio > 0);
-  const margens = comCusto.map((x) => ({ x, m: margemDepoisDoAnuncio(x.precoCheio!, x.custo!, p) }));
+  // A base é o preço que o cliente paga hoje: o "cheio" quase sempre é o riscado (cartão 94).
+  const praticado = (x: ProdutoParaAvaliar) => (x.precoHoje !== null && x.precoHoje > 0 && x.precoHoje < x.precoCheio! ? x.precoHoje : x.precoCheio!);
+  const margens = comCusto.map((x) => ({ x, m: margemDepoisDoAnuncio(praticado(x), x.custo!, p) }));
   const alvo = margemAlvo({
     margemIdeal: p.margemIdeal ?? null,
     margemMinima: p.margemMinima,
@@ -1004,6 +1022,8 @@ export function avaliarCatalogo(
     anuncio: p.anuncio ?? null,
     ...periodo,
   });
+  alvo.anuncioReal = p.anuncioMedido ?? null;
+  alvo.anuncioEhMeta = p.anuncioMeta !== null && p.anuncioMeta !== undefined;
 
   const vazio = () => ({ produtos: 0, vendidos: 0 });
   const resumo = { barato: vazio(), bom: vazio(), ideal: vazio(), caro: vazio(), prejuizo: vazio(), abaixoDaMinima: vazio() };
@@ -1023,15 +1043,16 @@ export function avaliarCatalogo(
         vendidos: x.vendidos,
         precoCheio: x.precoCheio!,
         precoHoje: temPromo ? x.precoHoje : null,
+        precoPraticado: praticado(x),
         custo: x.custo!,
         margem: m.fracao,
         margemReais: m.reais,
-        margemHoje: temPromo ? margemDepoisDoAnuncio(x.precoHoje!, x.custo!, p).fracao : null,
+        margemCheio: temPromo ? margemDepoisDoAnuncio(x.precoCheio!, x.custo!, p).fracao : null,
         veredito,
         prejuizo,
         abaixoDaMinima,
         precoIdeal,
-        diferenca: precoIdeal === null ? null : Math.round((precoIdeal - x.precoCheio!) * 100) / 100,
+        diferenca: precoIdeal === null ? null : Math.round((precoIdeal - praticado(x)) * 100) / 100,
       });
       resumo[veredito].produtos++;
       resumo[veredito].vendidos += x.vendidos;

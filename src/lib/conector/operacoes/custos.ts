@@ -33,7 +33,7 @@ export const OPERACOES_CUSTOS = [
     resumo: "Os custos da empresa por setor (Fábrica e E-commerce), a produção por mês e o custo de fábrica por peça de hoje.",
     detalhe:
       "Cada custo traz setor, categoria, tipo (mensal ou por_pedido), valor, confirmado (exato ou estimativa), fonte, vigente_de e vigente_ate (AAAA-MM, inclusive; nulo é sem limite) e se vale neste mês. " +
-      "fabrica.por_peca é o custo mensal da fábrica dividido pela média de peças dos últimos meses fechados; entra no custo de cada produto vezes as peças dele. fabrica.parte_do_site é a fração das peças que foi para o site. " +
+      "fabrica.por_peca é a parte de PEÇA da fábrica (produção, aluguel) dividida pela média de peças dos últimos meses fechados; entra no custo de cada produto vezes as peças dele. A parte PROPORCIONAL (expedição, motoboy, escritório) não entra na peça: fabrica.do_site_no_mes = custo proporcional × parte do site, e vai para o custo fixo do e-commerce. " +
       "Antes de lançar o mês, liste para achar o id de cada custo e atualizar em vez de duplicar. Valores em reais.",
     entrada: z.object({
       setor: z.enum(SETORES).optional().describe("Só um setor."),
@@ -48,7 +48,7 @@ export const OPERACOES_CUSTOS = [
       const mes = hoje.slice(0, 7);
       const { data, error } = await ctx.db
         .from("despesas")
-        .select("id, nome, setor, categoria, tipo, valor, confirmado, fonte, observacao, vigente_de, vigente_ate, ativo")
+        .select("id, nome, setor, rateio, categoria, tipo, valor, confirmado, fonte, observacao, vigente_de, vigente_ate, ativo")
         .order("setor")
         .order("valor", { ascending: false });
       if (error) throw new Error(error.message);
@@ -59,6 +59,7 @@ export const OPERACOES_CUSTOS = [
             id: d.id as string,
             nome: d.nome as string,
             setor: d.setor as string,
+            rateio: d.rateio as string,
             categoria: d.categoria as string,
             tipo: d.tipo as string,
             valor: Number(d.valor),
@@ -85,6 +86,8 @@ export const OPERACOES_CUSTOS = [
         fabrica: {
           por_peca: fabrica.porPeca,
           custo_mes: fabrica.custoMes,
+          custo_de_peca: fabrica.custoDePeca,
+          custo_proporcional: fabrica.custoProporcional,
           pecas_mes: fabrica.pecasMes,
           parte_do_site: fabrica.parteDoSite === null ? null : Math.round(fabrica.parteDoSite * 1000) / 1000,
           do_site_no_mes: fabrica.doSiteNoMes,
@@ -110,6 +113,7 @@ export const OPERACOES_CUSTOS = [
             id: z.string().uuid().optional(),
             nome: z.string().min(2).max(120).optional(),
             setor: z.enum(SETORES).optional(),
+            rateio: z.enum(["peca", "proporcional"]).optional().describe("Só na fábrica. peca: produção e aluguel, entram no custo por peça. proporcional: expedição, motoboy, escritório; o site paga a parte dele no custo fixo."),
             categoria: z.enum(CHAVES).optional(),
             tipo: z.enum(["mensal", "por_pedido"]).optional(),
             valor: z.number().min(0).max(10_000_000).optional(),
@@ -134,7 +138,7 @@ export const OPERACOES_CUSTOS = [
       const agora = new Date().toISOString();
       for (const [indice, c] of a.custos.entries()) {
         const linha: Record<string, unknown> = { atualizado_por: ctx.quem.id, atualizado_em: agora };
-        for (const k of ["nome", "setor", "categoria", "tipo", "valor", "confirmado", "fonte", "observacao", "ativo"] as const) {
+        for (const k of ["nome", "setor", "rateio", "categoria", "tipo", "valor", "confirmado", "fonte", "observacao", "ativo"] as const) {
           if (c[k] !== undefined) linha[k] = c[k];
         }
         if (c.vigente_de !== undefined) linha.vigente_de = primeiroDia(c.vigente_de);

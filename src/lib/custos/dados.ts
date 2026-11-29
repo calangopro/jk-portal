@@ -1,6 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { custoDeFabrica, type CustoDeFabrica, type ProducaoDoMes, type Setor } from "./fabrica";
+import { custoDeFabrica, type CustoDeFabrica, type ProducaoDoMes, type Rateio, type Setor } from "./fabrica";
 
 /**
  * Custos da empresa (0055): o que a loja gasta para funcionar, fora o custo
@@ -47,6 +47,8 @@ export type Despesa = {
   ativo: boolean;
   /** De que setor é o custo (cartão 93). */
   setor: Setor;
+  /** Só na fábrica: peça (custo por peça) ou proporcional (parte do site no custo fixo). */
+  rateio: Rateio;
   /** Primeiro e último mês em que vale (AAAA-MM-01), ou nulo. */
   vigenteDe: string | null;
   vigenteAte: string | null;
@@ -61,7 +63,7 @@ const VALIDADE_DO_LINK_S = 3600;
 export async function lerDespesas(db: SupabaseClient): Promise<Despesa[] | null> {
   const { data, error } = await db
     .from("despesas")
-    .select("id, nome, categoria, tipo, valor, confirmado, fonte, observacao, ativo, setor, vigente_de, vigente_ate, atualizado_em, despesa_anexos(id, nome, tipo, tamanho, caminho, criado_em)")
+    .select("id, nome, categoria, tipo, valor, confirmado, fonte, observacao, ativo, setor, rateio, vigente_de, vigente_ate, atualizado_em, despesa_anexos(id, nome, tipo, tamanho, caminho, criado_em)")
     .order("ativo", { ascending: false })
     .order("valor", { ascending: false });
   if (error) {
@@ -87,6 +89,7 @@ export async function lerDespesas(db: SupabaseClient): Promise<Despesa[] | null>
   return linhas.map(({ despesa_anexos, vigente_de, vigente_ate, ...l }) => ({
     ...l,
     setor: l.setor === "fabrica" ? "fabrica" : "ecommerce",
+    rateio: l.rateio === "proporcional" ? "proporcional" : "peca",
     vigenteDe: vigente_de,
     vigenteAte: vigente_ate,
     valor: Number(l.valor),
@@ -136,13 +139,14 @@ export async function lerProducao(db: SupabaseClient): Promise<ProducaoLida[] | 
  */
 export async function lerCustoDeFabrica(db: SupabaseClient, hoje: string): Promise<CustoDeFabrica> {
   const [{ data: despesas, error }, producao] = await Promise.all([
-    db.from("despesas").select("categoria, tipo, valor, ativo, setor, vigente_de, vigente_ate").eq("setor", "fabrica"),
+    db.from("despesas").select("categoria, tipo, valor, ativo, setor, rateio, vigente_de, vigente_ate").eq("setor", "fabrica"),
     lerProducao(db),
   ]);
   if (error) throw new Error(error.message);
   return custoDeFabrica(
     (despesas ?? []).map((d) => ({
       setor: "fabrica" as const,
+      rateio: d.rateio === "proporcional" ? ("proporcional" as const) : ("peca" as const),
       tipo: d.tipo === "por_pedido" ? ("por_pedido" as const) : ("mensal" as const),
       categoria: String(d.categoria),
       valor: Number(d.valor) || 0,
@@ -153,4 +157,14 @@ export async function lerCustoDeFabrica(db: SupabaseClient, hoje: string): Promi
     producao ?? [],
     hoje,
   );
+}
+
+/**
+ * A parte proporcional da fábrica que cabe ao e-commerce, como uma linha de custo
+ * fixo, para entrar nas contas do e-commerce (tela de Custos, Visão geral, médias).
+ * Nula quando não há parte proporcional.
+ */
+export function linhaDaOperacaoDoSite(f: CustoDeFabrica | null): { nome: string; categoria: "pessoal"; tipo: "mensal"; valor: number; ativo: true; confirmado: false } | null {
+  if (!f || !f.doSiteNoMes) return null;
+  return { nome: "Parte do site na operação compartilhada (expedição, motoboy, escritório)", categoria: "pessoal", tipo: "mensal", valor: f.doSiteNoMes, ativo: true, confirmado: false };
 }

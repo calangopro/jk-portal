@@ -384,7 +384,7 @@ confere("para cima: 359,90 continua 359,90", terminadoEm90ParaCima(359.9) === 35
   confere("a margem do item já desconta o anúncio", perto(por("a").margem, margemNoPreco(400, 100, Q).fracao - 0.23, 1e-9));
   confere("margem negativa depois do anúncio fica barato e marca que não paga o anúncio", por("b").veredito === "barato" && por("b").margem < 0 && por("b").prejuizo);
   confere("margem alta fica caro, com o preço ideal abaixo do cheio", por("c").veredito === "caro" && por("c").diferenca! < 0);
-  confere("promoção de hoje aparece com a margem dela", por("c").precoHoje === 700 && por("c").margemHoje! < por("c").margem);
+  confere("promoção: o veredito usa o preço de hoje, e o riscado aparece ao lado", por("c").precoHoje === 700 && por("c").precoPraticado === 700 && por("c").margemCheio! > por("c").margem);
   confere("sem custo e sem preço vão para a lista à parte", a.semCusto.map((s) => s.id).join(",") === "d,e", a.semCusto.map((s) => s.id).join(","));
   confere("resumo conta produtos e vendas", a.resumo.ideal.produtos === 1 && a.resumo.ideal.vendidos === 50 && a.resumo.caro.produtos === 1);
   // Abaixo da mínima: o piso marca o produto, sem mudar o veredito.
@@ -417,6 +417,11 @@ confere("para cima: 359,90 continua 359,90", terminadoEm90ParaCima(359.9) === 35
   // O anúncio chega pelos parâmetros efetivos e não precisa de campo.
   const { efetivos } = parametrosComMedias({ ...P, imposto: null }, { imposto: 0.06, frete: null, embalagem: null, anuncio: 0.23 });
   confere("parâmetros efetivos trazem o anúncio medido", efetivos.anuncio === 0.23);
+  // Meta de anúncio (cartão 94): quando existe, a conta usa a meta, e o medido fica para comparar.
+  const comMeta = parametrosComMedias({ ...P, anuncioMeta: 0.15 }, { imposto: null, frete: null, embalagem: null, anuncio: 0.23 }).efetivos;
+  confere("com meta, o anúncio da conta é a meta", comMeta.anuncio === 0.15 && comMeta.anuncioMedido === 0.23);
+  const semMeta = parametrosComMedias({ ...P, anuncioMeta: null }, { imposto: null, frete: null, embalagem: null, anuncio: 0.23 }).efetivos;
+  confere("sem meta, vale o medido", semMeta.anuncio === 0.23);
 }
 
 // 5d. Custos por setor e custo de fábrica por peça (cartão 93).
@@ -445,7 +450,12 @@ confere("para cima: 359,90 continua 359,90", terminadoEm90ParaCima(359.9) === 35
   confere("peças: média dos 3 meses fechados, sem o mês corrente", f.pecasMes === 2000 && f.meses.join(",") === "2026-08,2026-09,2026-10", `${f.pecasMes} ${f.meses}`);
   confere("custo por peça = custo do mês ÷ peças", f.porPeca === 37.5, String(f.porPeca));
   confere("parte do site = peças do site ÷ total", perto(f.parteDoSite!, 900 / 6000, 1e-9));
-  confere("o site paga só pelas peças dele", perto(f.doSiteNoMes!, 37.5 * 2000 * 0.15, 0.01), String(f.doSiteNoMes));
+  confere("as peças do site carregam só a parte delas", perto(f.pecasDoSiteNoMes!, 37.5 * 2000 * 0.15, 0.01), String(f.pecasDoSiteNoMes));
+  // Rateio (cartão 94): expedição e escritório não entram na peça; o site paga a fração dele no custo fixo.
+  const comRateio = [...despesas, { ...d("fabrica", 20000), rateio: "proporcional" as const }];
+  const fr2 = custoDeFabrica(comRateio, producao, "2026-11-20");
+  confere("o proporcional não muda o custo por peça", fr2.porPeca === 37.5 && fr2.custoProporcional === 20000 && fr2.custoDePeca === 75000, `${fr2.porPeca} ${fr2.custoProporcional}`);
+  confere("o site paga a fração dele do proporcional (15% de R$ 20 mil)", perto(fr2.doSiteNoMes!, 3000, 0.01), String(fr2.doSiteNoMes));
   confere("sem produção, sem custo por peça", custoDeFabrica(despesas, [], "2026-11-20").porPeca === null);
 
   // O custo de fábrica entra no produto, vezes as peças, sem folga.

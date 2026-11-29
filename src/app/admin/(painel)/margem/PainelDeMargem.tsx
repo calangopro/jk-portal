@@ -34,6 +34,7 @@ const PARAMETROS: (Campo & { chave: Exclude<keyof Parametros, "gateway" | "taxa"
   { chave: "imposto", rotulo: "Imposto sobre a venda (%)", pct: true, ajuda: "Sobre o valor vendido." },
   { chave: "frete", rotulo: "Frete médio que a JK paga por pedido (R$)", pct: false, ajuda: "A média de todos os pedidos, contando os de frete grátis. 0 se o cliente paga." },
   { chave: "embalagem", rotulo: "Embalagem do pedido (R$)", pct: false, ajuda: "Caixa de envio, papel, cartão. A caixinha das alianças e o anel de brinde estão nas regras de custo." },
+  { chave: "anuncioMeta", rotulo: "Meta de anúncio (% do faturamento)", pct: true, ajuda: "Quanto se aceita gastar com anúncio para vender. A conta do preço usa a meta, e não o gasto real do mês, que aparece ao lado para comparar. Vazio: usa o real dos últimos 30 dias." },
   { chave: "margemMinima", rotulo: "Margem mínima (%)", pct: true, ajuda: "O piso: a menor margem aceita numa venda, depois de peça, taxa, imposto, frete, embalagem e anúncio. Abaixo disso, fica vermelho e a campanha pede justificativa." },
   { chave: "margemIdeal", rotulo: "Margem ideal (%)", pct: true, ajuda: "O alvo: a margem que se quer em cada produto. É com ela que sai o veredito (barato, bom, ideal ou caro) e o preço ideal. Vazia: a sugestão do painel." },
 ];

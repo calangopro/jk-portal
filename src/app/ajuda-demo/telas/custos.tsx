@@ -4,7 +4,7 @@ import { custoDeFabrica } from "@/lib/custos/fabrica";
 import type { Demo } from "../tipos";
 
 const d = (id: string, nome: string, categoria: Despesa["categoria"], tipo: Despesa["tipo"], valor: number, confirmado: boolean, fonte: string | null, anexos: Despesa["anexos"] = [], setor: Despesa["setor"] = "ecommerce", vigenteAte: string | null = null): Despesa => ({
-  id, nome, categoria, tipo, valor, confirmado, fonte, observacao: null, ativo: true, setor, vigenteDe: null, vigenteAte, atualizado_em: "2026-11-10T12:00:00Z", anexos,
+  id, nome, categoria, tipo, valor, confirmado, fonte, observacao: null, ativo: true, setor, rateio: "peca", vigenteDe: null, vigenteAte, atualizado_em: "2026-11-10T12:00:00Z", anexos,
 });
 
 const despesas: Despesa[] = [
