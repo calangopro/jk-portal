@@ -1,4 +1,5 @@
 import "server-only";
+import { doEcommerce } from "@/lib/custos/fabrica";
 import { cache } from "react";
 import { ehAdmin } from "@/lib/auth/acessos";
 import { requireSessao, type Profile } from "@/lib/auth/session";
@@ -131,9 +132,11 @@ export const andamento = cache(async (): Promise<Andamento | null> => {
 });
 
 const contaDeCustos = cache(async () => {
-  const [lista, doMes, gastoMes, porFora, faturamento] = await Promise.all([despesas(), vendasDoMes(), gastoDoMes(), porForaNoMes(), faturamentoDoMes()]);
-  if (!lista || !doMes) return null;
+  const [todas, doMes, gastoMes, porFora, faturamento] = await Promise.all([despesas(), vendasDoMes(), gastoDoMes(), porForaNoMes(), faturamentoDoMes()]);
+  if (!todas || !doMes) return null;
   const { hoje } = datas();
+  // Só o setor e-commerce: o custo da fábrica é das peças, dividido por todas as lojas (cartão 93).
+  const lista = doEcommerce(todas, hoje);
   // A mesma conta da tela de custos: com gasto de anúncio lançado, ele entra no lugar da estimativa.
   const conta = contaDoMes({
     despesas: lista,

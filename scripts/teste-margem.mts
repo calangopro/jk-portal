@@ -26,6 +26,7 @@ import {
   type Parametros,
 } from "../src/lib/margem/calculo.ts";
 import { lerXlsx } from "../src/lib/margem/ler-xlsx.ts";
+import { custoDeFabrica, doEcommerce, vigenteEm, type DespesaComSetor } from "../src/lib/custos/fabrica.ts";
 import { ehPlanilhaDePesos, lerPlanilhaDePesos, lerPlanilhaDoDono } from "../src/lib/margem/planilha-do-dono.ts";
 import {
   coberturaDoCusto,
@@ -416,6 +417,48 @@ confere("para cima: 359,90 continua 359,90", terminadoEm90ParaCima(359.9) === 35
   // O anúncio chega pelos parâmetros efetivos e não precisa de campo.
   const { efetivos } = parametrosComMedias({ ...P, imposto: null }, { imposto: 0.06, frete: null, embalagem: null, anuncio: 0.23 });
   confere("parâmetros efetivos trazem o anúncio medido", efetivos.anuncio === 0.23);
+}
+
+// 5d. Custos por setor e custo de fábrica por peça (cartão 93).
+{
+  const v = (de: string | null, ate: string | null, ativo = true) => ({ ativo, vigenteDe: de, vigenteAte: ate });
+  confere("sem vigência vale sempre", vigenteEm(v(null, null), "2026-11"));
+  confere("vale até o mês de fim, inclusive", vigenteEm(v(null, "2026-12-01"), "2026-12") && !vigenteEm(v(null, "2026-12-01"), "2027-01"));
+  confere("só vale a partir do mês de início", !vigenteEm(v("2027-01-01", null), "2026-12") && vigenteEm(v("2027-01-01", null), "2027-01"));
+  confere("desativado não vale", !vigenteEm(v(null, null, false), "2026-11"));
+
+  const d = (setor: "ecommerce" | "fabrica", valor: number, categoria = "pessoal", ate: string | null = null, tipo: "mensal" | "por_pedido" = "mensal"): DespesaComSetor =>
+    ({ setor, valor, categoria, tipo, ativo: true, vigenteDe: null, vigenteAte: ate });
+  const despesas = [d("fabrica", 60000), d("fabrica", 15000, "estrutura"), d("fabrica", 9000, "pessoal", "2026-10-01"), d("ecommerce", 20000), d("ecommerce", 3000, "pessoal", "2026-11-01")];
+  confere("e-commerce em novembro: só o setor dele e o que vale", doEcommerce(despesas, "2026-11").length === 2);
+  confere("e-commerce em dezembro: quem saiu em novembro sai da conta", doEcommerce(despesas, "2026-12").length === 1);
+
+  const producao = [
+    { mes: "2026-11-01", pecasLojas: 100, pecasSite: 0 }, // mês corrente, pela metade: não entra
+    { mes: "2026-10-01", pecasLojas: 1800, pecasSite: 200 },
+    { mes: "2026-09-01", pecasLojas: 1700, pecasSite: 300 },
+    { mes: "2026-08-01", pecasLojas: 1600, pecasSite: 400 },
+    { mes: "2026-07-01", pecasLojas: 9000, pecasSite: 9000 }, // fora dos 3 meses
+  ];
+  const f = custoDeFabrica(despesas, producao, "2026-11-20");
+  confere("custo do mês: só a fábrica que vale (60 mil + 15 mil)", f.custoMes === 75000, String(f.custoMes));
+  confere("peças: média dos 3 meses fechados, sem o mês corrente", f.pecasMes === 2000 && f.meses.join(",") === "2026-08,2026-09,2026-10", `${f.pecasMes} ${f.meses}`);
+  confere("custo por peça = custo do mês ÷ peças", f.porPeca === 37.5, String(f.porPeca));
+  confere("parte do site = peças do site ÷ total", perto(f.parteDoSite!, 900 / 6000, 1e-9));
+  confere("o site paga só pelas peças dele", perto(f.doSiteNoMes!, 37.5 * 2000 * 0.15, 0.01), String(f.doSiteNoMes));
+  confere("sem produção, sem custo por peça", custoDeFabrica(despesas, [], "2026-11-20").porPeca === null);
+
+  // O custo de fábrica entra no produto, vezes as peças, sem folga.
+  const Q: Parametros = { ...P, cotacaoPrata: 15, prataGramasPorMm: null, prataResto: null, regras: { ...REGRAS_VAZIAS, gramasPorMm: { ...REGRAS_VAZIAS.gramasPorMm, prata_950: { alianca: 0.8, anel: null } }, folga: 0.05 } };
+  const sem = custoDoProduto(null, new Map(), Q, "Par de Alianças de Namoro em Prata 950 3mm");
+  const com = custoDoProduto(null, new Map(), { ...Q, fabricaPorPeca: 37.5 }, "Par de Alianças de Namoro em Prata 950 3mm");
+  confere("par: soma 2 peças de fábrica, sem folga em cima", perto(com.valor! - sem.valor!, 75, 0.01), `${sem.valor} ${com.valor}`);
+  confere("o detalhe diz a fábrica", (com.detalhe ?? "").includes("de fábrica (2 peças"), com.detalhe ?? "");
+  const unit = custoDoProduto(null, new Map(), { ...Q, fabricaPorPeca: 37.5 }, "Aliança de Namoro em Prata 950 3mm");
+  const unitSem = custoDoProduto(null, new Map(), Q, "Aliança de Namoro em Prata 950 3mm");
+  confere("unitária: 1 peça de fábrica", perto(unit.valor! - unitSem.valor!, 37.5, 0.01));
+  const fixo = custoDoProduto({ material: null, familia: null, gramas: null, resto: null, custoFixo: 50 }, new Map(), { ...Q, fabricaPorPeca: 37.5 }, "Colar Exemplo Banhado a Ouro");
+  confere("custo fixo (semijoia comprada pronta) não leva fábrica", fixo.valor === 50);
 }
 
 // 6. A planilha de verdade (vazia ou preenchida), quando vier por argumento.

@@ -1,4 +1,4 @@
-import { CalendarDays, FileText, Package, Paperclip, Receipt, Wallet } from "lucide-react";
+import { CalendarDays, Factory, FileText, Package, Paperclip, Receipt, ShoppingBag, Wallet } from "lucide-react";
 import {
   CATEGORIAS,
   NOME_DA_CATEGORIA,
@@ -7,6 +7,8 @@ import {
   type Despesa,
 } from "@/lib/custos/dados";
 import { contaDoMes } from "@/lib/custos/conta";
+import { NOME_DO_SETOR, doEcommerce, vigenteEm, type CustoDeFabrica, type Setor } from "@/lib/custos/fabrica";
+import type { ProducaoLida } from "@/lib/custos/dados";
 import { nomeDoMes } from "@/lib/vendas/periodo";
 import { Cartao, Dinheiro, reais } from "../vendas/PainelDeVendas";
 import { BotaoDeAcao } from "../recuperacao/BotaoDeAcao";
@@ -26,7 +28,19 @@ import { AnexarComprovante } from "./AnexarComprovante";
  */
 
 type Acao = (formData: FormData) => Promise<void>;
-export type AcoesDeCustos = { salvar: Acao; ligar: Acao };
+export type AcoesDeCustos = { salvar: Acao; ligar: Acao; producao?: Acao };
+
+const MESES_CURTOS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+/** "2026-12-01" vira "dez/2026". */
+const mesCurto = (m: string) => `${MESES_CURTOS[Number(m.slice(5, 7)) - 1]}/${m.slice(0, 4)}`;
+
+/** O texto da vigência, quando há: "até dez/2026", "a partir de jan/2027", "de jan a dez/2027". */
+function textoDaVigencia(d: Despesa): string | null {
+  if (d.vigenteDe && d.vigenteAte) return `de ${mesCurto(d.vigenteDe)} a ${mesCurto(d.vigenteAte)}`;
+  if (d.vigenteAte) return `até ${mesCurto(d.vigenteAte)}`;
+  if (d.vigenteDe) return `a partir de ${mesCurto(d.vigenteDe)}`;
+  return null;
+}
 export type MesDaLoja = {
   hoje: string;
   diasNoMes: number;
@@ -42,8 +56,8 @@ const rotulo = "block text-[0.68rem] font-semibold uppercase tracking-wider text
 const pilula =
   "inline-block cursor-pointer list-none rounded-full border border-ink/15 bg-white/60 px-3 py-1.5 text-xs font-semibold text-ink hover:border-brand/60 hover:text-brand-nav";
 
-function Formulario({ d, acao }: { d?: Despesa; acao: Acao }) {
-  const id = d?.id ?? "novo";
+function Formulario({ d, acao, setor }: { d?: Despesa; acao: Acao; setor?: Setor }) {
+  const id = d?.id ?? `novo-${setor ?? "x"}`;
   return (
     <form action={acao} className="mt-3 grid gap-3 sm:grid-cols-2">
       {d ? <input type="hidden" name="id" value={d.id} /> : null}
@@ -72,6 +86,13 @@ function Formulario({ d, acao }: { d?: Despesa; acao: Acao }) {
         </select>
       </div>
       <div>
+        <label className={rotulo} htmlFor={`setor-${id}`}>Setor</label>
+        <select id={`setor-${id}`} name="setor" defaultValue={d?.setor ?? setor ?? "ecommerce"} className={campo}>
+          <option value="ecommerce">E-commerce (custo fixo da loja online)</option>
+          <option value="fabrica">Fábrica (dividido pelas peças de todas as lojas)</option>
+        </select>
+      </div>
+      <div>
         <label className={rotulo} htmlFor={`categoria-${id}`}>Grupo</label>
         <select id={`categoria-${id}`} name="categoria" defaultValue={d?.categoria ?? "outros"} className={campo}>
           {CATEGORIAS.map((c) => <option key={c.chave} value={c.chave}>{c.nome}</option>)}
@@ -82,6 +103,14 @@ function Formulario({ d, acao }: { d?: Despesa; acao: Acao }) {
           <input type="checkbox" name="confirmado" defaultChecked={d?.confirmado} className="h-4 w-4 accent-[var(--color-brand-strong)]" />
           Valor exato, com comprovante
         </label>
+      </div>
+      <div>
+        <label className={rotulo} htmlFor={`de-${id}`}>Vale a partir de (opcional)</label>
+        <input id={`de-${id}`} type="month" name="vigente_de" defaultValue={d?.vigenteDe?.slice(0, 7)} className={campo} />
+      </div>
+      <div>
+        <label className={rotulo} htmlFor={`ate-${id}`}>Vale até (opcional, inclusive)</label>
+        <input id={`ate-${id}`} type="month" name="vigente_ate" defaultValue={d?.vigenteAte?.slice(0, 7)} className={campo} />
       </div>
       <div className="sm:col-span-2">
         <label className={rotulo} htmlFor={`fonte-${id}`}>De onde veio o número</label>
@@ -115,6 +144,9 @@ function Linha({ d, acoes, unidade }: { d: Despesa; acoes?: AcoesDeCustos; unida
         >
           {d.confirmado ? "Valor exato" : "Estimativa"}
         </span>
+        {textoDaVigencia(d) ? (
+          <span className="rounded-full bg-ink/[0.06] px-2 py-0.5 text-[0.68rem] font-semibold text-ink">{textoDaVigencia(d)}</span>
+        ) : null}
         {d.fonte ? <span>{d.fonte}</span> : null}
       </p>
       {d.observacao ? <p className="mt-1 text-xs text-ink/80">{d.observacao}</p> : null}
@@ -153,30 +185,61 @@ function Linha({ d, acoes, unidade }: { d: Despesa; acoes?: AcoesDeCustos; unida
   );
 }
 
+/** Os custos mensais de um setor, agrupados por tipo, do maior para o menor. */
+function GruposDoMes({ itens, acoes, total }: { itens: Despesa[]; acoes?: AcoesDeCustos; total: number }) {
+  const grupos = CATEGORIAS.map((c) => {
+    const lista = itens.filter((d) => d.categoria === c.chave);
+    return { chave: c.chave as Categoria, itens: lista, total: lista.reduce((s, d) => s + d.valor, 0) };
+  })
+    .filter((g) => g.itens.length > 0)
+    .sort((a, b) => b.total - a.total);
+  if (grupos.length === 0) return <p className="glass mt-4 rounded-[16px] p-5 text-sm text-muted">Nenhum custo mensal cadastrado.</p>;
+  return (
+    <>
+      {grupos.map((g) => (
+        <div key={g.chave} className="glass mt-4 rounded-[16px] px-4 pb-1 pt-4 sm:px-5">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-border pb-2">
+            <p className="eyebrow">{NOME_DA_CATEGORIA[g.chave]}</p>
+            <p className="numeros text-xs text-muted">
+              {reais(g.total)} · {total > 0 ? Math.round((g.total / total) * 100) : 0}% do setor
+            </p>
+          </div>
+          <ul className="divide-y divide-border/60">
+            {g.itens.map((d) => <Linha key={d.id} d={d} acoes={acoes} unidade="por mês" />)}
+          </ul>
+        </div>
+      ))}
+    </>
+  );
+}
+
 export function PainelDeCustos({
-  despesas, mes, acoes,
+  despesas, mes, acoes, fabrica = null, producao = null,
 }: {
   despesas: Despesa[] | null;
   mes: MesDaLoja | null;
   acoes?: AcoesDeCustos;
+  /** O custo de fábrica por peça de hoje (cartão 93). */
+  fabrica?: CustoDeFabrica | null;
+  /** As peças produzidas por mês, do mais novo para o mais antigo. */
+  producao?: ProducaoLida[] | null;
 }) {
   const todas = despesas ?? [];
-  const ativas = todas.filter((d) => d.ativo);
-  const t = somarDespesas(todas);
-  const mensais = ativas.filter((d) => d.tipo === "mensal");
-  const porPedido = ativas.filter((d) => d.tipo === "por_pedido");
-  const desativadas = todas.filter((d) => !d.ativo);
-
-  const grupos = CATEGORIAS.map((c) => {
-    const itens = mensais.filter((d) => d.categoria === c.chave);
-    return { chave: c.chave as Categoria, itens, total: itens.reduce((s, d) => s + d.valor, 0) };
-  })
-    .filter((g) => g.itens.length > 0)
-    .sort((a, b) => b.total - a.total);
+  const hoje = mes?.hoje ?? new Date().toISOString().slice(0, 10);
+  const mesDeHoje = hoje.slice(0, 7);
+  // O e-commerce é a conta da loja online: só o setor dele, e só o que vale neste mês.
+  const doSite = doEcommerce(todas, mesDeHoje);
+  const t = somarDespesas(doSite);
+  const mensais = doSite.filter((d) => d.tipo === "mensal");
+  const porPedido = doSite.filter((d) => d.tipo === "por_pedido");
+  const daFabrica = todas.filter((d) => d.setor === "fabrica" && d.tipo === "mensal" && vigenteEm(d, mesDeHoje));
+  const totalFabrica = daFabrica.reduce((s, d) => s + d.valor, 0);
+  // Fora do mês: desativados e os que ainda não começaram ou já terminaram.
+  const foraDoMes = todas.filter((d) => !vigenteEm(d, mesDeHoje));
 
   const dia = mes ? Number(mes.hoje.slice(8, 10)) : 0;
   const conta = mes
-    ? contaDoMes({ despesas: todas, hoje: mes.hoje, diasNoMes: mes.diasNoMes, pedidosPagos: mes.pedidosPagos, anuncioReal: mes.anuncio })
+    ? contaDoMes({ despesas: doSite, hoje: mes.hoje, diasNoMes: mes.diasNoMes, pedidosPagos: mes.pedidosPagos, anuncioReal: mes.anuncio })
     : null;
   const embalagemAteHoje = conta?.porPedidoAteHoje ?? 0;
   const custoAteHoje = conta?.total ?? 0;
@@ -191,8 +254,9 @@ export function PainelDeCustos({
         <p className="eyebrow">Diretoria</p>
         <h1 className="font-display mt-2 text-4xl text-ink">Custos da empresa</h1>
         <p className="mt-3 max-w-3xl text-muted">
-          O que a loja gasta para funcionar: pessoas, anúncios, plataformas, aluguel e embalagem, com o comprovante
-          junto. O custo de cada peça fica em Margem. Só administrador vê esta tela e os arquivos.
+          O que a JK gasta para funcionar, em dois setores. <strong className="text-ink">E-commerce</strong> é o custo fixo da loja online.{" "}
+          <strong className="text-ink">Fábrica</strong> é a operação que atende todas as lojas: ela não entra inteira no e-commerce, vira custo
+          por peça, e cada produto vendido carrega o das peças dele. Só administrador vê esta tela e os arquivos.
         </p>
       </header>
 
@@ -203,63 +267,6 @@ export function PainelDeCustos({
         </p>
       ) : (
         <>
-          <div className="mt-8 grid grid-cols-2 gap-3 sm:gap-5 xl:grid-cols-4">
-            <Cartao Icone={Wallet} rotulo="Todo mês" apoio={`${mensais.length} custos, ${reais(t.mensal / 30)} por dia`}>
-              <Dinheiro valor={t.mensal} />
-            </Cartao>
-            <Cartao Icone={Package} rotulo="A cada pedido" apoio={`${porPedido.length} itens de embalagem e garantia`}>
-              <Dinheiro valor={t.porPedido} />
-            </Cartao>
-            {mes ? (
-              <>
-                <Cartao
-                  Icone={CalendarDays}
-                  rotulo={`${nomeDoMes(mes.hoje)} até hoje`}
-                  tom={custoAteHoje > vendido ? "ruim" : "neutro"}
-                  aviso="Passou do que foi vendido"
-                  apoio={`${dia} de ${mes.diasNoMes} dias dos custos mensais, a embalagem de ${mes.pedidosPagos} pedidos e ${comGastoReal ? "o anúncio de verdade" : "a estimativa de anúncio"}`}
-                >
-                  <Dinheiro valor={custoAteHoje} />
-                </Cartao>
-                <Cartao
-                  Icone={Receipt}
-                  rotulo="Vendido no mesmo período"
-                  apoio={`${reais(mes.faturamento)} na loja e ${reais(mes.porFora)} por fora`}
-                >
-                  <Dinheiro valor={vendido} />
-                </Cartao>
-              </>
-            ) : null}
-          </div>
-
-          <p className="mt-3 max-w-3xl text-xs text-muted">
-            {fatia !== null
-              ? `Até hoje, os custos cadastrados equivalem a ${fatia}% do que foi vendido no mês, e ${
-                  sobra >= 0 ? `sobram ${reais(sobra)}` : `faltam ${reais(-sobra)}`
-                } antes do custo das peças. `
-              : ""}
-            Ainda falta nesta conta o custo das peças vendidas. Venda por fora só entra se foi registrada.{" "}
-            {t.confirmados} de {t.itens} custos têm valor exato, os outros são estimativa.
-          </p>
-
-          {conta && comGastoReal ? (
-            <p className="glass mt-4 max-w-3xl rounded-[14px] p-4 text-xs leading-relaxed text-muted">
-              <span className="font-semibold text-ink">Anúncio no mês: {reais(conta.anuncioAteHoje)}.</span> São{" "}
-              {reais(conta.anuncioReal)} de gasto lançado em Tráfego, em {conta.diasComGastoReal}{" "}
-              {conta.diasComGastoReal === 1 ? "dia" : "dias"}
-              {conta.diasSoNaEstimativa > 0
-                ? `, mais a estimativa para ${conta.diasSoNaEstimativa} ${conta.diasSoNaEstimativa === 1 ? "dia que ainda não foi lançado" : "dias que ainda não foram lançados"}`
-                : ""}
-              . Pela estimativa da lista abaixo seriam {reais(conta.anuncioEstimado)} no mesmo período
-              {conta.anuncioEstimado > 0
-                ? conta.anuncioAteHoje > conta.anuncioEstimado
-                  ? `: o gasto de verdade está ${Math.round((conta.anuncioAteHoje / conta.anuncioEstimado - 1) * 100)}% acima dela.`
-                  : `: o gasto de verdade está ${Math.round((1 - conta.anuncioAteHoje / conta.anuncioEstimado) * 100)}% abaixo dela.`
-                : "."}{" "}
-              A conta usa o gasto de verdade, e a estimativa não é somada junto.
-            </p>
-          ) : null}
-
           {acoes ? (
             <details className="glass mt-6 rounded-[16px] p-4 sm:p-5">
               <summary className="cursor-pointer text-sm font-semibold text-ink">Adicionar um custo</summary>
@@ -267,33 +274,69 @@ export function PainelDeCustos({
             </details>
           ) : null}
 
-          <section className="mt-10" aria-labelledby="todo-mes">
-            <h2 id="todo-mes" className="font-display flex items-center gap-2 text-2xl text-ink">
-              <FileText size={18} className="text-brand-nav" aria-hidden /> Todo mês
+          {/* ------------------------------------------------ E-commerce */}
+          <section className="mt-10" aria-labelledby="setor-ecommerce">
+            <h2 id="setor-ecommerce" className="font-display flex items-center gap-2 text-2xl text-ink">
+              <ShoppingBag size={18} className="text-brand-nav" aria-hidden /> {NOME_DO_SETOR.ecommerce}
             </h2>
-            {grupos.length === 0 ? (
-              <p className="glass mt-4 rounded-[16px] p-5 text-sm text-muted">Nenhum custo mensal cadastrado.</p>
-            ) : (
-              grupos.map((g) => (
-                <div key={g.chave} className="glass mt-4 rounded-[16px] px-4 pb-1 pt-4 sm:px-5">
-                  <div className="flex items-baseline justify-between gap-4 border-b border-border pb-2">
-                    <p className="eyebrow">{NOME_DA_CATEGORIA[g.chave]}</p>
-                    <p className="numeros text-xs text-muted">
-                      {reais(g.total)} · {t.mensal > 0 ? Math.round((g.total / t.mensal) * 100) : 0}% do mês
-                    </p>
-                  </div>
-                  <ul className="divide-y divide-border/60">
-                    {g.itens.map((d) => <Linha key={d.id} d={d} acoes={acoes} unidade="por mês" />)}
-                  </ul>
-                </div>
-              ))
-            )}
-          </section>
+            <p className="mt-1 max-w-3xl text-xs text-muted">O custo fixo da loja online: o que ela paga todo mês, vendendo ou não, mais a embalagem de cada pedido.</p>
 
-          <section className="mt-10" aria-labelledby="cada-pedido">
-            <h2 id="cada-pedido" className="font-display flex items-center gap-2 text-2xl text-ink">
-              <Package size={18} className="text-brand-nav" aria-hidden /> A cada pedido
-            </h2>
+            <div className="mt-4 grid grid-cols-2 gap-3 sm:gap-5 xl:grid-cols-4">
+              <Cartao Icone={Wallet} rotulo="Todo mês" apoio={`${mensais.length} custos, ${reais(t.mensal / 30)} por dia`}>
+                <Dinheiro valor={t.mensal} />
+              </Cartao>
+              <Cartao Icone={Package} rotulo="A cada pedido" apoio={`${porPedido.length} itens de embalagem e garantia`}>
+                <Dinheiro valor={t.porPedido} />
+              </Cartao>
+              {mes ? (
+                <>
+                  <Cartao
+                    Icone={CalendarDays}
+                    rotulo={`${nomeDoMes(mes.hoje)} até hoje`}
+                    tom={custoAteHoje > vendido ? "ruim" : "neutro"}
+                    aviso="Passou do que foi vendido"
+                    apoio={`${dia} de ${mes.diasNoMes} dias dos custos mensais, a embalagem de ${mes.pedidosPagos} pedidos e ${comGastoReal ? "o anúncio de verdade" : "a estimativa de anúncio"}`}
+                  >
+                    <Dinheiro valor={custoAteHoje} />
+                  </Cartao>
+                  <Cartao Icone={Receipt} rotulo="Vendido no mesmo período" apoio={`${reais(mes.faturamento)} na loja e ${reais(mes.porFora)} por fora`}>
+                    <Dinheiro valor={vendido} />
+                  </Cartao>
+                </>
+              ) : null}
+            </div>
+
+            <p className="mt-3 max-w-3xl text-xs text-muted">
+              {fatia !== null
+                ? `Até hoje, o custo fixo do e-commerce equivale a ${fatia}% do que foi vendido no mês, e ${
+                    sobra >= 0 ? `sobram ${reais(sobra)}` : `faltam ${reais(-sobra)}`
+                  } antes do custo das peças. `
+                : ""}
+              O custo das peças (com a parte da fábrica) fica em Margem. Venda por fora só entra se foi registrada.{" "}
+              {t.confirmados} de {t.itens} custos têm valor exato, os outros são estimativa.
+            </p>
+
+            {conta && comGastoReal ? (
+              <p className="glass mt-4 max-w-3xl rounded-[14px] p-4 text-xs leading-relaxed text-muted">
+                <span className="font-semibold text-ink">Anúncio no mês: {reais(conta.anuncioAteHoje)}.</span> São{" "}
+                {reais(conta.anuncioReal)} de gasto lançado em Tráfego, em {conta.diasComGastoReal}{" "}
+                {conta.diasComGastoReal === 1 ? "dia" : "dias"}
+                {conta.diasSoNaEstimativa > 0
+                  ? `, mais a estimativa para ${conta.diasSoNaEstimativa} ${conta.diasSoNaEstimativa === 1 ? "dia que ainda não foi lançado" : "dias que ainda não foram lançados"}`
+                  : ""}
+                . Pela estimativa da lista seriam {reais(conta.anuncioEstimado)} no mesmo período. A conta usa o gasto de verdade, e a estimativa
+                não é somada junto.
+              </p>
+            ) : null}
+
+            <h3 className="mt-6 flex items-center gap-2 text-sm font-semibold text-ink">
+              <FileText size={15} className="text-brand-nav" aria-hidden /> Todo mês
+            </h3>
+            <GruposDoMes itens={mensais} acoes={acoes} total={t.mensal} />
+
+            <h3 className="mt-6 flex items-center gap-2 text-sm font-semibold text-ink">
+              <Package size={15} className="text-brand-nav" aria-hidden /> A cada pedido
+            </h3>
             <p className="mt-1 max-w-3xl text-xs text-muted">
               O que vai dentro de cada envio.
               {mes ? ` Com ${mes.pedidosPagos} pedidos pagos no mês, já são ${reais(embalagemAteHoje)}.` : ""}
@@ -309,14 +352,123 @@ export function PainelDeCustos({
             )}
           </section>
 
-          {desativadas.length > 0 ? (
+          {/* ------------------------------------------------ Fábrica */}
+          <section className="mt-12" aria-labelledby="setor-fabrica">
+            <h2 id="setor-fabrica" className="font-display flex items-center gap-2 text-2xl text-ink">
+              <Factory size={18} className="text-brand-nav" aria-hidden /> {NOME_DO_SETOR.fabrica}
+            </h2>
+            <p className="mt-1 max-w-3xl text-xs text-muted">
+              A operação que atende todas as lojas: produção, expedição, escritório e o aluguel da fábrica. O custo do mês é dividido pelas peças
+              que a fábrica produz (média dos últimos meses fechados), e cada produto carrega o das peças dele. O site paga só pelas peças que usa.
+            </p>
+
+            <div className="mt-4 grid grid-cols-2 gap-3 sm:gap-5 xl:grid-cols-4">
+              <Cartao Icone={Wallet} rotulo="Custo da fábrica por mês" apoio={`${daFabrica.length} custos`}>
+                <Dinheiro valor={totalFabrica} />
+              </Cartao>
+              <Cartao Icone={Factory} rotulo="Peças por mês" apoio={fabrica?.meses.length ? `média de ${fabrica.meses.map(mesCurto).join(", ").replace(/\/\d{4}/g, "")}` : "falta lançar a produção"}>
+                <span className="numeros text-3xl font-semibold text-ink">{fabrica?.pecasMes?.toLocaleString("pt-BR") ?? "sem dado"}</span>
+              </Cartao>
+              <Cartao Icone={Package} rotulo="Custo de fábrica por peça" apoio="entra no custo de cada produto, vezes as peças dele">
+                {fabrica?.porPeca != null ? <Dinheiro valor={fabrica.porPeca} /> : <span className="text-sm text-muted">sem dado</span>}
+              </Cartao>
+              <Cartao
+                Icone={ShoppingBag}
+                rotulo="Parte do site"
+                apoio={fabrica?.parteDoSite != null ? `${Math.round(fabrica.parteDoSite * 100)}% das peças produzidas` : "falta lançar a produção"}
+              >
+                {fabrica?.doSiteNoMes != null ? <Dinheiro valor={fabrica.doSiteNoMes} /> : <span className="text-sm text-muted">sem dado</span>}
+              </Cartao>
+            </div>
+
+            {acoes ? (
+              <details className="glass mt-4 rounded-[16px] p-4 sm:p-5">
+                <summary className="cursor-pointer text-sm font-semibold text-ink">Adicionar um custo da fábrica</summary>
+                <Formulario acao={acoes.salvar} setor="fabrica" />
+              </details>
+            ) : null}
+
+            <h3 className="mt-6 flex items-center gap-2 text-sm font-semibold text-ink">
+              <FileText size={15} className="text-brand-nav" aria-hidden /> Todo mês
+            </h3>
+            <GruposDoMes itens={daFabrica} acoes={acoes} total={totalFabrica} />
+
+            <h3 className="mt-6 flex items-center gap-2 text-sm font-semibold text-ink">
+              <Factory size={15} className="text-brand-nav" aria-hidden /> Peças produzidas
+            </h3>
+            <p className="mt-1 max-w-3xl text-xs text-muted">
+              O divisor do custo por peça. Um par são duas peças. O site é o que a fábrica fez para pedidos da loja online, incluindo os lotes de
+              pronta entrega.
+            </p>
+            <div className="glass mt-4 overflow-x-auto rounded-[16px] px-4 py-3 sm:px-5">
+              {producao && producao.length > 0 ? (
+                <table className="w-full min-w-0 text-sm">
+                  <caption className="sr-only">Peças produzidas por mês</caption>
+                  <thead>
+                    <tr className="text-left text-[0.68rem] uppercase tracking-wider text-muted">
+                      <th scope="col" className="py-1.5 font-semibold">Mês</th>
+                      <th scope="col" className="py-1.5 text-right font-semibold">Lojas</th>
+                      <th scope="col" className="py-1.5 text-right font-semibold">Site</th>
+                      <th scope="col" className="py-1.5 text-right font-semibold">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/60">
+                    {producao.slice(0, 12).map((p) => {
+                      const total = p.pecasLojas + p.pecasSite;
+                      return (
+                        <tr key={p.mes}>
+                          <th scope="row" className="py-1.5 text-left font-normal text-ink">{mesCurto(p.mes)}</th>
+                          <td className="numeros py-1.5 text-right text-ink">{p.pecasLojas.toLocaleString("pt-BR")}</td>
+                          <td className="numeros py-1.5 text-right text-ink">
+                            {p.pecasSite.toLocaleString("pt-BR")}{" "}
+                            <span className="text-xs text-muted">{total > 0 ? `${Math.round((p.pecasSite / total) * 100)}%` : ""}</span>
+                          </td>
+                          <td className="numeros py-1.5 text-right font-semibold text-ink">{total.toLocaleString("pt-BR")}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              ) : (
+                <p className="text-sm text-muted">Nenhum mês lançado ainda.</p>
+              )}
+              {acoes?.producao ? (
+                <details className="mt-3">
+                  <summary className={pilula}>Lançar a produção de um mês</summary>
+                  <form action={acoes.producao} className="mt-3 grid gap-3 sm:grid-cols-4">
+                    <div>
+                      <label className={rotulo} htmlFor="prod-mes">Mês</label>
+                      <input id="prod-mes" type="month" name="mes" required className={campo} />
+                    </div>
+                    <div>
+                      <label className={rotulo} htmlFor="prod-lojas">Peças das lojas</label>
+                      <input id="prod-lojas" name="pecas_lojas" required inputMode="numeric" pattern="[0-9.]+" className={`${campo} numeros`} />
+                    </div>
+                    <div>
+                      <label className={rotulo} htmlFor="prod-site">Peças do site</label>
+                      <input id="prod-site" name="pecas_site" required inputMode="numeric" pattern="[0-9.]+" className={`${campo} numeros`} />
+                    </div>
+                    <div>
+                      <label className={rotulo} htmlFor="prod-fonte">De onde veio</label>
+                      <input id="prod-fonte" name="fonte" maxLength={300} placeholder="Planilhas da fábrica" className={campo} />
+                    </div>
+                    <div className="sm:col-span-4">
+                      <BotaoDeAcao forte>Salvar o mês</BotaoDeAcao>
+                    </div>
+                  </form>
+                </details>
+              ) : null}
+            </div>
+          </section>
+
+          {foraDoMes.length > 0 ? (
             <details className="glass mt-10 rounded-[16px] px-4 py-4 sm:px-5">
               <summary className="cursor-pointer text-sm font-semibold text-ink">
-                Desativados <span className="numeros font-normal text-muted">({desativadas.length})</span>
+                Fora deste mês <span className="numeros font-normal text-muted">({foraDoMes.length}: desativados, que já terminaram ou que ainda vão começar)</span>
               </summary>
               <ul className="mt-2 divide-y divide-border/60">
-                {desativadas.map((d) => (
-                  <Linha key={d.id} d={d} acoes={acoes} unidade={d.tipo === "mensal" ? "por mês" : "por pedido"} />
+                {foraDoMes.map((d) => (
+                  <Linha key={d.id} d={d} acoes={acoes} unidade={`${d.tipo === "mensal" ? "por mês" : "por pedido"} · ${NOME_DO_SETOR[d.setor]}`} />
                 ))}
               </ul>
             </details>

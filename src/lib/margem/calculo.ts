@@ -109,6 +109,13 @@ export type Parametros = {
    * piso, a ideal é onde se quer chegar (cartão 90). Vazia: a sugestão do catálogo.
    */
   margemIdeal?: number | null;
+  /**
+   * Custo de FÁBRICA por peça, em reais (cartão 93): o custo mensal do setor
+   * fábrica dividido pelas peças produzidas por todas as lojas. Não se grava:
+   * sai de `custoDeFabrica` (lib/custos/fabrica.ts). Entra no custo de todo
+   * produto de metal, vezes as peças dele. Ausente: a conta segue sem fábrica.
+   */
+  fabricaPorPeca?: number | null;
 };
 
 export type Familia = {
@@ -423,16 +430,20 @@ const falta = (motivo: MotivoDaFalta, texto: string): Custo => ({ valor: null, d
 /** Junta o metal, os extras e a folga num custo só, com o detalhe por extenso. */
 function montarCusto(
   metal: { valor: number; texto: string; estimado: boolean },
-  outros: { resto: number | null; extras: Extras | null },
+  outros: { resto: number | null; extras: Extras | null; fabrica?: { porPeca: number; pecas: number } | null },
   folga: number | null,
   origem: OrigemDoCusto,
 ): Custo {
   const ex = outros.extras;
   const estimado = (metal.estimado ? metal.valor : 0) + (ex?.estimado ?? 0);
   const valorDaFolga = folga && estimado > 0 ? estimado * folga : 0;
-  const valor = centavos(metal.valor + n(outros.resto) + (ex ? ex.estimado + ex.fixo : 0) + valorDaFolga);
+  // A fábrica é custo medido (custo do mês ÷ peças), não estimativa: a folga não incide sobre ela.
+  const fab = outros.fabrica && outros.fabrica.porPeca > 0 ? outros.fabrica : null;
+  const valorDaFabrica = fab ? fab.porPeca * fab.pecas : 0;
+  const valor = centavos(metal.valor + n(outros.resto) + (ex ? ex.estimado + ex.fixo : 0) + valorDaFolga + valorDaFabrica);
   const partes = [metal.texto, outros.resto !== null ? `${reais(outros.resto)} de resto` : null, ...(ex?.partes ?? [])].filter(Boolean);
   if (valorDaFolga > 0) partes.push(`${porcento(folga!, 0)} de folga sobre o estimado (${reais(centavos(valorDaFolga))})`);
+  if (fab) partes.push(`${reais(centavos(valorDaFabrica))} de fábrica (${fab.pecas === 1 ? "1 peça" : `${fab.pecas} peças`} x ${reais(fab.porPeca)})`);
   const avisos = ex?.avisos.length ? `. Atenção: ${ex.avisos.join("; ")}` : "";
   return { valor, detalhe: `${partes.join(" + ")}${avisos}`, falta: null, origem };
 }
@@ -489,6 +500,8 @@ export function custoDoProduto(
   const regras = p.regras ?? REGRAS_VAZIAS;
   const folga = regras.folga;
   const cotacao = cotacaoDo(material, p);
+  // Custo de fábrica: por peça, vezes as peças do produto (um par são duas). Sem nome, conta uma.
+  const fabrica = p.fabricaPorPeca ? { porPeca: p.fabricaPorPeca, pecas: l?.pecas ?? (nome ? pecasDoNome(nome) : 1) } : null;
   const nomeDoGrama =
     material === "prata_950" ? "Falta o preço do grama da prata 950" : `Falta o preço do grama do ${material === "ouro_10k" ? "ouro 10k" : "ouro 18k"}`;
 
@@ -504,7 +517,7 @@ export function custoDoProduto(
     if (gramas !== null && !cotacao) return falta("falta_preco_do_grama", nomeDoGrama);
     const deOnde = c?.gramas !== null && c?.gramas !== undefined ? "peso do produto" : familia ? `família ${familia.codigo}` : "do produto";
     const metal = gramas !== null ? { valor: gramas * n(cotacao), texto: `${gramasTexto(gramas)} x ${reais(n(cotacao))} (${deOnde})`, estimado: false } : { valor: 0, texto: "", estimado: false };
-    return montarCusto(metal, { resto: restoGeral, extras }, folga, "gravado");
+    return montarCusto(metal, { resto: restoGeral, extras, fabrica }, folga, "gravado");
   }
 
   // Sem peso gravado: as regras. Prata com ouro não sai da largura.
@@ -517,7 +530,7 @@ export function custoDoProduto(
   if (!cotacao) return falta("falta_preco_do_grama", nomeDoGrama);
   return montarCusto(
     { valor: m.gramas * cotacao, texto: `${gramasTexto(m.gramas)} x ${reais(cotacao)} (${m.texto})`, estimado: true },
-    { resto: restoGeral, extras },
+    { resto: restoGeral, extras, fabrica },
     folga,
     "regras",
   );
@@ -614,7 +627,7 @@ export type OrigemDoParametro = "margem" | "custos" | null;
  */
 export function parametrosComMedias(
   p: Parametros,
-  m: { imposto: number | null; frete: number | null; embalagem: number | null; anuncio?: number | null } | null,
+  m: { imposto: number | null; frete: number | null; embalagem: number | null; anuncio?: number | null; fabricaPorPeca?: number | null } | null,
 ): { efetivos: Parametros; origens: Record<"imposto" | "frete" | "embalagem", OrigemDoParametro> } {
   const escolhe = (propria: number | null, media: number | null | undefined): [number | null, OrigemDoParametro] =>
     propria !== null ? [propria, "margem"] : media !== null && media !== undefined ? [media, "custos"] : [null, null];
@@ -623,7 +636,9 @@ export function parametrosComMedias(
   const [embalagem, oEmbalagem] = escolhe(p.embalagem, m?.embalagem);
   // O anúncio não tem campo na Margem: é sempre o medido.
   const anuncio = m?.anuncio ?? p.anuncio ?? null;
-  return { efetivos: { ...p, imposto, frete, embalagem, anuncio }, origens: { imposto: oImposto, frete: oFrete, embalagem: oEmbalagem } };
+  // A fábrica também é sempre a medida (custo do setor ÷ peças produzidas).
+  const fabricaPorPeca = m?.fabricaPorPeca ?? p.fabricaPorPeca ?? null;
+  return { efetivos: { ...p, imposto, frete, embalagem, anuncio, fabricaPorPeca }, origens: { imposto: oImposto, frete: oFrete, embalagem: oEmbalagem } };
 }
 
 /**
@@ -659,7 +674,7 @@ export type LinhaDaConta = { rotulo: string; reais: number; explica: string };
 export function contaDoPreco(preco: number, custo: number, p: Parametros): { linhas: LinhaDaConta[]; margem: { reais: number; fracao: number } } {
   const c = (v: number) => Math.round(v * 100) / 100;
   const linhas: LinhaDaConta[] = [
-    { rotulo: "Peças", reais: c(custo), explica: "O custo de produção: metal, pedras, brinde e caixinha" },
+    { rotulo: "Peças", reais: c(custo), explica: n(p.fabricaPorPeca) ? `O custo de produção: metal, pedras, brinde, caixinha e a fábrica (${reais(n(p.fabricaPorPeca))} por peça)` : "O custo de produção: metal, pedras, brinde e caixinha" },
     { rotulo: "Taxa do cartão e Pix", reais: c(preco * n(p.taxa) + n(p.tarifaFixa)), explica: `${porcento(n(p.taxa))} do preço${n(p.tarifaFixa) ? ` mais ${reais(n(p.tarifaFixa))} por venda` : ""}` },
     { rotulo: "Imposto", reais: c(preco * n(p.imposto)), explica: `${porcento(n(p.imposto))} do preço` },
     { rotulo: "Frete", reais: c(n(p.frete)), explica: "O que a JK paga de frete por venda, em média, já descontado o que o cliente paga" },

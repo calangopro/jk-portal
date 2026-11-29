@@ -8,6 +8,7 @@ import { OPERACOES_LOJA } from "./loja";
 import { OPERACOES_SITE } from "./site";
 import { OPERACOES_CATALOGO } from "./catalogo";
 import { OPERACOES_MARGEM } from "./margem";
+import { OPERACOES_CUSTOS } from "./custos";
 import { OPERACOES_REDES } from "./redes";
 import { OPERACOES_ROADMAP } from "./roadmap";
 
@@ -29,6 +30,7 @@ export const AREAS: { nome: string; descricao: string }[] = [
   { nome: "produtos", descricao: "catálogo espelhado da Tray (só leitura) e sincronização" },
   { nome: "catalogo", descricao: "fotos novas dos produtos: fila do que falta, enviar foto do Magnific, padrão de foto" },
   { nome: "margem", descricao: "limite de anúncio por produto: CPA máximo e ROAS mínimo (só administrador)" },
+  { nome: "custos", descricao: "custos da empresa por setor (Fábrica e E-commerce), produção da fábrica por mês e custo de fábrica por peça: listar e lançar todo mês a partir de folha, boletos e notas (só administrador)" },
   { nome: "redes", descricao: "redes sociais: contas ligadas, números de cada rede, montar post, enviar mídia, agendar, publicar, ler e responder comentários" },
   { nome: "roadmap", descricao: "quadro de trabalho do código do painel: o que fazer, quem está fazendo, em qual ramo e em quais caminhos. Consulte e pegue o cartão antes de mexer no código (diretoria)" },
   { nome: "lojas", descricao: "lojas físicas: endereço, horário, fotos, publicação" },
@@ -54,6 +56,7 @@ export const OPERACOES: Operacao[] = [
   ...OPERACOES_SITE,
   ...OPERACOES_CATALOGO,
   ...OPERACOES_MARGEM,
+  ...OPERACOES_CUSTOS,
   ...OPERACOES_REDES,
   ...OPERACOES_ROADMAP,
 ] as unknown as Operacao[];
