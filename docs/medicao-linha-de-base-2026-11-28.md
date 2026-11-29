@@ -185,3 +185,19 @@ compras do GA4 com os pedidos da Tray).
 - **Achado na primeira chegada:** com a barra no padrão, o Meta manda o nome
   codificado duas vezes (`%5BConversity%5D+VENDAS...`). A ligação pelo número
   não depende disso, e o coletor passou a decodificar até ficar limpo.
+
+### Segunda rodada: o número antes do nome (28/11, 21h15)
+
+As primeiras chegadas com o padrão `nome|número` vieram com a campanha
+inteira, o conjunto cortado no meio e o anúncio vazio. O Meta codifica os
+nomes duas vezes com a barra, o endereço fica três vezes maior e chega
+cortado. Duas correções:
+
+1. O coletor (`o.js`) guardava só 1.800 caracteres do endereço; passou a 6.000
+   (calangopro/jk-portal#191, GTM versão 32 com `o.js?v=3`).
+2. O padrão mudou de ordem: o anúncio primeiro e o número antes do nome em cada
+   parâmetro, para o corte, se houver, levar o fim de um nome e nunca um número:
+   `utm_source={{site_source_name}}&utm_medium=paid&utm_id={{campaign.id}}&utm_content={{ad.id}}|{{ad.name}}&utm_term={{adset.id}}|{{adset.name}}&utm_campaign={{campaign.id}}|{{campaign.name}}`.
+   Aplicado de novo nos 19 (conferido pela API em
+   `meta-anuncios/depois-numero-primeiro.json`), e é o que a tela Links e UTMs
+   mostra para anúncio novo.
