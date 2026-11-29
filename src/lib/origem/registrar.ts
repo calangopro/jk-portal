@@ -80,7 +80,7 @@ export type Recado = { u?: unknown; r?: unknown; s?: unknown; p?: unknown; n?: u
 /** A chegada que o recado descreve. Conta pura: não toca no banco. */
 export function chegadaDoRecado(recado: Recado, agente: string | null): Chegada | null {
   return typeof recado.u === "string"
-    ? lerChegada({ url: recado.u.slice(0, 2000), referencia: typeof recado.r === "string" ? recado.r.slice(0, 600) : null, agente, daCasa, canalDaEtiqueta: canalDaOrigem })
+    ? lerChegada({ url: recado.u.slice(0, 6000), referencia: typeof recado.r === "string" ? recado.r.slice(0, 600) : null, agente, daCasa, canalDaEtiqueta: canalDaOrigem })
     : null;
 }
 
