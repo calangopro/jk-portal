@@ -75,8 +75,15 @@ const chave = (nivel: Nivel, id: string) => `${nivel}:${id}`;
 const duasCasas = (n: number) => Math.round(n * 100) / 100;
 
 /** A árvore do diagnóstico em lista plana, com a venda da loja em cada linha. */
-export function achatar(campanhas: Avaliado[], vendas: Record<string, VendaDoItem>, whatsPorItem: Record<string, WhatsDoItem> = {}): Linha[] {
+export function achatar(
+  campanhas: Avaliado[],
+  vendas: Record<string, VendaDoItem>,
+  whatsPorItem: Record<string, WhatsDoItem> = {},
+  /** O imposto que a fatura da plataforma soma ao gasto (0,138 no Meta). A volta da loja e o custo da venda pelo WhatsApp saem do gasto com ele (cartão 100). */
+  imposto = 0,
+): Linha[] {
   const linhas: Linha[] = [];
+  const naFatura = (g: number) => g * (1 + imposto);
   const descer = (i: Avaliado, campanha: Avaliado | null, conjunto: Avaliado | null) => {
     const loja = vendas[chave(i.nivel, i.id)] ?? null;
     const whats = whatsPorItem[chave(i.nivel, i.id)] ?? null;
@@ -106,10 +113,10 @@ export function achatar(campanhas: Avaliado[], vendas: Record<string, VendaDoIte
       valor: i.valor,
       retorno: i.retorno,
       loja,
-      voltaDaLoja: loja && i.gasto > 0 ? duasCasas(loja.valor / i.gasto) : null,
+      voltaDaLoja: loja && i.gasto > 0 ? duasCasas(loja.valor / naFatura(i.gasto)) : null,
       whats,
-      custoConversa: whats && whats.conversas > 0 && i.gasto > 0 ? duasCasas(i.gasto / whats.conversas) : null,
-      custoVendaWhats: whats && whats.vendas > 0 && i.gasto > 0 ? duasCasas(i.gasto / whats.vendas) : null,
+      custoConversa: whats && whats.conversas > 0 && i.gasto > 0 ? duasCasas(naFatura(i.gasto) / whats.conversas) : null,
+      custoVendaWhats: whats && whats.vendas > 0 && i.gasto > 0 ? duasCasas(naFatura(i.gasto) / whats.vendas) : null,
       filhos: i.filhos.length,
     });
     for (const f of i.filhos) {

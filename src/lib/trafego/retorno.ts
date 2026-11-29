@@ -32,7 +32,10 @@ export const NOME_DA_PLATAFORMA = Object.fromEntries(PLATAFORMAS.map((p) => [p.c
 export type LinhaDeRetorno = {
   plataforma: string;
   nome: string;
+  /** O gasto como a plataforma mostra (o Gerenciador do Meta mostra sem o imposto da fatura). */
   gasto: number;
+  /** O gasto como a JK paga: no Meta, com o imposto da fatura (cartão 100). A volta e o gasto por pedido saem dele. */
+  gastoNaFatura: number;
   /** Venda paga que chegou com a etiqueta da plataforma. */
   faturamento: number;
   pedidos: number;
@@ -49,6 +52,8 @@ const centavos = (n: number) => Math.round(n * 100) / 100;
 export function retornoPorPlataforma(
   gastos: { plataforma: string; gasto: number }[],
   canais: LinhaDeCanal[],
+  /** O imposto que a fatura soma ao gasto, por plataforma (`IMPOSTO_DA_FATURA`). Vazio: o gasto como veio. */
+  imposto: Record<string, number> = {},
 ): LinhaDeRetorno[] {
   const gastoDe = new Map(gastos.map((g) => [g.plataforma, Number(g.gasto)]));
   const canalDe = new Map(canais.map((c) => [c.canal as string, c]));
@@ -60,15 +65,17 @@ export function retornoPorPlataforma(
     const faturamento = canal?.valor ?? 0;
     const pedidos = canal?.pagos ?? 0;
     if (gasto === 0 && faturamento === 0) continue;
-    const retorno = gasto > 0 ? centavos(faturamento / gasto) : null;
+    const naFatura = gasto * (1 + (imposto[p.chave] ?? 0));
+    const retorno = naFatura > 0 ? centavos(faturamento / naFatura) : null;
     linhas.push({
       plataforma: p.chave,
       nome: p.nome,
       gasto: centavos(gasto),
+      gastoNaFatura: centavos(naFatura),
       faturamento: centavos(faturamento),
       pedidos,
       retorno,
-      custoPorPedido: gasto > 0 && pedidos > 0 ? centavos(gasto / pedidos) : null,
+      custoPorPedido: naFatura > 0 && pedidos > 0 ? centavos(naFatura / pedidos) : null,
       situacao: gasto === 0 ? "sem_gasto" : faturamento === 0 ? "sem_venda" : retorno !== null && retorno < 1 ? "prejuizo" : "positivo",
     });
   }

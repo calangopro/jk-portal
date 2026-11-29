@@ -25,8 +25,8 @@ const dados: TrafegoDaTela = {
   },
   gastoAnterior: 12000,
   linhas: [
-    { plataforma: "meta", nome: "Meta (Instagram e Facebook)", gasto: 10000, faturamento: 40000, pedidos: 30, retorno: 4, custoPorPedido: 333.33, situacao: "positivo" },
-    { plataforma: "google", nome: "Google Ads", gasto: 5000, faturamento: 15000, pedidos: 10, retorno: 3, custoPorPedido: 500, situacao: "positivo" },
+    { plataforma: "meta", nome: "Meta (Instagram e Facebook)", gasto: 10000, gastoNaFatura: 11380, faturamento: 40000, pedidos: 30, retorno: 3.51, custoPorPedido: 379.33, situacao: "positivo" },
+    { plataforma: "google", nome: "Google Ads", gasto: 5000, gastoNaFatura: 5000, faturamento: 15000, pedidos: 10, retorno: 3, custoPorPedido: 500, situacao: "positivo" },
   ],
   vendaDaLoja: 90000,
   porFora: 10000,

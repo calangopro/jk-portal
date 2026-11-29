@@ -6,6 +6,7 @@ import { lerResumoDeVendas } from "../vendas/dados";
 import { agruparPorCanal } from "../vendas/origem";
 import { diasEntre, intervaloDoPeriodo, type ChaveDePeriodo } from "../vendas/periodo";
 import { lerResumoPorFora } from "../vendas/por-fora";
+import { IMPOSTO_DA_FATURA } from "@/lib/painel/premissas";
 import { retornoPorPlataforma, type LinhaDeRetorno } from "./retorno";
 import { diagnosticar, type Diagnostico, type Item } from "./diagnostico";
 import { lerWhatsDasCampanhas, type WhatsDasCampanhas } from "../kommo/origem";
@@ -84,7 +85,7 @@ export async function lerTrafegoDaTela(db: SupabaseClient, chave: ChaveDePeriodo
     comparacao,
     gasto,
     gastoAnterior: anterior ? anterior.gasto : null,
-    linhas: retornoPorPlataforma(gasto?.por_plataforma ?? [], canais),
+    linhas: retornoPorPlataforma(gasto?.por_plataforma ?? [], canais, IMPOSTO_DA_FATURA),
     vendaDaLoja: Number(vendas?.totais.valor_pago ?? 0),
     porFora: Number(porFora?.valor ?? 0),
     semEtiqueta: canais.find((c) => c.canal === "sem_etiqueta")?.valor ?? 0,
