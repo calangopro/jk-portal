@@ -3,7 +3,7 @@ import { unstable_cache } from "next/cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { calcularCpaIdeal, calcularMedias, type CpaIdeal, type Medias } from "@/lib/custos/medias";
 import { custoDoProduto, type CustoGravado, type Familia, type Material, type Parametros } from "@/lib/margem/calculo";
-import { lerFamilias, lerParametros } from "@/lib/margem/dados";
+import { lerFamilias, lerParametros, lerPedrasDaDescricao } from "@/lib/margem/dados";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { lerCustoDeFabrica, linhaDaOperacaoDoSite } from "@/lib/custos/dados";
 import { vigenteEm } from "@/lib/custos/fabrica";
@@ -52,7 +52,7 @@ async function contextoDeCusto(db: SupabaseClient, itensCrus: Cru[]) {
       });
     }
   }
-  const [lidos, familias, fabrica] = await Promise.all([lerParametros(db), lerFamilias(db), lerCustoDeFabrica(db, hojeEmSaoPaulo()).catch(() => null)]);
+  const [lidos, familias, fabrica, pedras] = await Promise.all([lerParametros(db), lerFamilias(db), lerCustoDeFabrica(db, hojeEmSaoPaulo()).catch(() => null), lerPedrasDaDescricao(db)]);
   // A peça carrega o custo de fábrica por peça, como na Margem (cartão 93). O anúncio NÃO entra aqui: na cascata ele é uma linha à parte.
   const parametros: Parametros = { ...lidos, fabricaPorPeca: fabrica?.porPeca ?? null };
   const mapaFamilias = new Map<string, Familia>(familias.map((f) => [f.codigo, f]));
@@ -60,7 +60,7 @@ async function contextoDeCusto(db: SupabaseClient, itensCrus: Cru[]) {
   const doItem = (i: Cru): ItemComCusto => {
     const produto = doCodigo.get(String(i.produto_tray_id ?? ""));
     const nome = String(i.nome ?? produto?.nome ?? "Peça");
-    const custo = custoDoProduto(produto ? (gravadoDe.get(produto.id) ?? null) : null, mapaFamilias, parametros, produto?.nome ?? nome);
+    const custo = custoDoProduto(produto ? (gravadoDe.get(produto.id) ?? null) : null, mapaFamilias, parametros, produto?.nome ?? nome, pedras.get(String(i.produto_tray_id ?? "")) ?? null);
     return { nome, quantidade: Math.max(Math.round(num(i.quantidade) ?? 1), 1), custo: custo.valor, falta: custo.falta, preco: num(i.preco) };
   };
   return { parametros, doItem };

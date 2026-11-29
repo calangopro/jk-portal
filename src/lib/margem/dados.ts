@@ -20,6 +20,7 @@ import {
   taxaEfetiva,
   avaliarCatalogo,
   type AvaliacaoDoCatalogo,
+  type PedrasLidas,
   type ProdutoParaAvaliar,
 } from "./calculo";
 import type { ImportacaoDeCustos } from "./planilha-do-dono";
@@ -255,6 +256,19 @@ export type CustoDoItem = {
   margem: Margem | null;
 };
 
+/** O mínimo de um item do catálogo para a margem; com `trayId`, a conta usa as pedras da descrição. */
+export type ItemParaMargem = Pick<ItemDoCatalogo, "id" | "nome" | "preco" | "precoAntes"> & { trayId?: string };
+
+/** O que a descrição de cada produto diz das pedras, por código da Tray (só os que dizem algo). Falha vira mapa vazio. */
+export async function lerPedrasDaDescricao(db: SupabaseClient): Promise<Map<string, PedrasLidas>> {
+  const { data, error } = await db.from("catalogo_detalhes").select("tray_id, pedras_lidas").not("pedras_lidas", "is", null).limit(5000);
+  if (error) {
+    console.error("[margem] pedras da descrição:", error.message);
+    return new Map();
+  }
+  return new Map((data ?? []).map((d) => [String(d.tray_id), d.pedras_lidas as PedrasLidas]));
+}
+
 /**
  * A margem de cada produto da lista, na base do preço cheio, com a promoção
  * de hoje ao lado. É o que a lista de Produtos mostra para o administrador.
@@ -263,20 +277,21 @@ export async function margensDoCatalogo(
   db: SupabaseClient,
   // Aceita a lista ainda a caminho: quem chama pode pedir o catálogo e os
   // custos ao mesmo tempo, em vez de esperar um para começar o outro.
-  itensOuPromessa: Pick<ItemDoCatalogo, "id" | "nome" | "preco" | "precoAntes">[] | Promise<Pick<ItemDoCatalogo, "id" | "nome" | "preco" | "precoAntes">[]>,
+  itensOuPromessa: ItemParaMargem[] | Promise<ItemParaMargem[]>,
 ): Promise<{ parametros: Parametros; efetivos: Parametros; origens: ParametrosEfetivos["origens"]; daLista: ParametrosEfetivos["daLista"]; porProduto: Record<string, CustoDoItem> }> {
-  const [{ parametros, efetivos, origens, daLista }, familias, linhas, itens] = await Promise.all([
+  const [{ parametros, efetivos, origens, daLista }, familias, linhas, itens, pedras] = await Promise.all([
     lerParametrosEfetivos(db),
     lerFamilias(db),
     linhasDeCusto(db),
     itensOuPromessa,
+    lerPedrasDaDescricao(db),
   ]);
   const mapaFamilias = new Map(familias.map((f) => [f.codigo, f]));
   const porId = new Map(linhas.map((l) => [l.product_id, gravado(l)]));
   const porProduto: Record<string, CustoDoItem> = {};
   for (const p of itens) {
     const g = porId.get(p.id) ?? null;
-    const c = custoDoProduto(g, mapaFamilias, efetivos, p.nome);
+    const c = custoDoProduto(g, mapaFamilias, efetivos, p.nome, p.trayId ? (pedras.get(p.trayId) ?? null) : null);
     const cheio = p.precoAntes ?? p.preco;
     const hoje = p.precoAntes ? p.preco : null;
     porProduto[p.id] = {

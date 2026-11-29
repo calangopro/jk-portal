@@ -100,7 +100,7 @@ export type ProdutoNaMargem = {
  * Um produto aberto dentro da Margem: o custo para editar e a conta aberta.
  * Só lê; quem grava é `salvarCustoDeProduto` e, o preço, o "Editar na loja".
  */
-export async function abrirProdutoNaMargem(p: { id: string; nome: string; preco: number | null; precoAntes: number | null }): Promise<Resposta<ProdutoNaMargem>> {
+export async function abrirProdutoNaMargem(p: { id: string; nome: string; preco: number | null; precoAntes: number | null; trayId?: string }): Promise<Resposta<ProdutoNaMargem>> {
   await requireAdmin();
   try {
     const { efetivos, porProduto } = await margensDoCatalogo(await createClient(), [p]);

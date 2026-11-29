@@ -354,6 +354,10 @@ export type LeituraDoNome = {
   pedras: "meia_volta" | "volta_completa" | null;
   /** "+ Anel Solitário ...": o anel que vai junto do par. */
   comBrinde: boolean;
+  /** Uma pedra só na aliança (lida da descrição: "uma pedra de zircônia"). */
+  pedraUnica: boolean;
+  /** As pedras vieram da descrição da loja, e não do nome (cartão 96). */
+  pedrasDaDescricao: boolean;
   /** O nome do solitário que vai junto ("roma", "diamond"); nulo quando é o de brinde ou não há. */
   solitarioNome: string | null;
   /** Quantos solitários vão junto ("+ 2 Anéis Solitário Forever" são dois). */
@@ -392,8 +396,20 @@ export function lerNome(nome: string): LeituraDoNome {
     modeloNoNome: modelo !== "reta" || /\breta\b/.test(antes),
     pedras,
     comBrinde: /\banel\b|\baneis\b/.test(depois),
+    pedraUnica: false,
+    pedrasDaDescricao: false,
     ...solitarioDoNome(depois),
   };
+}
+
+/** O que a descrição da loja diz das pedras da aliança (coluna gerada `catalogo_detalhes.pedras_lidas`). */
+export type PedrasLidas = "meia_volta" | "volta_completa" | "uma" | null;
+
+/** Completa a leitura do nome com as pedras da descrição, quando o nome não diz nenhuma. O nome sempre vence. */
+export function comPedrasDaDescricao(l: LeituraDoNome, pedras: PedrasLidas): LeituraDoNome {
+  if (!pedras || l.pedras || l.pedraUnica) return l;
+  if (pedras === "uma") return { ...l, pedraUnica: true, pedrasDaDescricao: true };
+  return { ...l, pedras, pedrasDaDescricao: true };
 }
 
 /** O solitário que acompanha: com nome ou de brinde, e quantos. */
@@ -413,6 +429,13 @@ type ParaSolitario = { cotacaoPrata: number | null; prataGramasPorMm?: number | 
 
 function extrasDoNome(l: LeituraDoNome, r: RegrasDeCusto, p?: ParaSolitario): Extras {
   const e: Extras = { estimado: 0, fixo: 0, partes: [], avisos: [] };
+  if (l.pedraUnica) {
+    const custo = TAMANHOS_DE_PEDRA.map((k) => r.custoDaPedra[k]).filter((v): v is number => v !== null);
+    if (custo.length) {
+      e.estimado += Math.max(...custo);
+      e.partes.push(`1 pedra x ${reais(Math.max(...custo))} (pela descrição)`);
+    }
+  }
   if (l.pedras) {
     const qtd = l.pedras === "volta_completa" ? r.pedrasVoltaCompleta : r.pedrasMeiaVolta;
     // O nome não diz o tamanho da pedra: vale a mais cara que estiver preenchida.
@@ -421,7 +444,7 @@ function extrasDoNome(l: LeituraDoNome, r: RegrasDeCusto, p?: ParaSolitario): Ex
     if (qtd && custo.length) {
       const unidade = Math.max(...custo);
       e.estimado += qtd * unidade;
-      e.partes.push(`${qtd} pedras da ${nomeDaVolta} x ${reais(unidade)}${l.pecas === 2 ? " (numa peça do par)" : ""}`);
+      e.partes.push(`${qtd} pedras da ${nomeDaVolta} x ${reais(unidade)}${l.pecas === 2 ? " (numa peça do par)" : ""}${l.pedrasDaDescricao ? " (pela descrição)" : ""}`);
     } else {
       e.avisos.push(`pedras da ${nomeDaVolta} sem ${qtd ? "custo da pedra" : "quantidade"} nas regras, não entraram`);
     }
@@ -550,9 +573,11 @@ export function custoDoProduto(
   familias: Map<string, Familia>,
   p: Parametros,
   nome: string | null = null,
+  /** O que a descrição da loja diz das pedras (`catalogo_detalhes.pedras_lidas`); só vale quando o nome não diz (cartão 96). */
+  pedrasLidas: PedrasLidas = null,
 ): Custo {
   if (c?.custoFixo !== null && c?.custoFixo !== undefined) return { valor: c.custoFixo, detalhe: "Custo fixo", falta: null, origem: "fixo" };
-  const l = nome ? lerNome(nome) : null;
+  const l = nome ? comPedrasDaDescricao(lerNome(nome), pedrasLidas) : null;
   const material = c?.material ?? l?.material ?? null;
   if (!material) {
     if (l?.semijoia) return falta("semijoia", "Semijoia: sem custo informado");
