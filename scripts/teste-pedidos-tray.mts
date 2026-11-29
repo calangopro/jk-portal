@@ -824,6 +824,7 @@ console.log("\nUTM ligada ao anúncio");
   confere("lê o pedido, o valor em número e a ligação", exato.total === 400.1 && exato.anuncioId === "a1" && exato.conjuntoPor === "nome" && lerPedidoComOrigem({ pedido: 0 }) === null);
   confere("Instagram pelo link da bio NÃO é anúncio, mesmo com fbclid", !ehAnuncio(bio) && ehAnuncio(exato) && ehAnuncio(soCampanha) && ehAnuncio(google) && !ehAnuncio(direto));
   confere("mídia paga na UTM é anúncio mesmo sem campanha casada", ehAnuncio({ campanhaId: null, medium: "cpc", clique: null, canal: "meta" }) && !ehAnuncio({ campanhaId: null, medium: "organic", clique: null, canal: "google_organico" }));
+  confere("cartão 101: clique do Google é anúncio em qualquer canal, como no banco", ehAnuncio({ campanhaId: null, medium: null, clique: "gclid", canal: "direto" }));
   confere("até onde ligou", nivelLigado(exato) === "anuncio" && nivelLigado(soCampanha) === "conjunto" && nivelLigado(google) === "campanha" && nivelLigado(bio) === null);
   confere("a UTM com + volta a ter espaço para ler", utmLegivel(exato.campaign) === "[Loja] VENDAS | Direta" && utmLegivel(null) === null);
   confere("a frase diz por que ligou", comoLigou(exato) === "Campanha pelo número que veio na UTM, conjunto pelo nome que veio na UTM, anúncio pelo nome que veio na UTM.");
@@ -1461,6 +1462,7 @@ console.log("\nLink da bio: de anúncio ou sem anúncio");
   const google = ler(`${loja}/alianca-z?gclid=Cj0abc&gad_campaignid=21000000001`);
 
   confere("clique em anúncio é mídia paga ou clique do Google, e o link da bio não é", ehCliqueDeAnuncio(anuncio) && ehCliqueDeAnuncio(google) && !ehCliqueDeAnuncio(bio) && !ehCliqueDeAnuncio(bioNoProduto));
+  confere("cartão 101: canal google_ads sozinho não é clique de anúncio; com código de campanha, é", !ehCliqueDeAnuncio({ canal: "google_ads", medium: null, clique: null }) && ehCliqueDeAnuncio({ canal: "google_ads", medium: null, clique: null, ids: ["23123456789"] }));
   confere("chegada pela bio é a página da bio ou a marca do Instagram no link", chegouPelaBio(bio) && chegouPelaBio(bioNoProduto) && !chegouPelaBio(anuncio) && !chegouPelaBio(google));
 
   const herdada = comOAnuncioDeAntes(bio, anuncio);

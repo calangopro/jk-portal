@@ -285,9 +285,12 @@ export function chegouPelaBio(c: Pick<Chegada, "entrada" | "content" | "medium">
  * exceção, quem voltasse pela bio a cada cinco dias seria do anúncio para
  * sempre.
  */
-export function ehCliqueDeAnuncio(c: { canal: string | null; medium: string | null; clique: string | null }): boolean {
+export function ehCliqueDeAnuncio(c: { canal: string | null; medium: string | null; clique: string | null; ids?: readonly string[] | null }): boolean {
   if (temAMarca(c.medium)) return false;
-  return MIDIA_PAGA.test((c.medium ?? "").trim()) || c.canal === "google_ads" || /^(gclid|gbraid|wbraid)$/i.test(c.clique ?? "");
+  // A mesma régua de `origem_das_chegadas` (banco) e de `ehAnuncio` (pedidos.ts), cartão 101: mídia paga na UTM,
+  // clique do Google Ads ou código de campanha na UTM. "Canal google_ads" sozinho não basta: `utm_source=google`
+  // sem mídia também cai nele, e o banco não conta isso como anúncio.
+  return MIDIA_PAGA.test((c.medium ?? "").trim()) || /^(gclid|gbraid|wbraid)$/i.test(c.clique ?? "") || (c.ids?.length ?? 0) > 0;
 }
 
 /** O clique no anúncio como está guardado em `origem_toques`: o canal vem do banco como texto. */

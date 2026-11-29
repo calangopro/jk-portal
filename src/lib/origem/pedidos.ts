@@ -115,9 +115,11 @@ const MIDIA_PAGA = /^(paid|paga?|cpc|cpm|cpv|ppc|ads?|anuncios?|display|pmax|sho
  * Google Ads (`gclid` só existe em anúncio).
  */
 export function ehAnuncio(p: Pick<Casada, "campanhaId" | "medium" | "clique" | "canal">): boolean {
+  // A mesma régua do banco (`origem_das_chegadas`) e do cookie (`ehCliqueDeAnuncio`), cartão 101: o clique do
+  // Google Ads conta seja qual for o canal da chegada, como no banco.
   if (p.campanhaId) return true;
   if (p.medium && MIDIA_PAGA.test(p.medium.trim())) return true;
-  return p.canal === "google_ads" && /^(gclid|gbraid|wbraid)$/i.test(p.clique ?? "");
+  return /^(gclid|gbraid|wbraid)$/i.test(p.clique ?? "");
 }
 
 const COM_A_MARCA_DA_BIO = /_bio$/i;
