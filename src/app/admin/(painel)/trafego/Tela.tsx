@@ -184,7 +184,11 @@ export function TelaDeTrafego({
             >
               <Dinheiro valor={naFatura} />
             </Cartao>
-            <Cartao Icone={Tag} rotulo="Venda de anúncio" apoio={`${pedidos} ${pedidos === 1 ? "pedido pago" : "pedidos pagos"} com etiqueta de anúncio`}>
+            <Cartao
+              Icone={Tag}
+              rotulo="Venda pelos canais de anúncio"
+              apoio={`${pedidos} ${pedidos === 1 ? "pedido pago" : "pedidos pagos"} que chegaram pelo Meta ou pelo Google Ads; no Meta entra o link da bio. Só o anúncio, com clique comprovado, fica em Campanhas`}
+            >
               <Dinheiro valor={comEtiqueta} />
             </Cartao>
             <Cartao

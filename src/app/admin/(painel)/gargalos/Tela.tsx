@@ -241,8 +241,8 @@ export function TelaDeGargalos({
                 <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2.5 sm:grid-cols-4">
                   <Numero rotulo={p.gastoComImposto > p.gasto ? "Gasto, com o imposto da fatura" : "Gasto"}>{reais(p.gastoComImposto)}</Numero>
                   <Numero rotulo={`O ${p.nome} diz que vendeu`}>{reais(p.valorInformado)}</Numero>
-                  <Numero rotulo="A loja recebeu, pago, com a etiqueta">{reais(p.valorPago)}</Numero>
-                  <Numero rotulo="Cancelado com a etiqueta">{reais(p.valorCancelado)}</Numero>
+                  <Numero rotulo={p.plataforma === "meta" ? "A loja recebeu, pago, pelo canal (com o link da bio)" : "A loja recebeu, pago, pelo canal"}>{reais(p.valorPago)}</Numero>
+                  <Numero rotulo="Cancelado, pelo canal">{reais(p.valorCancelado)}</Numero>
                   <Numero rotulo="Venda paga por R$ 1 de anúncio" forte>{p.volta === null ? "·" : reais(p.volta)}</Numero>
                   <Numero rotulo="Para empatar, precisa de">{reais(empate)}</Numero>
                   <Numero rotulo="Custo por venda paga" forte>{p.custoPorVendaPaga === null ? "·" : reais(p.custoPorVendaPaga)}</Numero>
