@@ -43,7 +43,7 @@ export async function lerParametros(db: SupabaseClient): Promise<Parametros> {
   const { data } = await db
     .from("custo_parametros")
     .select(
-      "cotacao_18k, cotacao_10k, cotacao_prata, prata_gramas_por_mm, prata_resto, taxa, imposto, frete, embalagem, margem_minima, " +
+      "cotacao_18k, cotacao_10k, cotacao_prata, prata_gramas_por_mm, prata_resto, taxa, imposto, frete, embalagem, margem_minima, margem_ideal, " +
         "taxa_cartao, taxa_pix, taxa_antecipacao_mes, fracao_antecipada, prazo_medio_meses, proporcao_cartao, tarifa_fixa, regras_custo",
     )
     .maybeSingle();
@@ -71,6 +71,7 @@ export async function lerParametros(db: SupabaseClient): Promise<Parametros> {
     frete: num(d.frete),
     embalagem: num(d.embalagem),
     margemMinima: num(d.margem_minima),
+    margemIdeal: num(d.margem_ideal),
   };
 }
 
@@ -122,6 +123,7 @@ const COLUNA: Record<Exclude<keyof Parametros, "gateway" | "regras" | "anuncio">
   frete: "frete",
   embalagem: "embalagem",
   margemMinima: "margem_minima",
+  margemIdeal: "margem_ideal",
 };
 
 const COLUNA_DO_GATEWAY: Record<keyof TaxasDoGateway, string> = {

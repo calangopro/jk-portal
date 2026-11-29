@@ -103,6 +103,12 @@ export type Parametros = {
    * das campanhas, no limite de anúncio e no CPA ideal.
    */
   margemMinima: number | null;
+  /**
+   * A margem que a JK quer em cada produto (o alvo do veredito de preço e do
+   * preço ideal), também depois do anúncio. Separada da mínima: a mínima é o
+   * piso, a ideal é onde se quer chegar (cartão 90). Vazia: a sugestão do catálogo.
+   */
+  margemIdeal?: number | null;
 };
 
 export type Familia = {
@@ -787,7 +793,9 @@ export function chaveDaFamilia(nome: string): { material: Material; tipo: string
  * que paga o custo fixo e vira lucro.
  *
  * A MARGEM IDEAL (o alvo) vem de um de dois lugares, nesta ordem:
- *   1. a margem mínima que a diretoria gravou nos parâmetros, quando existe;
+ *   1. a margem ideal que a diretoria gravou nos parâmetros, quando existe
+ *      (até o cartão 90 era a mínima, e com o piso de 30% metade do catálogo
+ *      aparecia como "caro": a mínima é piso, não alvo);
  *   2. senão, uma SUGESTÃO tirada do próprio catálogo: a margem do meio dos
  *      produtos com custo, pesada pela RAIZ do que cada um vende. É o nível em
  *      que a loja já vende bem hoje, e serve de régua até a diretoria decidir.
@@ -834,14 +842,16 @@ export const FAIXAS = {
 /** Menos que isto de produtos vendidos com custo, a sugestão do catálogo não vale. */
 export const MINIMO_PARA_SUGERIR = 20;
 
-export type OrigemDoAlvo = "margem_minima" | "catalogo";
+export type OrigemDoAlvo = "margem_ideal" | "catalogo";
 
 export type Alvo = {
   /** A margem ideal, depois do anúncio, em fração (0,35 = 35%). Nula sem margem mínima e sem dados para sugerir. */
   alvo: number | null;
   origem: OrigemDoAlvo | null;
-  /** A sugestão do catálogo, mesmo quando a margem mínima está gravada (para a tela comparar). */
+  /** A sugestão do catálogo, mesmo quando a margem ideal está gravada (para a tela comparar). */
   sugestao: number | null;
+  /** O piso gravado (margem mínima), para a tela mostrar ao lado. */
+  minima: number | null;
   /** A parte do preço que vai para anúncio (já descontada da margem). Nula sem gasto lançado. */
   anuncio: number | null;
   /** Custo fixo sobre o faturamento: a margem que pagaria o fixo inteiro no volume de hoje. */
@@ -851,6 +861,7 @@ export type Alvo = {
 };
 
 export type EntradaDoAlvo = {
+  margemIdeal: number | null;
   margemMinima: number | null;
   /** Margem (depois do anúncio) e vendas de cada produto com custo. */
   margens: { fracao: number; vendidos: number }[];
@@ -881,8 +892,8 @@ export function margemAlvo(e: EntradaDoAlvo): Alvo {
   const vendasNaSugestao = e.margens.reduce((s, m) => s + Math.max(0, m.vendidos), 0);
   const mediana = vendasNaSugestao >= MINIMO_PARA_SUGERIR ? medianaPonderada(e.margens) : null;
   const sugestao = mediana === null ? null : arredonda(mediana);
-  const base = { sugestao, anuncio: e.anuncio, equilibrio, vendasNaSugestao };
-  if (e.margemMinima !== null && e.margemMinima > 0) return { alvo: e.margemMinima, origem: "margem_minima", ...base };
+  const base = { sugestao, minima: e.margemMinima, anuncio: e.anuncio, equilibrio, vendasNaSugestao };
+  if (e.margemIdeal !== null && e.margemIdeal > 0) return { alvo: e.margemIdeal, origem: "margem_ideal", ...base };
   return { alvo: sugestao, origem: sugestao === null ? null : "catalogo", ...base };
 }
 
@@ -942,6 +953,8 @@ export type PrecoAvaliado = {
   veredito: Veredito;
   /** A venda não paga nem o anúncio médio (margem depois do anúncio negativa). */
   prejuizo: boolean;
+  /** Abaixo da margem mínima (o piso), no preço cheio. */
+  abaixoDaMinima: boolean;
   /** Preço que daria a margem ideal, em ,90. */
   precoIdeal: number | null;
   /** Preço ideal menos o cheio: positivo, subir; negativo, dá para baixar. */
@@ -952,7 +965,10 @@ export type AvaliacaoDoCatalogo = {
   alvo: Alvo;
   itens: PrecoAvaliado[];
   semCusto: { id: string; codigo: string; nome: string; vendidos: number; falta: string }[];
-  resumo: Record<Veredito, { produtos: number; vendidos: number }> & { prejuizo: { produtos: number; vendidos: number } };
+  resumo: Record<Veredito, { produtos: number; vendidos: number }> & {
+    prejuizo: { produtos: number; vendidos: number };
+    abaixoDaMinima: { produtos: number; vendidos: number };
+  };
 };
 
 /**
@@ -967,6 +983,7 @@ export function avaliarCatalogo(
   const comCusto = produtos.filter((x) => x.custo !== null && x.precoCheio && x.precoCheio > 0);
   const margens = comCusto.map((x) => ({ x, m: margemDepoisDoAnuncio(x.precoCheio!, x.custo!, p) }));
   const alvo = margemAlvo({
+    margemIdeal: p.margemIdeal ?? null,
     margemMinima: p.margemMinima,
     margens: margens.map(({ x, m }) => ({ fracao: m.fracao, vendidos: x.vendidos })),
     anuncio: p.anuncio ?? null,
@@ -974,12 +991,13 @@ export function avaliarCatalogo(
   });
 
   const vazio = () => ({ produtos: 0, vendidos: 0 });
-  const resumo = { barato: vazio(), bom: vazio(), ideal: vazio(), caro: vazio(), prejuizo: vazio() };
+  const resumo = { barato: vazio(), bom: vazio(), ideal: vazio(), caro: vazio(), prejuizo: vazio(), abaixoDaMinima: vazio() };
   const itens: PrecoAvaliado[] = [];
   if (alvo.alvo !== null) {
     for (const { x, m } of margens) {
       const veredito = vereditoDaMargem(m.fracao, alvo.alvo);
       const prejuizo = m.fracao < 0;
+      const abaixoDaMinima = p.margemMinima !== null && p.margemMinima > 0 && m.fracao < p.margemMinima;
       const precoIdeal = precoParaMargem(x.custo!, p, alvo.alvo);
       const temPromo = x.precoHoje !== null && x.precoHoje < x.precoCheio!;
       itens.push({
@@ -996,6 +1014,7 @@ export function avaliarCatalogo(
         margemHoje: temPromo ? margemDepoisDoAnuncio(x.precoHoje!, x.custo!, p).fracao : null,
         veredito,
         prejuizo,
+        abaixoDaMinima,
         precoIdeal,
         diferenca: precoIdeal === null ? null : Math.round((precoIdeal - x.precoCheio!) * 100) / 100,
       });
@@ -1004,6 +1023,10 @@ export function avaliarCatalogo(
       if (prejuizo) {
         resumo.prejuizo.produtos++;
         resumo.prejuizo.vendidos += x.vendidos;
+      }
+      if (abaixoDaMinima) {
+        resumo.abaixoDaMinima.produtos++;
+        resumo.abaixoDaMinima.vendidos += x.vendidos;
       }
     }
   }

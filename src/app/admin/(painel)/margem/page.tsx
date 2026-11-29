@@ -75,7 +75,7 @@ export default async function MargemPage() {
         semCusto: precos.semCusto.length,
         itens: precos.itens.map((i) => ({
           id: i.id, codigo: i.codigo, nome: i.nome, vendidos: i.vendidos, precoCheio: i.precoCheio, precoHoje: i.precoHoje, margem: i.margem,
-          margemHoje: i.margemHoje, veredito: i.veredito, prejuizo: i.prejuizo, precoIdeal: i.precoIdeal, diferenca: i.diferenca,
+          margemHoje: i.margemHoje, veredito: i.veredito, prejuizo: i.prejuizo, abaixoDaMinima: i.abaixoDaMinima, precoIdeal: i.precoIdeal, diferenca: i.diferenca,
         })),
       }}
       semCusto={semCustoMaisVendidos.map((p) => linhaDe(p, porProduto[p.id].falta ?? "Sem custo"))}

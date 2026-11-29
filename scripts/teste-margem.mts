@@ -340,15 +340,18 @@ confere("para cima: 359,90 continua 359,90", terminadoEm90ParaCima(359.9) === 35
   confere("mediana sem vendas é nula", medianaPonderada([{ fracao: 0.4, vendidos: 0 }]) === null);
 
   // Margem mínima gravada vence a sugestão do catálogo.
-  const comMinima = margemAlvo({ margemMinima: 0.4, margens: [{ fracao: 0.36, vendidos: 100 }], faturamento: 1000, anuncio: 0.23, fixo: 440 });
-  confere("margem mínima vira o alvo", comMinima.alvo === 0.4 && comMinima.origem === "margem_minima");
+  const comMinima = margemAlvo({ margemIdeal: 0.4, margemMinima: 0.3, margens: [{ fracao: 0.36, vendidos: 100 }], faturamento: 1000, anuncio: 0.23, fixo: 440 });
+  confere("margem ideal gravada vira o alvo", comMinima.alvo === 0.4 && comMinima.origem === "margem_ideal");
+  confere("a mínima é só o piso, vem ao lado", comMinima.minima === 0.3);
+  const soMinima = margemAlvo({ margemIdeal: null, margemMinima: 0.3, margens: [{ fracao: 0.36, vendidos: 100 }], faturamento: null, anuncio: null, fixo: null });
+  confere("só com a mínima, o alvo segue sendo a sugestão (a mínima não vira alvo)", soMinima.alvo === 0.36 && soMinima.origem === "catalogo");
   confere("a sugestão vem junto, para comparar", comMinima.sugestao === 0.36);
   confere("ponto de equilíbrio = fixo / faturamento", perto(comMinima.equilibrio!, 0.44, 1e-9));
   confere("o anúncio passa adiante", comMinima.anuncio === 0.23);
-  const sugerido = margemAlvo({ margemMinima: null, margens: [{ fracao: 0.574, vendidos: 30 }, { fracao: 0.4, vendidos: 5 }], faturamento: null, anuncio: null, fixo: null });
+  const sugerido = margemAlvo({ margemIdeal: null, margemMinima: null, margens: [{ fracao: 0.574, vendidos: 30 }, { fracao: 0.4, vendidos: 5 }], faturamento: null, anuncio: null, fixo: null });
   confere("sem mínima, o alvo é a mediana do catálogo, arredondada", sugerido.alvo === 0.57 && sugerido.origem === "catalogo");
   confere("sem faturamento, sem ponto de equilíbrio", sugerido.equilibrio === null);
-  const poucas = margemAlvo({ margemMinima: null, margens: [{ fracao: 0.5, vendidos: 3 }], faturamento: null, anuncio: null, fixo: null });
+  const poucas = margemAlvo({ margemIdeal: null, margemMinima: null, margens: [{ fracao: 0.5, vendidos: 3 }], faturamento: null, anuncio: null, fixo: null });
   confere("com poucas vendas não sugere nada", poucas.alvo === null && poucas.origem === null);
 
   // Faixas: barato < alvo-8, bom < alvo-2, ideal até alvo+8, caro acima.
@@ -383,6 +386,11 @@ confere("para cima: 359,90 continua 359,90", terminadoEm90ParaCima(359.9) === 35
   confere("promoção de hoje aparece com a margem dela", por("c").precoHoje === 700 && por("c").margemHoje! < por("c").margem);
   confere("sem custo e sem preço vão para a lista à parte", a.semCusto.map((s) => s.id).join(",") === "d,e", a.semCusto.map((s) => s.id).join(","));
   confere("resumo conta produtos e vendas", a.resumo.ideal.produtos === 1 && a.resumo.ideal.vendidos === 50 && a.resumo.caro.produtos === 1);
+  // Abaixo da mínima: o piso marca o produto, sem mudar o veredito.
+  const comPiso = avaliarCatalogo([prod("a", 400, 100, 50), prod("b", 200, 100, 5)], { ...Q, margemMinima: 0.3, margemIdeal: 0.4 }, { faturamento: null, fixo: null });
+  const pb = comPiso.itens.find((i) => i.id === "b")!;
+  confere("o alvo é a ideal, não a mínima", comPiso.alvo.alvo === 0.4);
+  confere("produto abaixo do piso vem marcado e contado", pb.abaixoDaMinima && comPiso.resumo.abaixoDaMinima.produtos >= 1);
   const semAlvo = avaliarCatalogo([prod("a", 400, 100, 2)], Q, { faturamento: null, fixo: null });
   confere("sem alvo, ninguém ganha veredito", semAlvo.alvo.alvo === null && semAlvo.itens.length === 0);
 }
