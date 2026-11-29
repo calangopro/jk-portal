@@ -46,7 +46,7 @@ export async function lerParametros(db: SupabaseClient): Promise<Parametros> {
   const { data } = await db
     .from("custo_parametros")
     .select(
-      "cotacao_18k, cotacao_10k, cotacao_prata, prata_gramas_por_mm, prata_resto, taxa, imposto, frete, embalagem, margem_minima, margem_ideal, " +
+      "cotacao_18k, cotacao_10k, cotacao_prata, prata_gramas_por_mm, prata_resto, taxa, imposto, frete, embalagem, margem_minima, margem_ideal, anuncio_meta, " +
         "taxa_cartao, taxa_pix, taxa_antecipacao_mes, fracao_antecipada, prazo_medio_meses, proporcao_cartao, tarifa_fixa, regras_custo",
     )
     .maybeSingle();
@@ -75,6 +75,7 @@ export async function lerParametros(db: SupabaseClient): Promise<Parametros> {
     embalagem: num(d.embalagem),
     margemMinima: num(d.margem_minima),
     margemIdeal: num(d.margem_ideal),
+    anuncioMeta: num(d.anuncio_meta),
   };
 }
 
@@ -116,7 +117,7 @@ export async function lerParametrosEfetivos(db: SupabaseClient): Promise<Paramet
   return { parametros, efetivos, origens, daLista, fabrica };
 }
 
-const COLUNA: Record<Exclude<keyof Parametros, "gateway" | "regras" | "anuncio" | "fabricaPorPeca">, string> = {
+const COLUNA: Record<Exclude<keyof Parametros, "gateway" | "regras" | "anuncio" | "anuncioMedido" | "fabricaPorPeca">, string> = {
   cotacao18k: "cotacao_18k",
   cotacao10k: "cotacao_10k",
   cotacaoPrata: "cotacao_prata",
@@ -129,6 +130,7 @@ const COLUNA: Record<Exclude<keyof Parametros, "gateway" | "regras" | "anuncio" 
   embalagem: "embalagem",
   margemMinima: "margem_minima",
   margemIdeal: "margem_ideal",
+  anuncioMeta: "anuncio_meta",
 };
 
 const COLUNA_DO_GATEWAY: Record<keyof TaxasDoGateway, string> = {
@@ -144,7 +146,7 @@ export async function salvarParametros(db: SupabaseClient, p: Partial<Parametros
   const linha: Record<string, unknown> = { atualizado_por: quem, atualizado_em: new Date().toISOString() };
   for (const [k, v] of Object.entries(p) as [keyof Parametros, unknown][]) {
     // O anúncio não se grava: é sempre o medido no período.
-    if (v === undefined || k === "anuncio" || k === "fabricaPorPeca") continue;
+    if (v === undefined || k === "anuncio" || k === "anuncioMedido" || k === "fabricaPorPeca") continue;
     if (k === "regras") {
       // Grava o objeto inteiro, já limpo: o que não for número válido fica vazio.
       linha.regras_custo = lerRegras(v);

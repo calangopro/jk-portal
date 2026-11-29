@@ -32,7 +32,7 @@ import { abrirProdutoNaMargem, salvarParametrosDeCusto, type ProdutoNaMargem } f
 
 export type LinhaDePreco = Pick<
   PrecoAvaliado,
-  "id" | "codigo" | "nome" | "vendidos" | "precoCheio" | "precoHoje" | "margem" | "margemHoje" | "veredito" | "prejuizo" | "abaixoDaMinima" | "precoIdeal" | "diferenca"
+  "id" | "codigo" | "nome" | "vendidos" | "precoCheio" | "precoHoje" | "precoPraticado" | "margem" | "margemCheio" | "veredito" | "prejuizo" | "abaixoDaMinima" | "precoIdeal" | "diferenca"
 >;
 
 export type PrecosParaTela = {
@@ -116,9 +116,13 @@ export function PrecosDoCatalogo({ dados, exemplo }: { dados: PrecosParaTela; ex
           {alvo.origem === "catalogo" && alvo.sugestao !== null && !exemplo ? <UsarSugestao valor={alvo.sugestao} /> : null}
         </div>
         <div className="min-w-0 rounded-[14px] border border-border bg-white/70 p-4">
-          <dt className="text-xs text-muted">Anúncio, já descontado de cada venda</dt>
+          <dt className="text-xs text-muted">{alvo.anuncioEhMeta ? "Meta de anúncio, descontada de cada venda" : "Anúncio, já descontado de cada venda"}</dt>
           <dd className="font-display mt-1 text-2xl text-ink">{alvo.anuncio !== null ? porcento(alvo.anuncio, 0) : "sem dado"}</dd>
-          <dd className="text-xs text-muted">Do que a loja faturou nos últimos 30 dias, esta parte foi gasta em anúncio. A conta tira isso de cada venda.</dd>
+          <dd className="text-xs text-muted">
+            {alvo.anuncioEhMeta
+              ? `A parte do faturamento que a JK aceita gastar com anúncio. O real dos últimos 30 dias foi ${alvo.anuncioReal != null ? porcento(alvo.anuncioReal, 0) : "sem dado"}: a conta do preço usa a meta, para um mês ruim de anúncio não puxar todo preço para cima.`
+              : "Do que a loja faturou nos últimos 30 dias, esta parte foi gasta em anúncio. Grave uma meta nos parâmetros para a conta não depender do mês."}
+          </dd>
         </div>
         <div className="min-w-0 rounded-[14px] border border-border bg-white/70 p-4">
           <dt className="text-xs text-muted">Ponto de equilíbrio</dt>
@@ -132,8 +136,8 @@ export function PrecosDoCatalogo({ dados, exemplo }: { dados: PrecosParaTela; ex
 
       <p className="mt-3 text-xs text-muted">
         Como o veredito sai: barato é mais de {pp(FAIXAS.barato)} abaixo da margem ideal, bom é até {pp(FAIXAS.bom)} abaixo, ideal vai até{" "}
-        {pp(FAIXAS.caro)} acima, e caro passa disso. Essas faixas são uma escolha nossa, não uma regra do mercado. O veredito usa o preço
-        cheio; a promoção de hoje aparece ao lado.
+        {pp(FAIXAS.caro)} acima, e caro passa disso. Essas faixas são uma escolha nossa, não uma regra do mercado. O veredito usa o preço de
+        hoje (o que o cliente paga); o riscado aparece ao lado.
       </p>
 
       <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Filtrar por veredito">
@@ -177,7 +181,7 @@ export function PrecosDoCatalogo({ dados, exemplo }: { dados: PrecosParaTela; ex
       </div>
 
       {filtro === "minima" && alvo.minima !== null ? (
-        <p className="mt-3 text-sm text-muted">Abaixo do piso de {porcento(alvo.minima, 0)}: esses produtos não aguentam desconto, e o preço cheio já deixa menos que o mínimo.</p>
+        <p className="mt-3 text-sm text-muted">Abaixo do piso de {porcento(alvo.minima, 0)}: esses produtos não aguentam desconto, e o preço de hoje já deixa menos que o mínimo.</p>
       ) : null}
       {filtro !== "todos" && filtro !== "prejuizo" && filtro !== "minima" ? <p className="mt-3 text-sm text-muted">{EXPLICA_O_VEREDITO[filtro]}</p> : null}
       {filtro === "prejuizo" ? <p className="mt-3 text-sm text-muted">A venda não paga nem o anúncio médio: depois de tudo, sobra menos que zero.</p> : null}
@@ -204,8 +208,8 @@ export function PrecosDoCatalogo({ dados, exemplo }: { dados: PrecosParaTela; ex
                 </span>
               </span>
               <span className="mt-1.5 grid grid-cols-2 gap-x-4 gap-y-1 text-xs sm:grid-cols-4">
-                <Dado rotulo="Preço cheio" valor={reais(i.precoCheio)} extra={i.precoHoje !== null ? `hoje ${reais(i.precoHoje)}` : null} />
-                <Dado rotulo="Margem" valor={porcento(i.margem)} extra={i.margemHoje !== null ? `hoje ${porcento(i.margemHoje)}` : null} />
+                <Dado rotulo="Preço de hoje" valor={reais(i.precoPraticado)} extra={i.precoHoje !== null ? `riscado ${reais(i.precoCheio)}` : null} />
+                <Dado rotulo="Margem" valor={porcento(i.margem)} extra={i.margemCheio !== null ? `no riscado ${porcento(i.margemCheio)}` : null} />
                 <Dado
                   rotulo="Preço ideal"
                   valor={i.precoIdeal !== null ? reais(i.precoIdeal) : "nenhum preço chega"}
@@ -314,13 +318,13 @@ function ProdutoAberto({ linha, alvo, exemplo }: { linha: LinhaDePreco; alvo: nu
       ) : null}
       {dado?.conta ? (
         <>
-          <p className="text-sm font-semibold text-ink">A conta, no preço cheio de {reais(linha.precoCheio)}</p>
+          <p className="text-sm font-semibold text-ink">A conta, no preço de hoje de {reais(linha.precoPraticado)}</p>
           <table className="mt-2 w-full text-sm">
             <caption className="sr-only">Do preço até a margem</caption>
             <tbody>
               <tr className="border-b border-border/60">
                 <th scope="row" className="py-1.5 text-left font-normal text-ink">Preço</th>
-                <td className="py-1.5 text-right text-ink">{reais(linha.precoCheio)}</td>
+                <td className="py-1.5 text-right text-ink">{reais(linha.precoPraticado)}</td>
               </tr>
               {dado.conta.linhas.map((l) => (
                 <tr key={l.rotulo} className="border-b border-border/60 align-top">

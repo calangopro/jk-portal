@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { lerLojasFisicas, lerOportunidades } from "@/lib/clientes/dados";
 import { DIAS_DO_AVISO } from "@/lib/clientes/oportunidades";
 import { contaDoMes } from "@/lib/custos/conta";
-import { lerDespesas } from "@/lib/custos/dados";
+import { lerCustoDeFabrica, lerDespesas, linhaDaOperacaoDoSite } from "@/lib/custos/dados";
 import { lerFilaDaFabrica } from "@/lib/fabrica/dados";
 import { DIAS_DE_ATRASO, diasEntreDatas, tomDaEspera } from "@/lib/fabrica/etapas";
 import { PRAZOS_DA_KOMMO, sinaisDaKommo, type AlertasDaKommo } from "@/lib/kommo/funil";
@@ -136,7 +136,9 @@ const contaDeCustos = cache(async () => {
   if (!todas || !doMes) return null;
   const { hoje } = datas();
   // Só o setor e-commerce: o custo da fábrica é das peças, dividido por todas as lojas (cartão 93).
-  const lista = doEcommerce(todas, hoje);
+  const operacao = linhaDaOperacaoDoSite(await lerCustoDeFabrica(await db(), hoje).catch(() => null));
+  // Mais a parte do site na operação compartilhada da fábrica (expedição, escritório), como custo fixo (cartão 94).
+  const lista = [...doEcommerce(todas, hoje), ...(operacao ? [operacao] : [])];
   // A mesma conta da tela de custos: com gasto de anúncio lançado, ele entra no lugar da estimativa.
   const conta = contaDoMes({
     despesas: lista,

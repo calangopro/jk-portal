@@ -5,7 +5,7 @@ import { calcularCpaIdeal, calcularMedias, type CpaIdeal, type Medias } from "@/
 import { custoDoProduto, type CustoGravado, type Familia, type Material, type Parametros } from "@/lib/margem/calculo";
 import { lerFamilias, lerParametros } from "@/lib/margem/dados";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { lerCustoDeFabrica } from "@/lib/custos/dados";
+import { lerCustoDeFabrica, linhaDaOperacaoDoSite } from "@/lib/custos/dados";
 import { vigenteEm } from "@/lib/custos/fabrica";
 import { mediaDasCascatas, montarCascata, type Cascata, type EntradaDaCascata, type MediasParaCascata, type TipoDaLinha } from "./cascata";
 import { diasEntre, hojeEmSaoPaulo, somarDias } from "./periodo";
@@ -169,15 +169,17 @@ async function carregarPeriodo(db: SupabaseClient, de: string, ate: string): Pro
   }
   const gastoTotal = (gasto.data ?? []).reduce((s, l) => s + (num((l as Cru).gasto) ?? 0), 0);
 
+  // A parte do site na operação compartilhada da fábrica (expedição, escritório) é custo fixo do e-commerce (cartão 94).
+  const operacao = linhaDaOperacaoDoSite(await lerCustoDeFabrica(db, ate).catch(() => null));
   const medias = calcularMedias({
-    despesas: ((despesas.data ?? []) as Cru[]).filter((d) => vigenteEm({ ativo: true, vigenteDe: (d.vigente_de as string | null) ?? null, vigenteAte: (d.vigente_ate as string | null) ?? null }, ate)).map((d) => ({
+    despesas: [...(operacao ? [operacao] : []), ...((despesas.data ?? []) as Cru[]).filter((d) => vigenteEm({ ativo: true, vigenteDe: (d.vigente_de as string | null) ?? null, vigenteAte: (d.vigente_ate as string | null) ?? null }, ate)).map((d) => ({
       nome: String(d.nome ?? ""),
       categoria: String(d.categoria ?? ""),
-      tipo: d.tipo === "por_pedido" ? "por_pedido" : "mensal",
+      tipo: (d.tipo === "por_pedido" ? "por_pedido" : "mensal") as "por_pedido" | "mensal",
       valor: num(d.valor) ?? 0,
       ativo: d.ativo !== false,
       confirmado: Boolean(d.confirmado),
-    })),
+    }))],
     dias: diasEntre(de, ate).length,
     vendas: pedidos.length,
     faturamento,

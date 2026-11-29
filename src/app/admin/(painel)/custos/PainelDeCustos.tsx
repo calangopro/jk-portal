@@ -93,6 +93,13 @@ function Formulario({ d, acao, setor }: { d?: Despesa; acao: Acao; setor?: Setor
         </select>
       </div>
       <div>
+        <label className={rotulo} htmlFor={`rateio-${id}`}>Na fábrica, como se divide</label>
+        <select id={`rateio-${id}`} name="rateio" defaultValue={d?.rateio ?? "peca"} className={campo}>
+          <option value="peca">Por peça (produção, aluguel): entra no custo de cada produto</option>
+          <option value="proporcional">Proporcional (expedição, escritório): o site paga a parte dele no custo fixo</option>
+        </select>
+      </div>
+      <div>
         <label className={rotulo} htmlFor={`categoria-${id}`}>Grupo</label>
         <select id={`categoria-${id}`} name="categoria" defaultValue={d?.categoria ?? "outros"} className={campo}>
           {CATEGORIAS.map((c) => <option key={c.chave} value={c.chave}>{c.nome}</option>)}
@@ -144,6 +151,11 @@ function Linha({ d, acoes, unidade }: { d: Despesa; acoes?: AcoesDeCustos; unida
         >
           {d.confirmado ? "Valor exato" : "Estimativa"}
         </span>
+        {d.setor === "fabrica" ? (
+          <span className="rounded-full bg-ink/[0.06] px-2 py-0.5 text-[0.68rem] font-semibold text-ink">
+            {d.rateio === "proporcional" ? "Proporcional ao site" : "Por peça"}
+          </span>
+        ) : null}
         {textoDaVigencia(d) ? (
           <span className="rounded-full bg-ink/[0.06] px-2 py-0.5 text-[0.68rem] font-semibold text-ink">{textoDaVigencia(d)}</span>
         ) : null}
@@ -229,7 +241,10 @@ export function PainelDeCustos({
   const mesDeHoje = hoje.slice(0, 7);
   // O e-commerce é a conta da loja online: só o setor dele, e só o que vale neste mês.
   const doSite = doEcommerce(todas, mesDeHoje);
-  const t = somarDespesas(doSite);
+  // A parte do site na operação compartilhada da fábrica entra no custo fixo do e-commerce (cartão 94).
+  const operacaoDoSite = fabrica?.doSiteNoMes ?? 0;
+  const t0 = somarDespesas(doSite);
+  const t = { ...t0, mensal: Math.round((t0.mensal + operacaoDoSite) * 100) / 100 };
   const mensais = doSite.filter((d) => d.tipo === "mensal");
   const porPedido = doSite.filter((d) => d.tipo === "por_pedido");
   const daFabrica = todas.filter((d) => d.setor === "fabrica" && d.tipo === "mensal" && vigenteEm(d, mesDeHoje));
@@ -239,7 +254,7 @@ export function PainelDeCustos({
 
   const dia = mes ? Number(mes.hoje.slice(8, 10)) : 0;
   const conta = mes
-    ? contaDoMes({ despesas: doSite, hoje: mes.hoje, diasNoMes: mes.diasNoMes, pedidosPagos: mes.pedidosPagos, anuncioReal: mes.anuncio })
+    ? contaDoMes({ despesas: [...doSite, ...(operacaoDoSite ? [{ tipo: "mensal" as const, categoria: "pessoal", valor: operacaoDoSite, ativo: true }] : [])], hoje: mes.hoje, diasNoMes: mes.diasNoMes, pedidosPagos: mes.pedidosPagos, anuncioReal: mes.anuncio })
     : null;
   const embalagemAteHoje = conta?.porPedidoAteHoje ?? 0;
   const custoAteHoje = conta?.total ?? 0;
@@ -282,7 +297,7 @@ export function PainelDeCustos({
             <p className="mt-1 max-w-3xl text-xs text-muted">O custo fixo da loja online: o que ela paga todo mês, vendendo ou não, mais a embalagem de cada pedido.</p>
 
             <div className="mt-4 grid grid-cols-2 gap-3 sm:gap-5 xl:grid-cols-4">
-              <Cartao Icone={Wallet} rotulo="Todo mês" apoio={`${mensais.length} custos, ${reais(t.mensal / 30)} por dia`}>
+              <Cartao Icone={Wallet} rotulo="Todo mês" apoio={operacaoDoSite ? `${mensais.length} custos mais ${reais(operacaoDoSite)} da operação compartilhada` : `${mensais.length} custos, ${reais(t.mensal / 30)} por dia`}>
                 <Dinheiro valor={t.mensal} />
               </Cartao>
               <Cartao Icone={Package} rotulo="A cada pedido" apoio={`${porPedido.length} itens de embalagem e garantia`}>
@@ -358,8 +373,9 @@ export function PainelDeCustos({
               <Factory size={18} className="text-brand-nav" aria-hidden /> {NOME_DO_SETOR.fabrica}
             </h2>
             <p className="mt-1 max-w-3xl text-xs text-muted">
-              A operação que atende todas as lojas: produção, expedição, escritório e o aluguel da fábrica. O custo do mês é dividido pelas peças
-              que a fábrica produz (média dos últimos meses fechados), e cada produto carrega o das peças dele. O site paga só pelas peças que usa.
+              A operação que atende todas as lojas. Produção e aluguel são divididos pelas peças que a fábrica produz (média dos últimos meses
+              fechados), e cada produto carrega o das peças dele. Expedição, motoboy e escritório não são peça: o e-commerce paga a parte dele
+              (a fração das peças do site) no custo fixo.
             </p>
 
             <div className="mt-4 grid grid-cols-2 gap-3 sm:gap-5 xl:grid-cols-4">
@@ -369,13 +385,13 @@ export function PainelDeCustos({
               <Cartao Icone={Factory} rotulo="Peças por mês" apoio={fabrica?.meses.length ? `média de ${fabrica.meses.map(mesCurto).join(", ").replace(/\/\d{4}/g, "")}` : "falta lançar a produção"}>
                 <span className="numeros text-3xl font-semibold text-ink">{fabrica?.pecasMes?.toLocaleString("pt-BR") ?? "sem dado"}</span>
               </Cartao>
-              <Cartao Icone={Package} rotulo="Custo de fábrica por peça" apoio="entra no custo de cada produto, vezes as peças dele">
+              <Cartao Icone={Package} rotulo="Custo de fábrica por peça" apoio={fabrica ? `produção e aluguel (${reais(fabrica.custoDePeca)} por mês), vezes as peças de cada produto` : "entra no custo de cada produto, vezes as peças dele"}>
                 {fabrica?.porPeca != null ? <Dinheiro valor={fabrica.porPeca} /> : <span className="text-sm text-muted">sem dado</span>}
               </Cartao>
               <Cartao
                 Icone={ShoppingBag}
-                rotulo="Parte do site"
-                apoio={fabrica?.parteDoSite != null ? `${Math.round(fabrica.parteDoSite * 100)}% das peças produzidas` : "falta lançar a produção"}
+                rotulo="Parte do site na operação"
+                apoio={fabrica?.parteDoSite != null ? `${Math.round(fabrica.parteDoSite * 100)}% de ${reais(fabrica.custoProporcional)} (expedição, escritório), no custo fixo do e-commerce` : "falta lançar a produção"}
               >
                 {fabrica?.doSiteNoMes != null ? <Dinheiro valor={fabrica.doSiteNoMes} /> : <span className="text-sm text-muted">sem dado</span>}
               </Cartao>

@@ -107,7 +107,9 @@ export async function abrirProdutoNaMargem(p: { id: string; nome: string; preco:
     const c = porProduto[p.id];
     if (!c) return { ok: false, erro: "Produto não encontrado." };
     const cheio = p.precoAntes ?? p.preco;
-    return { ok: true, margem: paraMargemNaLista(c), conta: c.custo !== null && cheio ? contaDoPreco(cheio, c.custo, efetivos) : null };
+    // A conta aberta é no preço que o cliente paga hoje (cartão 94).
+    const hoje = p.preco ?? cheio;
+    return { ok: true, margem: paraMargemNaLista(c), conta: c.custo !== null && hoje ? contaDoPreco(hoje, c.custo, efetivos) : null };
   } catch (e) {
     return { ok: false, erro: e instanceof Error ? e.message : "Algo deu errado." };
   }
