@@ -6,10 +6,9 @@
  * que lê a chegada (`canalDaOrigem` e `MIDIA_PAGA`). Mudou a regra de lá e o
  * padrão daqui deixou de casar: o teste quebra.
  *
- * Por que nome E número em campanha, conjunto e anúncio: a conta de origem
- * (`origem_resolvida`, 0112) liga a venda ao anúncio pelo número quando ele
- * vem e pelo nome quando não vem. Com os dois, a ligação não depende de
- * ninguém renomear nada, e o GA4 continua mostrando um nome legível.
+ * Por que o NÚMERO em todo nível: a conta de origem (`origem_resolvida`, 0112)
+ * liga a venda ao anúncio pelo número, que não muda quando alguém renomeia. O
+ * nome só vai no anúncio, que é curto; ver `PARAMETROS_DO_META`.
  *
  * Arquivo puro, sem `@/`: roda no teste `npm run verificar:pedidos`.
  */
@@ -28,14 +27,15 @@ export type PadraoDeAnuncio = {
  * vira `ig`, `fb`, `msg` ou `an`, o que separa Instagram de Facebook sem
  * campanha duplicada.
  *
- * A ORDEM importa (visto em 28/11/2026): com a barra, o Meta codifica os nomes
- * duas vezes, o endereço fica três vezes maior e chega CORTADO. Com a ordem
- * antiga (campanha, conjunto, anúncio) o conjunto chegava pela metade e o
- * anúncio não chegava. Por isso: o anúncio primeiro, e o NÚMERO antes do nome
- * em cada parâmetro. Se cortar, perde-se o fim de um nome, nunca um número.
+ * Por que assim (medido em 28/11/2026): com a barra, o Meta codifica os nomes
+ * duas vezes, o endereço fica três vezes maior e chega CORTADO. Com nome e
+ * número em tudo, o nome da campanha (o último) chegava pela metade. Então: o
+ * anúncio vem primeiro, com número e nome (o nome do anúncio é curto e é o que
+ * se quer ler no GA4), e o conjunto e a campanha vão só com o NÚMERO. O painel
+ * acha os nomes pelo número (`anuncios_itens`), e nada chega cortado.
  */
 export const PARAMETROS_DO_META =
-  "utm_source={{site_source_name}}&utm_medium=paid&utm_id={{campaign.id}}&utm_content={{ad.id}}|{{ad.name}}&utm_term={{adset.id}}|{{adset.name}}&utm_campaign={{campaign.id}}|{{campaign.name}}";
+  "utm_source={{site_source_name}}&utm_medium=paid&utm_id={{campaign.id}}&utm_content={{ad.id}}|{{ad.name}}&utm_term={{adset.id}}&utm_campaign={{campaign.id}}";
 
 /**
  * Google Ads: vai em "Sufixo do URL final", no nível da CONTA (vale para toda
