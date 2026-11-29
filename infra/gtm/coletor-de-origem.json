@@ -29,7 +29,7 @@
           {
             "type": "TEMPLATE",
             "key": "html",
-            "value": "<script async src=\"/guias/o.js?v=2\"></script>"
+            "value": "<script async src=\"/guias/o.js?v=3\"></script>"
           },
           {
             "type": "BOOLEAN",

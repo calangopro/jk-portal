@@ -35,7 +35,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 
-const LIMITE = 4096;
+const LIMITE = 10000;
 
 export async function POST(request: NextRequest) {
   const vazio = () => new NextResponse(null, { status: 204, headers: { "cache-control": "no-store" } });

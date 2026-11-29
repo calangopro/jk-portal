@@ -102,7 +102,9 @@
       if (s) guardar("jk_s", s);
       if (p) guardar("jk_p", p);
       enviar({
-        u: location.href.slice(0, 1800),
+        // 6000, não 1800: o Meta codifica os nomes duas vezes na UTM nome|número, e com o fbclid o endereço
+        // passava de 1800 e perdia o utm_content (o anúncio). Visto em 28/11/2026.
+        u: location.href.slice(0, 6000),
         r: (document.referrer || "").slice(0, 500),
         s: s || undefined,
         p: p || undefined,

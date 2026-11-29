@@ -20,7 +20,7 @@ import { isProduction } from "@/lib/seo/site";
  * esperar o prazo do cache. A etiqueta do GTM usa o MESMO número: mudou aqui,
  * muda lá (`infra/gtm/README.md`).
  */
-export const VERSAO_DO_COLETOR = 2;
+export const VERSAO_DO_COLETOR = 3;
 
 export function Coletor() {
   if (!isProduction()) return null;
