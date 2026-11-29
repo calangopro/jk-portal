@@ -6,6 +6,7 @@ import {
   ArrowDown, ArrowUp, ChevronDown, ChevronRight, Circle, CircleAlert, CircleCheck, MessageCircle, Minus, Pause, Search, Store,
   TriangleAlert, Wrench, X,
 } from "lucide-react";
+import { IMPOSTO_DA_FATURA } from "@/lib/painel/premissas";
 import { COR_DO_TOM } from "@/lib/painel/tons";
 import type { Nivel, Objetivo, Veredito } from "@/lib/trafego/diagnostico";
 import {
@@ -137,7 +138,7 @@ function colunasDa(plataforma: "meta" | "google"): Colunas {
     { chave: "valor", nome: `Venda (${p})`, dica: `O que o ${p} diz que vendeu. Conta pedido criado, não só o pago` },
     { chave: "lojaValor", nome: "Venda (UTM)", dica: "O valor dos pedidos PAGOS da loja ligados a este item pela UTM" },
     { chave: "retorno", nome: `Volta (${p})`, dica: `Venda que o ${p} informa por real gasto. A cor compara com a média da conta` },
-    { chave: "voltaDaLoja", nome: "Volta (UTM)", dica: "Venda paga da loja, pela UTM, por real gasto. Verde do empate para cima, vermelho abaixo de 1" },
+    { chave: "voltaDaLoja", nome: "Volta (UTM)", dica: "Venda paga da loja, pela UTM, por real pago (no Meta, com o imposto da fatura). Verde do empate para cima, vermelho abaixo de 1" },
     ...whats,
     { chave: "checkouts", nome: "Checkout", dica: "Quantas vezes começaram a compra" },
     { chave: "cliques", nome: "Cliques", dica: "Cliques no link do anúncio" },
@@ -580,7 +581,7 @@ export function TabelaDeAnuncios({
                   <td className="whitespace-nowrap px-2 py-2.5 text-right">{total.valor > 0 ? reaisCurto(total.valor) : VAZIO}</td>
                   <td className="whitespace-nowrap px-2 py-2.5 text-right">{total.lojaValor > 0 ? reaisCurto(total.lojaValor) : VAZIO}</td>
                   <td className="whitespace-nowrap px-2 py-2.5 text-right">{total.valor > 0 && total.gasto > 0 ? vezes(total.valor / total.gasto) : VAZIO}</td>
-                  <td className="whitespace-nowrap px-2 py-2.5 text-right">{total.lojaValor > 0 && total.gasto > 0 ? vezes(total.lojaValor / total.gasto) : VAZIO}</td>
+                  <td className="whitespace-nowrap px-2 py-2.5 text-right">{total.lojaValor > 0 && total.gasto > 0 ? vezes(total.lojaValor / (total.gasto * (1 + (IMPOSTO_DA_FATURA[plataforma] ?? 0)))) : VAZIO}</td>
                   {comWhats ? (
                     <>
                       <td className="whitespace-nowrap px-2 py-2.5 text-right">{inteiro(total.whatsConversas)} <span className="text-[0.68rem] font-normal text-muted">{total.whatsConversas === 1 ? "conversa" : "conversas"}</span></td>

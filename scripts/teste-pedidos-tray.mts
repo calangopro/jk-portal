@@ -367,6 +367,11 @@ console.log("\nTráfego");
   confere("venda sem etiqueta não entra em plataforma nenhuma", linhas.reduce((s, l) => s + l.faturamento, 0) === 6650);
   confere("plataforma sem gasto e sem venda fica de fora", !linhas.some((l) => l.plataforma === "outro") && linhas.length === 4);
   confere("ordem: quem mais gastou primeiro", linhas.map((l) => l.plataforma).join() === "google,meta,pinterest,tiktok");
+  // Cartão 100: com o imposto da fatura, a volta e o gasto por pedido saem do que a JK paga; o gasto do Gerenciador fica ao lado.
+  const comImposto = retornoPorPlataforma([{ plataforma: "meta", gasto: 1000 }, { plataforma: "google", gasto: 1500 }], canais, { meta: 0.138, google: 0 });
+  const meta = comImposto.find((l) => l.plataforma === "meta")!;
+  confere("imposto: o Meta paga 1.138 na fatura e a volta cai de 0,4 para 0,35", meta.gasto === 1000 && meta.gastoNaFatura === 1138 && meta.retorno === 0.35 && meta.custoPorPedido === 569, JSON.stringify(meta));
+  confere("imposto: o Google não muda", comImposto.find((l) => l.plataforma === "google")!.retorno === 4);
 
   const fatias = dividirPorDia(100, "2026-11-01", "2026-11-03");
   confere("100 em três dias: 33,33 + 33,33 + 33,34", fatias.map((f) => f.gasto).join() === "33.33,33.33,33.34" && fatias[2].dia === "2026-11-03");
@@ -1055,6 +1060,9 @@ console.log("\nTabela de campanhas e anúncios");
   ];
   const d = diagnosticar(itens, "meta");
   const linhas = achatar(d.campanhas, { "campanha:c1": { criados: 10, pagos: 8, valor: 4000 }, "anuncio:a1": { criados: 6, pagos: 5, valor: 2800 } });
+  const comImpostoNaLinha = achatar(d.campanhas, { "campanha:c1": { criados: 10, pagos: 8, valor: 4000 } }, {}, 0.138).find((l) => l.nivel === "campanha" && l.id === "c1")!;
+  const semImpostoNaLinha = linhas.find((l) => l.nivel === "campanha" && l.id === "c1")!;
+  confere("linha de campanha: a volta da loja divide pelo gasto com o imposto da fatura", comImpostoNaLinha.voltaDaLoja === Math.round((4000 / (semImpostoNaLinha.gasto * 1.138)) * 100) / 100 && comImpostoNaLinha.gasto === semImpostoNaLinha.gasto, JSON.stringify([comImpostoNaLinha.voltaDaLoja, semImpostoNaLinha.voltaDaLoja]));
 
   confere("a árvore vira uma linha por item, nos três níveis", linhas.length === 5 && linhas.filter((l) => l.nivel === "anuncio").length === 2);
   const a1 = linhas.find((l) => l.id === "a1")!;

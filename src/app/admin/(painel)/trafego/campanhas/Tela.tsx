@@ -227,7 +227,7 @@ export function TelaDeCampanhas({
   const crescer = (d?.achados ?? []).filter((a) => a.tipo === "crescer").slice(0, 5);
   const fator = d && d.totais.valor > 0 ? loja.valor / d.totais.valor : null;
 
-  const linhas = d ? achatar(d.campanhas, anotado?.itens ?? {}, plataforma === "meta" ? (whats?.itens ?? {}) : {}) : [];
+  const linhas = d ? achatar(d.campanhas, anotado?.itens ?? {}, plataforma === "meta" ? (whats?.itens ?? {}) : {}, IMPOSTO_DA_FATURA[plataforma] ?? 0) : [];
   // Pedidos pagos com clique em anúncio comprovado pela UTM: a soma das campanhas (cada pedido está em uma só).
   const utmPagos = linhas.filter((l) => l.nivel === "campanha").reduce((n, l) => n + (l.loja?.pagos ?? 0), 0);
   const gasto = d?.totais.gasto ?? 0;

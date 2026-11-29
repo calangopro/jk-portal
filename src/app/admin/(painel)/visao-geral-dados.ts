@@ -27,7 +27,7 @@ import { lerResumoDeVendas, ultimaImportacao } from "@/lib/vendas/dados";
 import { mediasDeHoje } from "@/lib/vendas/sobra";
 import type { Pendencia } from "@/lib/painel/conta-pendente";
 import { lerContaPendente } from "@/lib/painel/conta-pendente-dados";
-import { gastoComImposto } from "@/lib/painel/premissas";
+import { IMPOSTO_DA_FATURA, gastoComImposto } from "@/lib/painel/premissas";
 import { agruparPorCanal } from "@/lib/vendas/origem";
 import { hojeEmSaoPaulo, primeiroDoMes, somarDias } from "@/lib/vendas/periodo";
 import { lerResumoPorFora } from "@/lib/vendas/por-fora";
@@ -205,7 +205,7 @@ export const avisos = cache(async (): Promise<Sinal[]> => {
         recuperar: aRecuperar ? { clientes: aRecuperar.clientes, valor: Number(aRecuperar.valor) } : null,
         custos,
         meta,
-        anuncios: g ? { gasto: g.gasto, linhas: retornoPorPlataforma(g.por_plataforma, canaisDeAgora) } : null,
+        anuncios: g ? { gasto: gastoComImposto(g.por_plataforma), linhas: retornoPorPlataforma(g.por_plataforma, canaisDeAgora, IMPOSTO_DA_FATURA) } : null,
         horasDesdeALeitura: ultima ? (Date.now() - Date.parse(ultima.quando)) / 3_600_000 : null,
       })
     : aRecuperar && aRecuperar.clientes > 0
@@ -252,7 +252,7 @@ export const numerosDasSalas = cache(async (): Promise<NumerosDasSalas> => {
       apoio: `em ${mes}: ${doMes.totais.pagos} ${doMes.totais.pagos === 1 ? "pedido pago" : "pedidos pagos"} na loja online, mais a venda por fora`,
     };
   }
-  if (g) salas.trafego = { valor: dinheiro(g.gasto), apoio: `em anúncio nos últimos ${DIAS} dias` };
+  if (g) salas.trafego = { valor: dinheiro(gastoComImposto(g.por_plataforma)), apoio: `em anúncio nos últimos ${DIAS} dias, com o imposto da fatura do Meta` };
   if (m && !salas.vendas && totalDoMes(m) > 0) {
     salas.vendas = { valor: dinheiro(totalDoMes(m)), apoio: `vendidos por você em ${nomeDoMes(m.mes)}` };
   }

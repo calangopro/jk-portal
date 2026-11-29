@@ -273,14 +273,14 @@ export function calcularSinais(e: EntradaDosSinais): Sinal[] {
       if (l.situacao === "sem_venda") {
         s.push({
           chave: `anuncio-sem-venda-${l.plataforma}`, gravidade: "problema", peso: l.gasto,
-          titulo: `${l.nome}: ${reais(l.gasto)} em anúncio e nenhuma venda paga com a etiqueta`,
+          titulo: `${l.nome}: ${reais(l.gastoNaFatura ?? l.gasto)} em anúncio e nenhuma venda paga com a etiqueta`,
           texto: "Ou o anúncio não está vendendo, ou o link saiu sem etiqueta e a venda está caindo em \"Sem etiqueta\". Vale conferir os links antes de cortar a verba.",
           link: { href: "/admin/trafego", rotulo: "Abrir o tráfego" },
         });
       } else if (l.situacao === "prejuizo") {
         s.push({
-          chave: `anuncio-abaixo-de-1-${l.plataforma}`, gravidade: "problema", peso: l.gasto - l.faturamento,
-          titulo: `${l.nome} gastou ${reais(l.gasto)} e vendeu ${reais(l.faturamento)} com etiqueta`,
+          chave: `anuncio-abaixo-de-1-${l.plataforma}`, gravidade: "problema", peso: (l.gastoNaFatura ?? l.gasto) - l.faturamento,
+          titulo: `${l.nome} gastou ${reais(l.gastoNaFatura ?? l.gasto)}${(l.gastoNaFatura ?? l.gasto) > l.gasto ? " com o imposto da fatura" : ""} e vendeu ${reais(l.faturamento)} com etiqueta`,
           texto: `Cada R$ 1 de anúncio voltou ${reais(l.retorno ?? 0)} em venda paga. A conta só enxerga pedido com etiqueta, então o número real pode ser um pouco maior, mas está abaixo do que se gasta.`,
           link: { href: "/admin/trafego", rotulo: "Abrir o tráfego" },
         });

@@ -3,7 +3,7 @@ import { ArrowRight, CircleAlert, CircleCheck, Megaphone, Minus, Scale, Tag, Tre
 import type { LucideIcon } from "lucide-react";
 import type { TrafegoDaTela } from "@/lib/trafego/dados";
 import type { Conexao } from "@/lib/trafego/plataformas";
-import { voltaParaEmpatar } from "@/lib/painel/premissas";
+import { gastoComImposto, voltaParaEmpatar } from "@/lib/painel/premissas";
 import { deOndeVemOEmpate, type ReguaDoAnuncio } from "@/lib/trafego/regua-texto";
 import { PLATAFORMAS, tomDaFaixaDeVolta, type LinhaDeRetorno } from "@/lib/trafego/retorno";
 import { diaCurto, type ChaveDePeriodo } from "@/lib/vendas/periodo";
@@ -128,14 +128,16 @@ export function TelaDeTrafego({
   regua?: ReguaDoAnuncio | null;
 }) {
   const total = gasto?.gasto ?? 0;
+  // O que a JK paga: o Meta soma o imposto da fatura ao gasto do Gerenciador. A volta e o empate saem deste (cartão 100).
+  const naFatura = gasto ? gastoComImposto(gasto.por_plataforma) : 0;
   const comEtiqueta = linhas.reduce((s, l) => s + l.faturamento, 0);
   const pedidos = linhas.reduce((s, l) => s + l.pedidos, 0);
   const d = gastoAnterior && gastoAnterior > 0 ? Math.round(((total - gastoAnterior) / gastoAnterior) * 100) : null;
   const diasSemGasto = porDia.length - (gasto?.dias_com_gasto ?? 0);
-  const maiorGasto = Math.max(...linhas.map((l) => l.gasto), 1);
+  const maiorGasto = Math.max(...linhas.map((l) => l.gastoNaFatura), 1);
   const tudo = vendaDaLoja + porFora;
   const empate = voltaParaEmpatar(regua?.margem);
-  const tons = tomDaFaixaDeVolta(total > 0 ? comEtiqueta / total : null, total > 0 ? tudo / total : null, empate);
+  const tons = tomDaFaixaDeVolta(naFatura > 0 ? comEtiqueta / naFatura : null, naFatura > 0 ? tudo / naFatura : null, empate);
   const empatePorExtenso = `empate em ${reais(empate)}, ${deOndeVemOEmpate(regua ?? null)}`;
 
   return (
@@ -172,11 +174,15 @@ export function TelaDeTrafego({
           <div className="mt-5 grid grid-cols-2 gap-3 sm:gap-5 xl:grid-cols-4">
             <Cartao
               Icone={Megaphone}
-              rotulo="Gasto em anúncio"
-              apoio={total === 0 ? "nada lançado neste período" : d === null ? `em ${gasto.dias_com_gasto} de ${porDia.length} dias` : `${d > 0 ? "+" : ""}${d}% ${comparacao}`}
+              rotulo="Gasto em anúncio, na fatura"
+              apoio={
+                total === 0
+                  ? "nada lançado neste período"
+                  : `${naFatura > total ? `${reais(total)} no Gerenciador, mais o imposto da fatura do Meta; ` : ""}${d === null ? `em ${gasto.dias_com_gasto} de ${porDia.length} dias` : `${d > 0 ? "+" : ""}${d}% ${comparacao}`}`
+              }
               serie={total > 0 ? porDia.map((p) => p.gasto) : undefined}
             >
-              <Dinheiro valor={total} />
+              <Dinheiro valor={naFatura} />
             </Cartao>
             <Cartao Icone={Tag} rotulo="Venda de anúncio" apoio={`${pedidos} ${pedidos === 1 ? "pedido pago" : "pedidos pagos"} com etiqueta de anúncio`}>
               <Dinheiro valor={comEtiqueta} />
@@ -188,7 +194,7 @@ export function TelaDeTrafego({
               aviso="Paga a conta mesmo no mínimo"
               apoio={`só a venda que chegou com etiqueta de anúncio; ${empatePorExtenso}`}
             >
-              {total > 0 ? <Dinheiro valor={comEtiqueta / total} /> : <span className="text-muted">Sem gasto</span>}
+              {naFatura > 0 ? <Dinheiro valor={comEtiqueta / naFatura} /> : <span className="text-muted">Sem gasto</span>}
             </Cartao>
             <Cartao
               Icone={Scale}
@@ -197,7 +203,7 @@ export function TelaDeTrafego({
               aviso={tons.maximo === "ruim" ? "Mesmo contando tudo, gastou mais do que vendeu" : "Mesmo contando tudo, não cobre a margem"}
               apoio="tudo o que a loja e os vendedores venderam"
             >
-              {total > 0 ? <Dinheiro valor={tudo / total} /> : <span className="text-muted">Sem gasto</span>}
+              {naFatura > 0 ? <Dinheiro valor={tudo / naFatura} /> : <span className="text-muted">Sem gasto</span>}
             </Cartao>
           </div>
 
@@ -229,7 +235,7 @@ export function TelaDeTrafego({
                         <s.Icone size={12} aria-hidden /> {s.nome}
                       </p>
                       <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-                        <div><dt className="text-[0.68rem] text-muted">Gasto</dt><dd className="numeros text-ink">{l.gasto > 0 ? reais(l.gasto) : "·"}</dd></div>
+                        <div><dt className="text-[0.68rem] text-muted">Gasto, na fatura</dt><dd className="numeros text-ink">{l.gastoNaFatura > 0 ? reais(l.gastoNaFatura) : "·"}</dd></div>
                         <div><dt className="text-[0.68rem] text-muted">Venda paga com etiqueta</dt><dd className="numeros text-ink">{reais(l.faturamento)} <span className="text-xs text-muted">({l.pedidos})</span></dd></div>
                         <div><dt className="text-[0.68rem] text-muted">Volta por R$ 1</dt><dd className="numeros font-semibold text-ink">{l.retorno === null ? "·" : reais(l.retorno)}</dd></div>
                         <div><dt className="text-[0.68rem] text-muted">Gasto por pedido</dt><dd className="numeros text-ink">{l.custoPorPedido === null ? "·" : reais(l.custoPorPedido)}</dd></div>
@@ -243,7 +249,7 @@ export function TelaDeTrafego({
                   <thead>
                     <tr className="border-b border-border text-left text-[0.68rem] uppercase tracking-wider text-muted">
                       <th scope="col" className="py-2 pr-4 font-semibold">Plataforma</th>
-                      <th scope="col" className="w-1/4 py-2 pr-4 font-semibold">Gasto</th>
+                      <th scope="col" className="w-1/4 py-2 pr-4 font-semibold">Gasto, na fatura</th>
                       <th scope="col" className="py-2 pr-4 text-right font-semibold">Venda paga com etiqueta</th>
                       <th scope="col" className="py-2 pr-4 text-right font-semibold">Pedidos</th>
                       <th scope="col" className="py-2 pr-4 text-right font-semibold">Volta por R$ 1</th>
@@ -268,10 +274,11 @@ export function TelaDeTrafego({
                             ) : null}
                           </td>
                           <td className="py-3 pr-4">
-                            <span className="numeros block text-sm text-ink">{l.gasto > 0 ? reais(l.gasto) : "·"}</span>
-                            {l.gasto > 0 ? (
+                            <span className="numeros block text-sm text-ink">{l.gastoNaFatura > 0 ? reais(l.gastoNaFatura) : "·"}</span>
+                            {l.gastoNaFatura > l.gasto ? <span className="block text-[0.68rem] text-muted">{reais(l.gasto)} no Gerenciador</span> : null}
+                            {l.gastoNaFatura > 0 ? (
                               <span className="mt-1 block h-2 rounded-full bg-border/60">
-                                <span className="block h-2 rounded-full" style={{ width: `${Math.max((l.gasto / maiorGasto) * 100, 1)}%`, background: GASTO }} />
+                                <span className="block h-2 rounded-full" style={{ width: `${Math.max((l.gastoNaFatura / maiorGasto) * 100, 1)}%`, background: GASTO }} />
                               </span>
                             ) : null}
                           </td>
@@ -330,7 +337,8 @@ export function TelaDeTrafego({
         <p className="mt-1 max-w-3xl text-xs leading-relaxed text-muted">
           Para plataforma que ainda não está ligada, ou que não tem leitura automática (Pinterest, TikTok). Para um dia
           só, preencha só o primeiro dia. Para o total de um período (a fatura do mês, por exemplo), preencha os dois: o
-          valor é dividido por igual entre os dias. Lançar de novo o mesmo dia troca o valor, não soma.
+          valor é dividido por igual entre os dias. Lançar de novo o mesmo dia troca o valor, não soma. No Meta, lance o
+          valor do Gerenciador, sem o imposto da fatura: o painel soma o imposto sozinho.
         </p>
         <form action={acao} className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr_auto] lg:items-end">
           <div>
@@ -340,7 +348,7 @@ export function TelaDeTrafego({
             </select>
           </div>
           <div>
-            <label className={rotulo} htmlFor="gasto-valor">Valor gasto</label>
+            <label className={rotulo} htmlFor="gasto-valor">Valor gasto, sem o imposto da fatura</label>
             <input id="gasto-valor" name="valor" required inputMode="decimal" pattern="[0-9.,]+" placeholder="0,00" className={`${campo} numeros`} />
           </div>
           <div>
