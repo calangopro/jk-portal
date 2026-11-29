@@ -17,6 +17,7 @@ import {
   chaveDaFamilia,
   comBrindeGratis,
   custoDoProduto,
+  lerOpcoesDoItem,
   metaDeAnuncio,
   descontoMaximo,
   limiteDeAnuncio,
@@ -540,6 +541,31 @@ if (real) {
   confere("sem meta gravada, não há conta da meta", metaDeAnuncio(400, 150, { ...Q, anuncioMeta: null }) === null);
   const caro = metaDeAnuncio(400, 330, Q)!;
   confere("custo alto: a meta não cabe", caro.cabe === false, JSON.stringify(caro));
+}
+
+// 5h. As opções escolhidas no item do pedido (cartão 102).
+{
+  const forever = lerOpcoesDoItem("Numeração - Aro 01: 17<br />Numeração - Aro 02: 17<br />Escolha seu Anel: 4. Anel Forever<br />Escolha a sua caixinha: 1. Caixinha Padrão<br />");
+  confere("lê o solitário com nome escolhido", typeof forever.anel === "object" && forever.anel?.nome === "forever" && forever.caixinhaEspecial === null, JSON.stringify(forever));
+  const nao = lerOpcoesDoItem("Numeração: 22<br />Escolha seu Anel: 1. Não quero Anel<br />Escolha a sua caixinha: 7. Caixinha de Madeira<br />");
+  confere("lê Não quero anel e a caixinha especial", nao.anel === "nenhum" && nao.caixinhaEspecial === "Caixinha de Madeira", JSON.stringify(nao));
+  confere("Ivy (Brinde) e semijoia contam como brinde", lerOpcoesDoItem("Escolha seu Anel: 2. Anel Ivy (Brinde)<br />").anel === "brinde" && lerOpcoesDoItem("Escolha seu Anel: 3. Anel Semijoia Love<br />").anel === "brinde");
+  confere("Mônaco sai sem acento", (lerOpcoesDoItem("Escolha seu Anel: 8. Anel Mônaco<br />").anel as { nome: string }).nome === "monaco");
+  confere("sem info, nada muda", lerOpcoesDoItem(null).anel === null && lerOpcoesDoItem("").caixinhaEspecial === null);
+
+  const R: RegrasDeCusto = { ...REGRAS_VAZIAS, gramasPorMm: { ...REGRAS_VAZIAS.gramasPorMm, prata_950: { alianca: 0.8, anel: null } }, brinde: 25, caixinha: 17, solitarioLarguraMm: 2, solitarioPedra: 1, folga: null };
+  const Q: Parametros = { ...P, cotacaoPrata: 15, prataGramasPorMm: null, prataResto: null, regras: R, fabricaPorPeca: 30 };
+  const nome = "Par de Alianças de Namoro Grace em Prata 950 2mm + Anel Solitário Brinde";
+  const base = custoDoProduto(null, new Map(), Q, nome);
+  const comForever = custoDoProduto(null, new Map(), Q, nome, null, forever);
+  // Forever: 2 mm x 0,8 g x R$ 15 = R$ 24 + pedra R$ 1 + fábrica R$ 30 = R$ 55, no lugar dos R$ 25 do brinde.
+  confere("Forever escolhido custa o solitário com nome, não o brinde", perto(comForever.valor! - base.valor!, 55 - 25, 0.01), `${base.valor} ${comForever.valor}`);
+  const semAnel = custoDoProduto(null, new Map(), Q, nome, null, { anel: "nenhum", anelTexto: "Não quero Anel", caixinhaEspecial: null });
+  confere("Não quero anel tira o brinde", perto(base.valor! - semAnel.valor!, 25, 0.01) && (semAnel.detalhe ?? "").includes("sem anel"), semAnel.detalhe ?? "");
+  const madeiraSemRegra = custoDoProduto(null, new Map(), Q, nome, null, nao);
+  confere("caixinha especial sem regra conta a padrão e avisa", (madeiraSemRegra.detalhe ?? "").includes("contou a padrão"), madeiraSemRegra.detalhe ?? "");
+  const madeira = custoDoProduto(null, new Map(), { ...Q, regras: { ...R, caixinhaEspecial: 40 } }, nome, null, nao);
+  confere("caixinha especial com regra custa a dela", perto(madeira.valor! - semAnel.valor!, 40 - 17, 0.01), `${semAnel.valor} ${madeira.valor}`);
 }
 
 if (falhas) {
