@@ -223,3 +223,18 @@ pulseiras 13, gargantilhas 13, brincos, tornozeleiras). Com o filtro só no
 Meta (calangopro/jk-portal#194), o arquivo do Google ficou com os mesmos 953
 códigos do n8n. O endereço antigo está em `site_settings`, chave
 `google:merchant_antes_da_virada`.
+
+## 8. O dia seguinte (29/11, 20h50)
+
+| O que | 28/11, antes | 29/11, depois |
+|---|---|---|
+| Purchase por pedido criado (Meta) | 1,6 (537 para 336) | 1,0: 9 pedidos, 9 Purchase do servidor, cada uma com o mesmo `pedido-N` do navegador |
+| CompraPaga (Meta) | nenhuma | 7, uma por pedido pago |
+| Desduplicação da Compra | sem como desduplicar (número aleatório da Tray) | "Atende às boas práticas", 89% de cobertura pela identificação do evento (print `11`) |
+| Qualidade da Compra | 9,1 | 9,3 |
+| Compra paga no Google | não existia | 30 confirmadas, 1 na fila |
+| Cancelados contados no Google | todos | 25 retirados; 170 o Google nem tinha contado |
+| Catálogo do Meta | 2 fontes da Tray | 1 fonte, a do painel, 709 produtos, lida de hora em hora sem erro |
+| Merchant | feed do n8n da Conversity | feed do painel, 953 produtos, 984 aprovados (igual) |
+| Chegadas pagas do Meta nas últimas 6 h com os três números | quase nenhuma (só nomes) | 211 de 285 (74%); o resto é dos 6 anúncios que não aceitaram a mudança (Direct Sales $120 e Reels) |
+| Chegadas do Google com UTM | 0 | 214 de 235 (91%); as 19 sem UTM entram em `/` e `/lojas-fisicas` |
