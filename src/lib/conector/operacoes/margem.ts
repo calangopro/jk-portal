@@ -78,11 +78,11 @@ export const OPERACOES_MARGEM = [
     nome: "margem.precos",
     resumo: "O veredito de preço de cada produto: barato, bom, ideal ou caro, contra a margem ideal, com o preço que daria a margem ideal.",
     detalhe:
-      "margem: fração antes do anúncio (preço menos taxa, imposto, peças, frete e embalagem, sobre o preço), no preço cheio. " +
-      "alvo.alvo é a margem ideal: a margem mínima dos parâmetros ou, sem ela, a sugestão do painel (a margem do meio dos produtos com custo, pesada pela raiz das vendas). " +
-      "alvo.piso_do_anuncio: parte do faturamento de 30 dias que foi para anúncio; produto com margem abaixo disso vem com nao_paga_anuncio. " +
-      "alvo.para_pagar_tudo: anúncio mais custo fixo, só referência. Faixas: barato abaixo de alvo menos 8 pontos, bom até 2 abaixo, ideal até 8 acima, caro acima. " +
-      "preco_ideal em ,90; diferenca positiva é subir, negativa é quanto dá para baixar. Produto sem custo não entra (conta em sem_custo). Valores em reais.",
+      "margem: fração DEPOIS do anúncio, no preço cheio: preço menos peças, taxa, imposto, frete, embalagem e anúncio médio (alvo.anuncio, a parte do faturamento de 30 dias que foi para anúncio), sobre o preço. É o que paga o custo fixo e vira lucro. " +
+      "alvo.alvo é a margem ideal: a margem mínima dos parâmetros ou, sem ela, a sugestão do painel (alvo.sugestao: a margem do meio dos produtos com custo, pesada pela raiz das vendas). " +
+      "nao_paga_anuncio: margem negativa, a venda não paga nem o anúncio médio. alvo.equilibrio: custo fixo sobre o faturamento, a margem que pagaria o fixo inteiro no volume de hoje, só referência. " +
+      "Faixas: barato abaixo de alvo menos 8 pontos, bom até 2 abaixo, ideal até 8 acima, caro acima. " +
+      "preco_ideal em ,90, contando peça, taxa, imposto, frete, embalagem e anúncio (o custo fixo não entra no preço de uma peça); diferenca positiva é subir, negativa é quanto dá para baixar. Produto sem custo não entra (conta em sem_custo). Valores em reais.",
     entrada: z.object({
       veredito: z.enum(VEREDITOS).optional().describe("Só os produtos com este veredito."),
       produto: z.string().max(60).optional().describe("Código da Tray ou nome (parte do nome serve)."),
@@ -91,7 +91,7 @@ export const OPERACOES_MARGEM = [
       quantos: z.number().int().min(1).max(200).default(30),
     }),
     retorno:
-      "{ alvo: { alvo, origem, piso_do_anuncio, para_pagar_tudo }; resumo: Record<'barato'|'bom'|'ideal'|'caro'|'prejuizo', { produtos, vendidos }>; itens: Array<{ produto, nome, categoria, preco_cheio, preco_hoje, margem, margem_hoje, veredito, nao_paga_anuncio, preco_ideal, diferenca, vendidos, painel }>; sem_custo: number }",
+      "{ alvo: { alvo, origem, sugestao, anuncio, equilibrio }; resumo: Record<'barato'|'bom'|'ideal'|'caro'|'prejuizo', { produtos, vendidos }>; itens: Array<{ produto, nome, categoria, preco_cheio, preco_hoje, margem, margem_hoje, veredito, nao_paga_anuncio, preco_ideal, diferenca, vendidos, painel }>; sem_custo: number }",
     risco: "leitura",
     soAdmin: true,
     async executar(a, ctx) {
@@ -112,7 +112,7 @@ export const OPERACOES_MARGEM = [
       }[a.ordem];
       const fr = (f: number | null) => (f === null ? null : Math.round(f * 1000) / 1000);
       return {
-        alvo: { alvo: r.alvo.alvo, origem: r.alvo.origem, piso_do_anuncio: fr(r.alvo.pisoDoAnuncio), para_pagar_tudo: fr(r.alvo.paraPagarTudo) },
+        alvo: { alvo: r.alvo.alvo, origem: r.alvo.origem, sugestao: r.alvo.sugestao, anuncio: fr(r.alvo.anuncio), equilibrio: fr(r.alvo.equilibrio) },
         resumo: r.resumo,
         itens: escolhidos.sort(ordem).slice(0, a.quantos).map((i) => ({
           produto: i.codigo,

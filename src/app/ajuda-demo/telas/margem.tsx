@@ -49,15 +49,35 @@ const demo: Demo = {
         { codigo: "2", nome: "Par de alianças Exemplo Dois", direita: "25% de desconto hoje, máximo 20%. Margem hoje 25%" },
       ] }}
       abaixo={{ n: 1, linhas: [{ codigo: "3", nome: "Anel Exemplo", direita: "Margem 20% (R$ 200,00)" }] }}
+      exemplo={{
+        produto: {
+          margem: {
+            custo: 110.55, detalhe: "4,57 g x R$ 15,00 (peso do produto) + R$ 25,00 de brinde + R$ 17,00 de caixinha", falta: null,
+            reais: 160.2, fracao: 0.356, descontoMaximo: 0.08, abaixo: false, descontoHoje: 0.11, fracaoHoje: 0.3, hojePassa: false,
+            cpaMaximo: 160, cpaEmpate: 263.7, roasMinimo: 2.8, material: "prata_950", familia: null, gramas: 4.57, resto: null, custoFixo: null,
+          },
+          conta: {
+            linhas: [
+              { rotulo: "Peças", reais: 110.55, explica: "O custo de produção: metal, pedras, brinde e caixinha" },
+              { rotulo: "Taxa do cartão e Pix", reais: 16.73, explica: "3,5% do preço mais R$ 0,99 por venda" },
+              { rotulo: "Imposto", reais: 26.99, explica: "6,0% do preço" },
+              { rotulo: "Frete", reais: 20, explica: "O que a JK paga de frete por venda, em média, já descontado o que o cliente paga" },
+              { rotulo: "Embalagem", reais: 10, explica: "Média por venda" },
+              { rotulo: "Anúncio", reais: 103.48, explica: "23,0% do preço: a parte do faturamento dos últimos 30 dias que foi para anúncio" },
+            ],
+            margem: { reais: 162.15, fracao: 0.36 },
+          },
+        },
+      }}
       precos={{
-        alvo: { alvo: 0.55, origem: "catalogo", pisoDoAnuncio: 0.23, paraPagarTudo: 0.67, vendasNaSugestao: 1200 },
+        alvo: { alvo: 0.35, origem: "catalogo", sugestao: 0.35, anuncio: 0.23, equilibrio: 0.44, vendasNaSugestao: 1200 },
         resumo: { barato: { produtos: 1, vendidos: 300 }, bom: { produtos: 1, vendidos: 60 }, ideal: { produtos: 1, vendidos: 800 }, caro: { produtos: 1, vendidos: 6 }, prejuizo: { produtos: 0, vendidos: 0 } },
         semCusto: 20,
         itens: [
-          { codigo: "10", nome: "Par de alianças Exemplo em Prata 950 3mm + Anel Solitário Brinde", vendidos: 800, precoCheio: 449.9, precoHoje: 399.9, margem: 0.59, margemHoje: 0.54, veredito: "ideal", prejuizo: false, precoIdeal: 399.9, diferenca: -50 },
-          { codigo: "11", nome: "Par de alianças Exemplo em Prata 950 2mm + Anel Solitário Brinde", vendidos: 300, precoCheio: 199.9, precoHoje: null, margem: 0.37, margemHoje: null, veredito: "barato", prejuizo: false, precoIdeal: 279.9, diferenca: 80 },
-          { codigo: "12", nome: "Par de alianças Exemplo em Prata 950 4mm + Anel Solitário Brinde", vendidos: 60, precoCheio: 319.9, precoHoje: null, margem: 0.5, margemHoje: null, veredito: "bom", prejuizo: false, precoIdeal: 349.9, diferenca: 30 },
-          { codigo: "13", nome: "Par de alianças Exemplo em Prata 950 1,5mm + Anel Solitário Brinde", vendidos: 6, precoCheio: 499.9, precoHoje: null, margem: 0.72, margemHoje: null, veredito: "caro", prejuizo: false, precoIdeal: 299.9, diferenca: -200 },
+          { id: "a10", codigo: "10", nome: "Par de alianças Exemplo em Prata 950 3mm + Anel Solitário Brinde", vendidos: 800, precoCheio: 449.9, precoHoje: 399.9, margem: 0.36, margemHoje: 0.3, veredito: "ideal", prejuizo: false, precoIdeal: 439.9, diferenca: -10 },
+          { id: "a11", codigo: "11", nome: "Par de alianças Exemplo em Prata 950 2mm + Anel Solitário Brinde", vendidos: 300, precoCheio: 199.9, precoHoje: null, margem: 0.14, margemHoje: null, veredito: "barato", prejuizo: false, precoIdeal: 299.9, diferenca: 100 },
+          { id: "a12", codigo: "12", nome: "Par de alianças Exemplo em Prata 950 4mm + Anel Solitário Brinde", vendidos: 60, precoCheio: 319.9, precoHoje: null, margem: 0.29, margemHoje: null, veredito: "bom", prejuizo: false, precoIdeal: 349.9, diferenca: 30 },
+          { id: "a13", codigo: "13", nome: "Par de alianças Exemplo em Prata 950 1,5mm + Anel Solitário Brinde", vendidos: 6, precoCheio: 499.9, precoHoje: null, margem: 0.49, margemHoje: null, veredito: "caro", prejuizo: false, precoIdeal: 329.9, diferenca: -170 },
         ],
       }}
       semCusto={[

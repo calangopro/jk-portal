@@ -176,8 +176,32 @@ export function CpaIdealDoPeriodo({ cpa }: { cpa: CpaIdeal }) {
         <p className="text-sm text-muted">{cpa.parcial ? `${nomeDoIdeal} parcial` : nomeDoIdeal}</p>
       </div>
       <p className="mt-1 text-sm text-muted">
-        É o máximo que dá para gastar de anúncio para trazer uma venda e ainda ter {cpa.cpaDeLucro !== null ? "lucro depois do custo fixo" : cpa.cpaComMargem !== null ? "a margem mínima" : "a contribuição zerada"}. Sai do ticket médio de {reais(cpa.ticket)} menos o que muda com cada venda.
+        CPA é quanto o anúncio gasta para trazer UMA venda (gasto de anúncio dividido pelas vendas). O ideal é o máximo que dá para gastar
+        e ainda {cpa.cpaDeLucro !== null ? "pagar o custo fixo e ter lucro" : cpa.cpaComMargem !== null ? "deixar a margem mínima" : "não ter prejuízo"}.
       </p>
+
+      {/* A conta por extenso: do ticket médio até cada limite. */}
+      <ol className="mt-4 space-y-1.5 text-sm">
+        <li className="flex flex-wrap items-baseline justify-between gap-x-3">
+          <span className="text-ink">1. Uma venda média traz</span>
+          <span className="numeros font-semibold text-ink">{reais(cpa.ticket)}</span>
+        </li>
+        <li className="flex flex-wrap items-baseline justify-between gap-x-3">
+          <span className="min-w-0 text-ink">
+            2. Menos o que toda venda gasta
+            <span className="block text-xs text-muted">
+              {cpa.variaveis
+                .map((v) => `${ROTULO_DO_CUSTO_DA_VENDA[v.chave]} ${v.valor === null ? "(falta)" : reais(v.valor)}`)
+                .join(", ")}
+            </span>
+          </span>
+          <span className="numeros font-semibold text-ink">{reais(cpa.ticket - cpa.contribuicao)}</span>
+        </li>
+        <li className="flex flex-wrap items-baseline justify-between gap-x-3 border-t border-border/60 pt-1.5">
+          <span className="text-ink">3. Sobra para pagar o anúncio</span>
+          <span className="numeros font-semibold text-ink">{reais(cpa.contribuicao)}</span>
+        </li>
+      </ol>
 
       {/* A régua: da contribuição inteira até zero, com o ideal e o real marcados. */}
       <div className="relative mt-5 h-3 rounded-full bg-ink/[0.07]" role="img" aria-label={`Régua do CPA: ideal ${reais(ideal)}, empate ${reais(cpa.cpaDeEmpate)}${cpa.cpaReal !== null ? `, real ${reais(cpa.cpaReal)}` : ""}`}>
@@ -193,10 +217,10 @@ export function CpaIdealDoPeriodo({ cpa }: { cpa: CpaIdeal }) {
       </div>
 
       <dl className="mt-4 grid grid-cols-1 gap-x-8 gap-y-2.5 sm:grid-cols-2">
-        <Linha rotulo="CPA de empate" valor={cpa.cpaDeEmpate} apoio={cpa.roasDeEmpate ? `ROAS ${cpa.roasDeEmpate.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}` : null} dica="o que a venda deixa antes do anúncio e do custo fixo" />
-        {cpa.cpaComMargem !== null ? <Linha rotulo="Com a margem mínima" valor={cpa.cpaComMargem} apoio={null} dica="o de empate menos a margem mínima sobre o ticket" /> : null}
-        {cpa.cpaDeLucro !== null ? <Linha rotulo="Lucro depois do fixo" valor={cpa.cpaDeLucro} apoio={cpa.roasDeLucro ? `ROAS ${cpa.roasDeLucro.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}` : null} dica="o de empate menos o custo fixo rateado por venda" /> : null}
-        <Linha rotulo="CPA real do período" valor={cpa.cpaReal} apoio={cpa.roasReal ? `ROAS ${cpa.roasReal.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}` : null} dica="o gasto de anúncio lançado dividido pelas vendas" />
+        <Linha rotulo="Sem prejuízo (empate)" valor={cpa.cpaDeEmpate} apoio={cpa.roasDeEmpate ? `ROAS ${cpa.roasDeEmpate.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}` : null} dica="gastando isso por venda, o anúncio leva tudo o que sobrou: nem perde, nem ganha" />
+        {cpa.cpaComMargem !== null ? <Linha rotulo="Deixando a margem mínima" valor={cpa.cpaComMargem} apoio={null} dica="o empate menos a margem mínima sobre o ticket: o que dá para gastar e ainda guardar a mínima" /> : null}
+        {cpa.cpaDeLucro !== null ? <Linha rotulo="Pagando também o custo fixo" valor={cpa.cpaDeLucro} apoio={cpa.roasDeLucro ? `ROAS ${cpa.roasDeLucro.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}` : null} dica="o empate menos o custo fixo do mês dividido pelas vendas: abaixo disso, a loja tem lucro" /> : null}
+        <Linha rotulo="O que está gastando hoje" valor={cpa.cpaReal} apoio={cpa.roasReal ? `ROAS ${cpa.roasReal.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}` : null} dica="o gasto de anúncio do período dividido pelas vendas pagas" />
       </dl>
 
       <p className="mt-4 rounded-[10px] px-3 py-2 text-xs leading-snug" style={{ background: COR_DO_TOM[tom].fundo, color: COR_DO_TOM[tom].texto }}>
@@ -204,11 +228,20 @@ export function CpaIdealDoPeriodo({ cpa }: { cpa: CpaIdeal }) {
         {cpa.parcial ? ` Ainda falta ${cpa.faltam.join(", ")}: o ideal está otimista até esses custos entrarem.` : ""}
       </p>
       <p className="mt-3 text-xs leading-relaxed text-muted">
-        O custo fixo não entra no CPA de empate porque não muda com a venda. Entra só no CPA de lucro. Os dois usam as médias acima, não o custo de um pedido específico.
+        ROAS é o mesmo número visto ao contrário: quantos reais de venda cada real de anúncio precisa trazer. O custo fixo não entra no
+        empate porque não muda com uma venda a mais; entra só no limite que paga o custo fixo. Tudo usa as médias acima, não um pedido específico.
       </p>
     </section>
   );
 }
+
+const ROTULO_DO_CUSTO_DA_VENDA: Record<CpaIdeal["variaveis"][number]["chave"], string> = {
+  pecas: "peças",
+  taxa: "taxa",
+  imposto: "imposto",
+  frete: "frete",
+  embalagem: "embalagem",
+};
 
 function Linha({ rotulo, valor, apoio, dica }: { rotulo: string; valor: number | null; apoio: string | null; dica: string }) {
   return (

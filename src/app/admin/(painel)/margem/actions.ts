@@ -6,12 +6,14 @@ import { createClient } from "@/lib/supabase/server";
 import {
   ErroDeMargem,
   importarCustos,
+  margensDoCatalogo,
   salvarCustoDoProduto,
   salvarFamilia,
   salvarParametros,
   type ResultadoDaImportacao,
 } from "@/lib/margem/dados";
-import { GATEWAY_VAZIO, lerRegras, type Parametros, type TaxasDoGateway } from "@/lib/margem/calculo";
+import { GATEWAY_VAZIO, contaDoPreco, lerRegras, type LinhaDaConta, type Parametros, type TaxasDoGateway } from "@/lib/margem/calculo";
+import { paraMargemNaLista, type MargemNaLista } from "../produtos/util";
 import type { ImportacaoDeCustos } from "@/lib/margem/planilha-do-dono";
 
 type Resposta<T = object> = ({ ok: true } & T) | { ok: false; erro: string };
@@ -86,6 +88,29 @@ export async function salvarCustoDeProduto(
     await salvarCustoDoProduto(await createClient(), productId, patch, perfil.id);
     return {};
   });
+}
+
+export type ProdutoNaMargem = {
+  margem: MargemNaLista;
+  /** A conta aberta no preço cheio: do preço até a margem, linha por linha. Nula sem custo. */
+  conta: { linhas: LinhaDaConta[]; margem: { reais: number; fracao: number } } | null;
+};
+
+/**
+ * Um produto aberto dentro da Margem: o custo para editar e a conta aberta.
+ * Só lê; quem grava é `salvarCustoDeProduto` e, o preço, o "Editar na loja".
+ */
+export async function abrirProdutoNaMargem(p: { id: string; nome: string; preco: number | null; precoAntes: number | null }): Promise<Resposta<ProdutoNaMargem>> {
+  await requireAdmin();
+  try {
+    const { efetivos, porProduto } = await margensDoCatalogo(await createClient(), [p]);
+    const c = porProduto[p.id];
+    if (!c) return { ok: false, erro: "Produto não encontrado." };
+    const cheio = p.precoAntes ?? p.preco;
+    return { ok: true, margem: paraMargemNaLista(c), conta: c.custo !== null && cheio ? contaDoPreco(cheio, c.custo, efetivos) : null };
+  } catch (e) {
+    return { ok: false, erro: e instanceof Error ? e.message : "Algo deu errado." };
+  }
 }
 
 /**

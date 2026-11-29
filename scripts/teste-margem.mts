@@ -38,6 +38,9 @@ import {
   REGRAS_VAZIAS,
   type RegrasDeCusto,
   avaliarCatalogo,
+  contaDoPreco,
+  margemDepoisDoAnuncio,
+  parametrosComMedias,
   margemAlvo,
   medianaPonderada,
   precoParaMargem,
@@ -337,13 +340,14 @@ confere("para cima: 359,90 continua 359,90", terminadoEm90ParaCima(359.9) === 35
   confere("mediana sem vendas é nula", medianaPonderada([{ fracao: 0.4, vendidos: 0 }]) === null);
 
   // Margem mínima gravada vence a sugestão do catálogo.
-  const comMinima = margemAlvo({ margemMinima: 0.4, margens: [{ fracao: 0.6, vendidos: 100 }], faturamento: 1000, anuncio: 230, fixo: 440 });
+  const comMinima = margemAlvo({ margemMinima: 0.4, margens: [{ fracao: 0.36, vendidos: 100 }], faturamento: 1000, anuncio: 0.23, fixo: 440 });
   confere("margem mínima vira o alvo", comMinima.alvo === 0.4 && comMinima.origem === "margem_minima");
-  confere("piso do anúncio = anúncio / faturamento", perto(comMinima.pisoDoAnuncio!, 0.23, 1e-9));
-  confere("para pagar tudo = anúncio + fixo", perto(comMinima.paraPagarTudo!, 0.67, 1e-9));
+  confere("a sugestão vem junto, para comparar", comMinima.sugestao === 0.36);
+  confere("ponto de equilíbrio = fixo / faturamento", perto(comMinima.equilibrio!, 0.44, 1e-9));
+  confere("o anúncio passa adiante", comMinima.anuncio === 0.23);
   const sugerido = margemAlvo({ margemMinima: null, margens: [{ fracao: 0.574, vendidos: 30 }, { fracao: 0.4, vendidos: 5 }], faturamento: null, anuncio: null, fixo: null });
   confere("sem mínima, o alvo é a mediana do catálogo, arredondada", sugerido.alvo === 0.57 && sugerido.origem === "catalogo");
-  confere("sem faturamento, piso nulo", sugerido.pisoDoAnuncio === null && sugerido.paraPagarTudo === null);
+  confere("sem faturamento, sem ponto de equilíbrio", sugerido.equilibrio === null);
   const poucas = margemAlvo({ margemMinima: null, margens: [{ fracao: 0.5, vendidos: 3 }], faturamento: null, anuncio: null, fixo: null });
   confere("com poucas vendas não sugere nada", poucas.alvo === null && poucas.origem === null);
 
@@ -364,22 +368,46 @@ confere("para cima: 359,90 continua 359,90", terminadoEm90ParaCima(359.9) === 35
   const prod = (id: string, precoCheio: number | null, custo: number | null, vendidos: number, precoHoje: number | null = null): ProdutoParaAvaliar => ({
     id, codigo: id, nome: `Produto ${id}`, categoria: "Alianças", precoCheio, precoHoje: precoHoje ?? precoCheio, custo, falta: custo === null ? "Sem largura" : null, vendidos,
   });
-  const Q: Parametros = { ...P, margemMinima: null };
+  const Q: Parametros = { ...P, margemMinima: null, anuncio: 0.23 };
   const a = avaliarCatalogo(
     [prod("a", 400, 100, 50), prod("b", 200, 100, 5), prod("c", 900, 100, 3, 700), prod("d", 300, null, 40), prod("e", null, 50, 1)],
     Q,
-    { faturamento: 10000, anuncio: 2300, fixo: 4400 },
+    { faturamento: 10000, fixo: 4400 },
   );
   const por = (id: string) => a.itens.find((i) => i.id === id)!;
-  confere("o alvo sai do produto que mais vende", a.alvo.alvo === Math.round(margemNoPreco(400, 100, Q).fracao * 100) / 100, String(a.alvo.alvo));
+  confere("o alvo sai do produto que mais vende, depois do anúncio", a.alvo.alvo === Math.round(margemDepoisDoAnuncio(400, 100, Q).fracao * 100) / 100, String(a.alvo.alvo));
   confere("o que mais vende fica ideal", por("a").veredito === "ideal");
-  confere("margem baixa fica barato e marca prejuízo abaixo do anúncio", por("b").veredito === "barato" && por("b").prejuizo === (por("b").margem < 0.23));
+  confere("a margem do item já desconta o anúncio", perto(por("a").margem, margemNoPreco(400, 100, Q).fracao - 0.23, 1e-9));
+  confere("margem negativa depois do anúncio fica barato e marca que não paga o anúncio", por("b").veredito === "barato" && por("b").margem < 0 && por("b").prejuizo);
   confere("margem alta fica caro, com o preço ideal abaixo do cheio", por("c").veredito === "caro" && por("c").diferenca! < 0);
   confere("promoção de hoje aparece com a margem dela", por("c").precoHoje === 700 && por("c").margemHoje! < por("c").margem);
   confere("sem custo e sem preço vão para a lista à parte", a.semCusto.map((s) => s.id).join(",") === "d,e", a.semCusto.map((s) => s.id).join(","));
   confere("resumo conta produtos e vendas", a.resumo.ideal.produtos === 1 && a.resumo.ideal.vendidos === 50 && a.resumo.caro.produtos === 1);
-  const semAlvo = avaliarCatalogo([prod("a", 400, 100, 2)], Q, { faturamento: null, anuncio: null, fixo: null });
+  const semAlvo = avaliarCatalogo([prod("a", 400, 100, 2)], Q, { faturamento: null, fixo: null });
   confere("sem alvo, ninguém ganha veredito", semAlvo.alvo.alvo === null && semAlvo.itens.length === 0);
+}
+
+// 5c. Margem depois do anúncio: uma definição só (cartão 89).
+{
+  const Q: Parametros = { ...P, anuncio: 0.23 };
+  const antes = margemNoPreco(400, 100, Q);
+  const depois = margemDepoisDoAnuncio(400, 100, Q);
+  confere("depois do anúncio tira 23% do preço", perto(depois.reais, antes.reais - 92, 0.01), `${antes.reais} ${depois.reais}`);
+  confere("sem anúncio, depois = antes", margemDepoisDoAnuncio(400, 100, P).reais === margemNoPreco(400, 100, P).reais);
+  const conta = contaDoPreco(400, 100, { ...Q, tarifaFixa: 0.99 });
+  const soma = conta.linhas.reduce((s, l) => s + l.reais, 0);
+  confere("a conta aberta fecha: preço menos as linhas dá a margem", perto(400 - soma, conta.margem.reais, 0.02), `${400 - soma} ${conta.margem.reais}`);
+  confere("a conta tem a linha do anúncio", conta.linhas.some((l) => l.rotulo === "Anúncio" && perto(l.reais, 92, 0.01)));
+  // O desconto máximo leva o anúncio: com ele, sobra menos espaço para desconto.
+  confere("desconto máximo encolhe com o anúncio", descontoMaximo(400, 100, Q) < descontoMaximo(400, 100, P));
+  const m = calcularMargem(400, null, 100, { ...Q, margemMinima: 0.3 });
+  confere("abaixo do mínimo compara a margem depois do anúncio", m.abaixoDoMinimo === depois.fracao < 0.3 && m.depois.fracao === depois.fracao);
+  // O preço ideal com anúncio deixa a margem pedida depois do anúncio.
+  const pi = precoParaMargem(100, Q, 0.3)!;
+  confere("preço ideal conta o anúncio", margemDepoisDoAnuncio(pi, 100, Q).fracao >= 0.3 && margemDepoisDoAnuncio(pi - 1, 100, Q).fracao < 0.3, String(pi));
+  // O anúncio chega pelos parâmetros efetivos e não precisa de campo.
+  const { efetivos } = parametrosComMedias({ ...P, imposto: null }, { imposto: 0.06, frete: null, embalagem: null, anuncio: 0.23 });
+  confere("parâmetros efetivos trazem o anúncio medido", efetivos.anuncio === 0.23);
 }
 
 // 6. A planilha de verdade (vazia ou preenchida), quando vier por argumento.

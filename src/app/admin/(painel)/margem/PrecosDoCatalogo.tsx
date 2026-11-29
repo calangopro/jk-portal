@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
-import { Search } from "lucide-react";
+import { useEffect, useMemo, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { ChevronDown, Loader2, Search } from "lucide-react";
 import {
   EXPLICA_O_VEREDITO,
   FAIXAS,
@@ -16,16 +17,22 @@ import {
 } from "@/lib/margem/calculo";
 import type { Tom } from "@/lib/painel/tons";
 import { SeloDeTom } from "../Pecas";
+import { EditarNaLoja } from "../produtos/EditarNaLoja";
+import { MargemNaGaveta } from "../produtos/MargemNaGaveta";
+import { gravarNaLoja, lerNaLoja, preverNaLoja } from "../produtos/actions";
+import { abrirProdutoNaMargem, salvarParametrosDeCusto, type ProdutoNaMargem } from "./actions";
 
 /**
- * O veredito de preço de cada produto (cartão 85). A conta mora em
- * `avaliarCatalogo` (lib/margem/calculo.ts); aqui é só filtro e desenho.
- * A lista vem inteira e filtra no navegador, como a de Produtos.
+ * O veredito de preço de cada produto (cartões 85 e 89). A conta mora em
+ * `avaliarCatalogo` (lib/margem/calculo.ts); aqui é filtro, desenho e a
+ * edição sem sair da tela: tocar no produto abre a conta aberta, o custo e o
+ * preço na loja (o MESMO formulário da gaveta de Produtos). Gravar recarrega a
+ * página, e o veredito sai de novo com o número novo.
  */
 
 export type LinhaDePreco = Pick<
   PrecoAvaliado,
-  "codigo" | "nome" | "vendidos" | "precoCheio" | "precoHoje" | "margem" | "margemHoje" | "veredito" | "prejuizo" | "precoIdeal" | "diferenca"
+  "id" | "codigo" | "nome" | "vendidos" | "precoCheio" | "precoHoje" | "margem" | "margemHoje" | "veredito" | "prejuizo" | "precoIdeal" | "diferenca"
 >;
 
 export type PrecosParaTela = {
@@ -35,6 +42,9 @@ export type PrecosParaTela = {
   semCusto: number;
 };
 
+/** Para a tela de exemplo do Como usar, que não tem sessão: o produto aberto já vem pronto, no lugar da ação do servidor. */
+export type AcoesDeExemplo = { produto: ProdutoNaMargem };
+
 const TOM: Record<Veredito, Tom> = { barato: "ruim", bom: "atencao", ideal: "bom", caro: "atencao" };
 const POR_VEZ = 60;
 const pp = (f: number) => `${Math.round(f * 100)} pontos`;
@@ -42,12 +52,13 @@ const semAcento = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-�
 
 type Filtro = Veredito | "prejuizo" | "todos";
 
-export function PrecosDoCatalogo({ dados }: { dados: PrecosParaTela }) {
+export function PrecosDoCatalogo({ dados, exemplo }: { dados: PrecosParaTela; exemplo?: AcoesDeExemplo }) {
   const { alvo, itens, resumo, semCusto } = dados;
   const [filtro, setFiltro] = useState<Filtro>("todos");
   const [busca, setBusca] = useState("");
   const [soQueVendem, setSoQueVendem] = useState(true);
   const [quantos, setQuantos] = useState(POR_VEZ);
+  const [aberto, setAberto] = useState<string | null>(null);
 
   const lista = useMemo(() => {
     const termos = semAcento(busca.trim()).split(/\s+/).filter(Boolean);
@@ -73,10 +84,10 @@ export function PrecosDoCatalogo({ dados }: { dados: PrecosParaTela }) {
     );
   }
 
-  const chips: { id: Filtro; rotulo: string; n: number; tom: Tom }[] = [
-    { id: "todos", rotulo: "Todos", n: itens.length, tom: "neutro" },
-    ...VEREDITOS.map((v) => ({ id: v as Filtro, rotulo: ROTULO_DO_VEREDITO[v], n: resumo[v].produtos, tom: TOM[v] })),
-    ...(alvo.pisoDoAnuncio !== null ? [{ id: "prejuizo" as Filtro, rotulo: "Não paga o anúncio", n: resumo.prejuizo.produtos, tom: "ruim" as Tom }] : []),
+  const chips: { id: Filtro; rotulo: string; n: number }[] = [
+    { id: "todos", rotulo: "Todos", n: itens.length },
+    ...VEREDITOS.map((v) => ({ id: v as Filtro, rotulo: ROTULO_DO_VEREDITO[v], n: resumo[v].produtos })),
+    ...(resumo.prejuizo.produtos ? [{ id: "prejuizo" as Filtro, rotulo: "Não paga o anúncio", n: resumo.prejuizo.produtos }] : []),
   ];
 
   return (
@@ -85,8 +96,7 @@ export function PrecosDoCatalogo({ dados }: { dados: PrecosParaTela }) {
         Preço de cada produto
       </h2>
       <p className="mt-1 text-sm text-muted">
-        Cada produto com custo comparado com a margem ideal. A margem aqui é antes do anúncio: o que sobra do preço depois da taxa, do
-        imposto, das peças, do frete e da embalagem.
+        Cada produto com custo comparado com a margem ideal. Toque no produto para ver a conta inteira e mudar o custo ou o preço ali mesmo.
       </p>
 
       <dl className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -96,24 +106,29 @@ export function PrecosDoCatalogo({ dados }: { dados: PrecosParaTela }) {
           <dd className="text-xs text-muted">
             {alvo.origem === "margem_minima"
               ? "A margem mínima gravada nos parâmetros."
-              : `Sugestão do painel: a margem do meio dos produtos com custo, pesada pelas vendas (${alvo.vendasNaSugestao.toLocaleString("pt-BR")} peças), com a raiz para um campeão de vendas não decidir sozinho. Grave a margem mínima nos parâmetros para trocar.`}
+              : "Sugestão do painel: a margem em que a loja já vende bem hoje (a do meio dos produtos com custo, pesando pelas vendas)."}
           </dd>
+          {alvo.origem === "catalogo" && alvo.sugestao !== null && !exemplo ? <UsarSugestao valor={alvo.sugestao} /> : null}
         </div>
         <div className="min-w-0 rounded-[14px] border border-border bg-white/70 p-4">
-          <dt className="text-xs text-muted">Só para pagar o anúncio</dt>
-          <dd className="font-display mt-1 text-2xl text-ink">{alvo.pisoDoAnuncio !== null ? porcento(alvo.pisoDoAnuncio, 0) : "sem dado"}</dd>
-          <dd className="text-xs text-muted">A parte do faturamento dos últimos 30 dias que foi para anúncio. Abaixo disso, a venda média não paga o anúncio que a trouxe.</dd>
+          <dt className="text-xs text-muted">Anúncio, já descontado de cada venda</dt>
+          <dd className="font-display mt-1 text-2xl text-ink">{alvo.anuncio !== null ? porcento(alvo.anuncio, 0) : "sem dado"}</dd>
+          <dd className="text-xs text-muted">Do que a loja faturou nos últimos 30 dias, esta parte foi gasta em anúncio. A conta tira isso de cada venda.</dd>
         </div>
         <div className="min-w-0 rounded-[14px] border border-border bg-white/70 p-4">
-          <dt className="text-xs text-muted">Para pagar anúncio e custo fixo</dt>
-          <dd className="font-display mt-1 text-2xl text-ink">{alvo.paraPagarTudo !== null ? porcento(alvo.paraPagarTudo, 0) : "sem dado"}</dd>
-          <dd className="text-xs text-muted">Com o volume de hoje. Fica como referência: o custo fixo cai por venda quando a loja vende mais, e não depende só do preço.</dd>
+          <dt className="text-xs text-muted">Ponto de equilíbrio</dt>
+          <dd className="font-display mt-1 text-2xl text-ink">{alvo.equilibrio !== null ? porcento(alvo.equilibrio, 0) : "sem dado"}</dd>
+          <dd className="text-xs text-muted">
+            A margem que cada venda precisaria deixar para pagar o custo fixo inteiro (pessoas, sistemas, estrutura) com o volume de hoje.
+            Cai quando a loja vende mais.
+          </dd>
         </div>
       </dl>
 
       <p className="mt-3 text-xs text-muted">
-        Premissa das faixas: barato é mais de {pp(FAIXAS.barato)} abaixo do ideal, bom é até {pp(FAIXAS.bom)} abaixo, ideal vai até{" "}
-        {pp(FAIXAS.caro)} acima, e caro passa disso. O veredito usa o preço cheio; a promoção de hoje aparece ao lado.
+        Como o veredito sai: barato é mais de {pp(FAIXAS.barato)} abaixo da margem ideal, bom é até {pp(FAIXAS.bom)} abaixo, ideal vai até{" "}
+        {pp(FAIXAS.caro)} acima, e caro passa disso. Essas faixas são uma escolha nossa, não uma regra do mercado. O veredito usa o preço
+        cheio; a promoção de hoje aparece ao lado.
       </p>
 
       <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Filtrar por veredito">
@@ -157,53 +172,41 @@ export function PrecosDoCatalogo({ dados }: { dados: PrecosParaTela }) {
       </div>
 
       {filtro !== "todos" && filtro !== "prejuizo" ? <p className="mt-3 text-sm text-muted">{EXPLICA_O_VEREDITO[filtro]}</p> : null}
+      {filtro === "prejuizo" ? <p className="mt-3 text-sm text-muted">A venda não paga nem o anúncio médio: depois de tudo, sobra menos que zero.</p> : null}
 
       <ul className="mt-3 grid grid-cols-1 divide-y divide-border/60">
         {lista.slice(0, quantos).map((i) => (
-          <li key={i.codigo} className="min-w-0 py-3">
-            <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
-              <Link
-                href={`/admin/produtos?p=${i.codigo}`}
-                className="min-w-0 flex-1 basis-60 break-words text-sm text-ink hover:text-brand-nav hover:underline"
-              >
-                {i.nome}
-              </Link>
-              <span className="flex flex-wrap items-center gap-1.5">
-                <SeloDeTom tom={TOM[i.veredito]} titulo={EXPLICA_O_VEREDITO[i.veredito]}>
-                  {ROTULO_DO_VEREDITO[i.veredito]}
-                </SeloDeTom>
-                {i.prejuizo ? <SeloDeTom tom="ruim">Não paga o anúncio</SeloDeTom> : null}
+          <li key={i.id} className="min-w-0 py-3">
+            <button
+              type="button"
+              aria-expanded={aberto === i.id}
+              onClick={() => setAberto((a) => (a === i.id ? null : i.id))}
+              className="block w-full text-left"
+            >
+              <span className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+                <span className="flex min-w-0 flex-1 basis-60 items-start gap-1.5 break-words text-sm font-semibold text-ink">
+                  <ChevronDown size={16} className={`mt-0.5 shrink-0 text-muted transition-transform ${aberto === i.id ? "rotate-180" : ""}`} aria-hidden />
+                  {i.nome}
+                </span>
+                <span className="flex flex-wrap items-center gap-1.5">
+                  <SeloDeTom tom={TOM[i.veredito]} titulo={EXPLICA_O_VEREDITO[i.veredito]}>
+                    {ROTULO_DO_VEREDITO[i.veredito]}
+                  </SeloDeTom>
+                  {i.prejuizo ? <SeloDeTom tom="ruim">Não paga o anúncio</SeloDeTom> : null}
+                </span>
               </span>
-            </div>
-            <dl className="mt-1.5 grid grid-cols-2 gap-x-4 gap-y-1 text-xs sm:grid-cols-4">
-              <div className="min-w-0">
-                <dt className="text-muted">Preço cheio</dt>
-                <dd className="text-ink">
-                  {reais(i.precoCheio)}
-                  {i.precoHoje !== null ? <span className="block text-muted">hoje {reais(i.precoHoje)}</span> : null}
-                </dd>
-              </div>
-              <div className="min-w-0">
-                <dt className="text-muted">Margem</dt>
-                <dd className="text-ink">
-                  {porcento(i.margem)}
-                  {i.margemHoje !== null ? <span className="block text-muted">hoje {porcento(i.margemHoje)}</span> : null}
-                </dd>
-              </div>
-              <div className="min-w-0">
-                <dt className="text-muted">Preço ideal</dt>
-                <dd className="text-ink">
-                  {i.precoIdeal !== null ? reais(i.precoIdeal) : "sem preço possível"}
-                  {i.diferenca !== null && i.veredito !== "ideal" ? (
-                    <span className="block text-muted">{i.diferenca > 0 ? `subir ${reais(i.diferenca)}` : `dá para baixar ${reais(-i.diferenca)}`}</span>
-                  ) : null}
-                </dd>
-              </div>
-              <div className="min-w-0">
-                <dt className="text-muted">Vendidos na loja</dt>
-                <dd className="text-ink">{i.vendidos.toLocaleString("pt-BR")}</dd>
-              </div>
-            </dl>
+              <span className="mt-1.5 grid grid-cols-2 gap-x-4 gap-y-1 text-xs sm:grid-cols-4">
+                <Dado rotulo="Preço cheio" valor={reais(i.precoCheio)} extra={i.precoHoje !== null ? `hoje ${reais(i.precoHoje)}` : null} />
+                <Dado rotulo="Margem" valor={porcento(i.margem)} extra={i.margemHoje !== null ? `hoje ${porcento(i.margemHoje)}` : null} />
+                <Dado
+                  rotulo="Preço ideal"
+                  valor={i.precoIdeal !== null ? reais(i.precoIdeal) : "nenhum preço chega"}
+                  extra={i.diferenca !== null && i.veredito !== "ideal" ? (i.diferenca > 0 ? `subir ${reais(i.diferenca)}` : `dá para baixar ${reais(-i.diferenca)}`) : null}
+                />
+                <Dado rotulo="Vendidos na loja" valor={i.vendidos.toLocaleString("pt-BR")} />
+              </span>
+            </button>
+            {aberto === i.id ? <ProdutoAberto linha={i} alvo={alvo.alvo!} exemplo={exemplo} /> : null}
           </li>
         ))}
       </ul>
@@ -219,5 +222,143 @@ export function PrecosDoCatalogo({ dados }: { dados: PrecosParaTela }) {
         </p>
       ) : null}
     </section>
+  );
+}
+
+function Dado({ rotulo, valor, extra = null }: { rotulo: string; valor: string; extra?: string | null }) {
+  return (
+    <span className="block min-w-0">
+      <span className="block text-muted">{rotulo}</span>
+      <span className="block text-ink">{valor}</span>
+      {extra ? <span className="block text-muted">{extra}</span> : null}
+    </span>
+  );
+}
+
+/** Grava a sugestão do painel como margem mínima, com dois toques. */
+function UsarSugestao({ valor }: { valor: number }) {
+  const router = useRouter();
+  const [confirmar, setConfirmar] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const [salvando, comecar] = useTransition();
+  const gravar = () =>
+    comecar(async () => {
+      const r = await salvarParametrosDeCusto({ margemMinima: valor });
+      if (!r.ok) setErro(r.erro);
+      else router.refresh();
+    });
+  return (
+    <dd className="mt-2">
+      {confirmar ? (
+        <span className="flex flex-wrap items-center gap-2">
+          <button type="button" disabled={salvando} onClick={gravar} className="rounded-full bg-ink px-3 py-1 text-xs font-semibold text-white disabled:opacity-60">
+            {salvando ? "Gravando..." : `Gravar ${porcento(valor, 0)} como margem mínima`}
+          </button>
+          <button type="button" onClick={() => setConfirmar(false)} className="text-xs font-semibold text-muted hover:underline">
+            Cancelar
+          </button>
+        </span>
+      ) : (
+        <button type="button" onClick={() => setConfirmar(true)} className="text-xs font-semibold text-brand-nav hover:underline">
+          Usar como margem mínima
+        </button>
+      )}
+      {erro ? <span className="mt-1 block text-xs text-wine">{erro}</span> : null}
+    </dd>
+  );
+}
+
+/** O produto aberto: a conta inteira, o custo e o preço na loja, sem sair da Margem. */
+function ProdutoAberto({ linha, alvo, exemplo }: { linha: LinhaDePreco; alvo: number; exemplo?: AcoesDeExemplo }) {
+  const [dado, setDado] = useState<ProdutoNaMargem | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+
+  useEffect(() => {
+    let vivo = true;
+    (async () => {
+      if (exemplo) {
+        setDado(exemplo.produto);
+        return;
+      }
+      const r = await abrirProdutoNaMargem({
+        id: linha.id,
+        nome: linha.nome,
+        preco: linha.precoHoje ?? linha.precoCheio,
+        precoAntes: linha.precoHoje !== null ? linha.precoCheio : null,
+      });
+      if (!vivo) return;
+      if (r.ok) setDado({ margem: r.margem, conta: r.conta });
+      else setErro(r.erro);
+    })();
+    return () => {
+      vivo = false;
+    };
+    // A linha muda de número depois de gravar (router.refresh): abre de novo com o novo.
+  }, [linha.id, linha.precoCheio, linha.precoHoje, linha.margem, exemplo, linha.nome]);
+
+  return (
+    <div className="mt-3 rounded-[14px] border border-border bg-white/80 p-4">
+      {erro ? <p className="text-sm text-wine">{erro}</p> : null}
+      {!dado && !erro ? (
+        <p className="flex items-center gap-2 text-sm text-muted">
+          <Loader2 size={14} className="animate-spin" aria-hidden /> Abrindo a conta...
+        </p>
+      ) : null}
+      {dado?.conta ? (
+        <>
+          <p className="text-sm font-semibold text-ink">A conta, no preço cheio de {reais(linha.precoCheio)}</p>
+          <table className="mt-2 w-full text-sm">
+            <caption className="sr-only">Do preço até a margem</caption>
+            <tbody>
+              <tr className="border-b border-border/60">
+                <th scope="row" className="py-1.5 text-left font-normal text-ink">Preço</th>
+                <td className="py-1.5 text-right text-ink">{reais(linha.precoCheio)}</td>
+              </tr>
+              {dado.conta.linhas.map((l) => (
+                <tr key={l.rotulo} className="border-b border-border/60 align-top">
+                  <th scope="row" className="py-1.5 pr-3 text-left font-normal text-ink">
+                    menos {l.rotulo.charAt(0).toLowerCase() + l.rotulo.slice(1)}
+                    <span className="block text-xs text-muted">{l.explica}</span>
+                  </th>
+                  <td className="whitespace-nowrap py-1.5 text-right text-ink">{reais(l.reais)}</td>
+                </tr>
+              ))}
+              <tr>
+                <th scope="row" className="py-1.5 text-left font-semibold text-ink">
+                  Margem
+                  <span className="block text-xs font-normal text-muted">O que sobra para pagar o custo fixo e virar lucro</span>
+                </th>
+                <td className="whitespace-nowrap py-1.5 text-right font-semibold text-ink">
+                  {reais(dado.conta.margem.reais)} <span className="text-xs font-normal text-muted">({porcento(dado.conta.margem.fracao)})</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <p className="mt-2 text-xs text-muted">
+            {linha.precoIdeal !== null
+              ? `O preço ideal (${reais(linha.precoIdeal)}) é o que faz esta mesma conta terminar em ${porcento(alvo, 0)}, já arredondado para ,90. O custo fixo não entra no preço de uma peça: ele é pago pela soma das margens de todas as vendas.`
+              : `Nenhum preço deixa ${porcento(alvo, 0)}: taxa, imposto e anúncio já levam a margem inteira.`}
+          </p>
+        </>
+      ) : null}
+
+      {dado ? (
+        <div className="mt-2">
+          <MargemNaGaveta key={`custo-${linha.id}`} productId={linha.id} margem={dado.margem} />
+        </div>
+      ) : null}
+
+      {!exemplo ? (
+        <div className="mt-6">
+          <p className="text-sm font-semibold text-ink">Preço na loja</p>
+          <p className="mt-0.5 text-xs text-muted">O mesmo formulário de Produtos: lê a Tray na hora, mostra o antes e depois e só grava depois de conferir.</p>
+          <EditarNaLoja key={`loja-${linha.id}`} trayId={linha.codigo} podePreco acoes={{ ler: lerNaLoja, prever: preverNaLoja, gravar: gravarNaLoja }} />
+        </div>
+      ) : (
+        <p className="mt-4 text-xs text-muted">
+          Aqui fica o formulário de preço na loja. <Link href="/admin/produtos" className="underline">Igual ao de Produtos</Link>.
+        </p>
+      )}
+    </div>
   );
 }
