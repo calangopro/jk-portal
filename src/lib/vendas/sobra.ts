@@ -5,6 +5,8 @@ import { calcularCpaIdeal, calcularMedias, type CpaIdeal, type Medias } from "@/
 import { custoDoProduto, type CustoGravado, type Familia, type Material, type Parametros } from "@/lib/margem/calculo";
 import { lerFamilias, lerParametros } from "@/lib/margem/dados";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { lerCustoDeFabrica } from "@/lib/custos/dados";
+import { vigenteEm } from "@/lib/custos/fabrica";
 import { mediaDasCascatas, montarCascata, type Cascata, type EntradaDaCascata, type MediasParaCascata, type TipoDaLinha } from "./cascata";
 import { diasEntre, hojeEmSaoPaulo, somarDias } from "./periodo";
 
@@ -50,7 +52,9 @@ async function contextoDeCusto(db: SupabaseClient, itensCrus: Cru[]) {
       });
     }
   }
-  const [parametros, familias] = await Promise.all([lerParametros(db), lerFamilias(db)]);
+  const [lidos, familias, fabrica] = await Promise.all([lerParametros(db), lerFamilias(db), lerCustoDeFabrica(db, hojeEmSaoPaulo()).catch(() => null)]);
+  // A peça carrega o custo de fábrica por peça, como na Margem (cartão 93). O anúncio NÃO entra aqui: na cascata ele é uma linha à parte.
+  const parametros: Parametros = { ...lidos, fabricaPorPeca: fabrica?.porPeca ?? null };
   const mapaFamilias = new Map<string, Familia>(familias.map((f) => [f.codigo, f]));
 
   const doItem = (i: Cru): ItemComCusto => {
@@ -132,7 +136,8 @@ async function carregarPeriodo(db: SupabaseClient, de: string, ate: string): Pro
   const [{ parametros, doItem }, gasto, despesas] = await Promise.all([
     contextoDeCusto(db, itensCrus),
     db.from("anuncios_gasto").select("gasto").eq("campanha", "").gte("dia", de).lte("dia", ate).limit(5000),
-    db.from("despesas").select("nome, categoria, tipo, valor, ativo, confirmado").eq("ativo", true),
+    // Só o setor e-commerce é custo fixo da loja online; a fábrica entra pela peça (cartão 93).
+    db.from("despesas").select("nome, categoria, tipo, valor, ativo, confirmado, setor, vigente_de, vigente_ate").eq("ativo", true).eq("setor", "ecommerce"),
   ]);
 
   const itensDe = new Map<number, ItemComCusto[]>();
@@ -165,7 +170,7 @@ async function carregarPeriodo(db: SupabaseClient, de: string, ate: string): Pro
   const gastoTotal = (gasto.data ?? []).reduce((s, l) => s + (num((l as Cru).gasto) ?? 0), 0);
 
   const medias = calcularMedias({
-    despesas: ((despesas.data ?? []) as Cru[]).map((d) => ({
+    despesas: ((despesas.data ?? []) as Cru[]).filter((d) => vigenteEm({ ativo: true, vigenteDe: (d.vigente_de as string | null) ?? null, vigenteAte: (d.vigente_ate as string | null) ?? null }, ate)).map((d) => ({
       nome: String(d.nome ?? ""),
       categoria: String(d.categoria ?? ""),
       tipo: d.tipo === "por_pedido" ? "por_pedido" : "mensal",

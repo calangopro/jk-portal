@@ -1,11 +1,11 @@
 import { requireAdmin } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
-import { lerDespesas } from "@/lib/custos/dados";
+import { lerCustoDeFabrica, lerDespesas, lerProducao } from "@/lib/custos/dados";
 import { lerResumoDeGasto } from "@/lib/trafego/dados";
 import { lerResumoDeVendas } from "@/lib/vendas/dados";
 import { lerResumoPorFora } from "@/lib/vendas/por-fora";
 import { hojeEmSaoPaulo, primeiroDoMes } from "@/lib/vendas/periodo";
-import { ligarDespesa, salvarDespesa } from "./actions";
+import { ligarDespesa, salvarDespesa, salvarProducao } from "./actions";
 import { PainelDeCustos, type MesDaLoja } from "./PainelDeCustos";
 
 export const metadata = { title: "Custos da empresa" };
@@ -28,11 +28,13 @@ export default async function CustosPage() {
   await requireAdmin();
   const db = await createClient();
   const hoje = hojeEmSaoPaulo();
-  const [despesas, vendas, porFora, gasto] = await Promise.all([
+  const [despesas, vendas, porFora, gasto, producao, fabrica] = await Promise.all([
     lerDespesas(db),
     lerResumoDeVendas(db, primeiroDoMes(hoje), hoje),
     lerResumoPorFora(db, primeiroDoMes(hoje), hoje),
     lerResumoDeGasto(db, primeiroDoMes(hoje), hoje),
+    lerProducao(db),
+    lerCustoDeFabrica(db, hoje).catch(() => null),
   ]);
 
   const mes: MesDaLoja | null = vendas
@@ -46,5 +48,13 @@ export default async function CustosPage() {
       }
     : null;
 
-  return <PainelDeCustos despesas={despesas} mes={mes} acoes={{ salvar: salvarDespesa, ligar: ligarDespesa }} />;
+  return (
+    <PainelDeCustos
+      despesas={despesas}
+      mes={mes}
+      fabrica={fabrica}
+      producao={producao}
+      acoes={{ salvar: salvarDespesa, ligar: ligarDespesa, producao: salvarProducao }}
+    />
+  );
 }

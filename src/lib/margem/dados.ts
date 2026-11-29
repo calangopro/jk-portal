@@ -23,6 +23,9 @@ import {
   type ProdutoParaAvaliar,
 } from "./calculo";
 import type { ImportacaoDeCustos } from "./planilha-do-dono";
+import { lerCustoDeFabrica } from "@/lib/custos/dados";
+import type { CustoDeFabrica } from "@/lib/custos/fabrica";
+import { hojeEmSaoPaulo } from "@/lib/vendas/periodo";
 
 /**
  * Custo e margem no banco. Tudo aqui é custo da empresa: as tabelas só abrem
@@ -83,6 +86,8 @@ export type ParametrosEfetivos = {
   origens: Record<"imposto" | "frete" | "embalagem", OrigemDoParametro>;
   /** Os valores que a lista de Custos daria, para a tela dizer "vazio: a lista dá tanto". */
   daLista: { imposto: number | null; frete: number | null; embalagem: number | null; anuncio: number | null };
+  /** O custo de fábrica por peça que entrou na conta (cartão 93), com de onde veio. Nulo se a leitura falhou. */
+  fabrica: CustoDeFabrica | null;
 };
 
 /**
@@ -92,7 +97,7 @@ export type ParametrosEfetivos = {
  * O import é feito na hora para não fechar um ciclo com a leitura de vendas.
  */
 export async function lerParametrosEfetivos(db: SupabaseClient): Promise<ParametrosEfetivos> {
-  const parametros = await lerParametros(db);
+  const [parametros, fabrica] = await Promise.all([lerParametros(db), lerCustoDeFabrica(db, hojeEmSaoPaulo()).catch(() => null)]);
   let daLista = { imposto: null as number | null, frete: null as number | null, embalagem: null as number | null, anuncio: null as number | null };
   try {
     const { mediasDeHoje } = await import("@/lib/vendas/sobra");
@@ -107,11 +112,11 @@ export async function lerParametrosEfetivos(db: SupabaseClient): Promise<Paramet
   } catch (e) {
     console.error("[margem] médias da lista de Custos:", e instanceof Error ? e.message : e);
   }
-  const { efetivos, origens } = parametrosComMedias(parametros, daLista);
-  return { parametros, efetivos, origens, daLista };
+  const { efetivos, origens } = parametrosComMedias(parametros, { ...daLista, fabricaPorPeca: fabrica?.porPeca ?? null });
+  return { parametros, efetivos, origens, daLista, fabrica };
 }
 
-const COLUNA: Record<Exclude<keyof Parametros, "gateway" | "regras" | "anuncio">, string> = {
+const COLUNA: Record<Exclude<keyof Parametros, "gateway" | "regras" | "anuncio" | "fabricaPorPeca">, string> = {
   cotacao18k: "cotacao_18k",
   cotacao10k: "cotacao_10k",
   cotacaoPrata: "cotacao_prata",
@@ -139,7 +144,7 @@ export async function salvarParametros(db: SupabaseClient, p: Partial<Parametros
   const linha: Record<string, unknown> = { atualizado_por: quem, atualizado_em: new Date().toISOString() };
   for (const [k, v] of Object.entries(p) as [keyof Parametros, unknown][]) {
     // O anúncio não se grava: é sempre o medido no período.
-    if (v === undefined || k === "anuncio") continue;
+    if (v === undefined || k === "anuncio" || k === "fabricaPorPeca") continue;
     if (k === "regras") {
       // Grava o objeto inteiro, já limpo: o que não for número válido fica vazio.
       linha.regras_custo = lerRegras(v);
