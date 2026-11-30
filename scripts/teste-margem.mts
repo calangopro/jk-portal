@@ -11,6 +11,7 @@
  * os casos chatos: porcentagem digitada sem o sinal, número como texto com
  * vírgula, código que virou número no Excel, "R$" na célula e texto rico.
  */
+import { lerRespostaDaIa, textoDaDescricao, valeLer } from "../src/lib/margem/cravacao-ia.ts";
 import { readFileSync } from "node:fs";
 import {
   calcularMargem,
@@ -650,6 +651,31 @@ console.log("\n134. Ouro pelo grama, com a margem fixa da fábrica");
   const prata = av.itens.find((i) => i.id === "p")!;
   confere("ouro: preço ideal pelo grama e selo ideal", ouro.regra === "ouro" && ouro.precoIdeal === 6023.9 && ouro.veredito === "ideal" && ouro.margemDoOuro === 0.63, JSON.stringify(ouro));
   confere("prata continua na régua da margem", prata.regra === "margem" && prata.margemDoOuro === null);
+}
+
+console.log("\n135. Cravação, gravação do modelo e torção no custo");
+{
+  const R: RegrasDeCusto = lerRegras({ brinde: 20, caixinha: 17, gramasPorMm: { prata_950: { alianca: 0.82 } }, custoDaPedra: { "1,50": 0.045 }, pedrasMeiaVolta: 16, cravacaoPequena: 1.5, cravacaoGrande: 3, gravacaoLaser: 80, gravacaoManual: 40, fatorDoModelo: { torcida: 1.2 } });
+  confere("regras novas lidas", R.cravacaoPequena === 1.5 && R.cravacaoGrande === 3 && R.gravacaoLaser === 80 && R.fatorDoModelo.torcida === 1.2);
+  const Q: Parametros = { ...P, cotacaoPrata: 15, prataGramasPorMm: null, prataResto: null, regras: { ...R, folga: null }, fabricaPorPeca: null };
+  const nome = "Par de Alianças de Namoro Chloe em Prata 950 5mm + Anel Solitário Brinde";
+  const sem = custoDoProduto(null, new Map(), Q, nome);
+  const com = custoDoProduto(null, new Map(), Q, nome, null, null, { pequenas: 30, grandes: 0, laser: 4, manual: 0, torcida: false, confirmada: false });
+  // 30 pedras x 0,045 = 1,35 + cravação 30 x 1,50 = 45 + laser 4 x 80 = 320.
+  confere("30 pedras e 4 posições a laser somam 1,35 + 45 + 320", perto(com.valor! - sem.valor!, 366.35, 0.02) && (com.detalhe ?? "").includes("a confirmar"), `${sem.valor} ${com.valor} ${com.detalhe}`);
+  const conf = custoDoProduto(null, new Map(), Q, nome, null, null, { pequenas: 10, grandes: 0, laser: 0, manual: 0, torcida: false, confirmada: true });
+  confere("conferido não diz a confirmar", !(conf.detalhe ?? "").includes("a confirmar"), conf.detalhe ?? "");
+  const torc = custoDoProduto(null, new Map(), Q, "Par de Alianças Delicate Love em Prata 950 2,5mm", null, null, { pequenas: 0, grandes: 0, laser: 0, manual: 0, torcida: true, confirmada: true });
+  const reta = custoDoProduto(null, new Map(), Q, "Par de Alianças Delicate Love em Prata 950 2,5mm");
+  confere("torcida pesa 20% a mais no metal", perto(torc.valor! - reta.valor!, 2 * 2.5 * 0.82 * 15 * 0.2, 0.02) && (torc.detalhe ?? "").includes("torcida"), `${reta.valor} ${torc.valor}`);
+  const meia = custoDoProduto(null, new Map(), Q, "Par de Alianças de Prata 950 3mm Cravejada");
+  confere("meia volta sem leitura soma a cravação das 16 pedras", (meia.detalhe ?? "").includes("cravação de 16 pedras"), meia.detalhe ?? "");
+  const leitura = custoDoProduto(null, new Map(), Q, "Par de Alianças de Prata 950 3mm Cravejada", null, null, { pequenas: 0, grandes: 10, laser: 0, manual: 0, torcida: false, confirmada: true });
+  confere("a leitura da peça vale no lugar da meia volta do nome", !(leitura.detalhe ?? "").includes("meia volta") && (leitura.detalhe ?? "").includes("10 pedras grandes x"), leitura.detalhe ?? "");
+  const ia = lerRespostaDaIa({ pedras_pequenas: "32", pedras_grandes: -3, gravacao_laser: 99, gravacao_manual: null, torcida: "sim", nota: "Contei — na foto" });
+  confere("resposta da IA limpa", ia.pedras_pequenas === 32 && ia.pedras_grandes === 0 && ia.gravacao_laser === 20 && ia.gravacao_manual === 0 && ia.torcida === false && ia.nota === "Contei, na foto", JSON.stringify(ia));
+  confere("só lê peça com sinal de pedra, gravação ou torção", valeLer("Par de Alianças Majestic", "adornada com dez zircônias") && !valeLer("Par de Alianças Lisa", "polida e confortável") && !valeLer("Corrente de prata", "com zircônia"));
+  confere("descrição sem HTML nem entidade", textoDaDescricao("<p>dez zirc&ocirc;nias&nbsp;e &amp; mais</p>") === "dez zirconias e & mais");
 }
 
 if (falhas) {

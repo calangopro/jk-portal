@@ -14,7 +14,7 @@ const parametros: Parametros = { cotacao18k: 500, cotacao10k: 300,
   regras: {
     ...REGRAS_VAZIAS,
     gramasPorMm: { prata_950: { alianca: 1, anel: 1 }, ouro_18k: { alianca: 0.5, anel: null }, ouro_10k: { alianca: null, anel: null } },
-    fatorDoModelo: { anatomica: 1.3, chanfrada: null, abaulada: null, fio_de_ouro: null },
+    fatorDoModelo: { anatomica: 1.3, chanfrada: null, abaulada: null, fio_de_ouro: null, torcida: null },
     custoDaPedra: { "1,00": 0.03, "1,25": 0.04, "1,50": 0.05 },
     pedrasMeiaVolta: 15, pedrasVoltaCompleta: 40, brinde: 20, caixinha: 15, folga: 0.05,
   } };

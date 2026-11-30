@@ -38,6 +38,10 @@ function valoresIniciais(r: RegrasDeCusto): Record<string, string> {
   v.brinde = mostrar(r.brinde, 2);
   v.solLarg = mostrar(r.solitarioLarguraMm, 2);
   v.solPedra = mostrar(r.solitarioPedra, 2);
+  v.cravP = mostrar(r.cravacaoPequena, 2);
+  v.cravG = mostrar(r.cravacaoGrande, 2);
+  v.gravL = mostrar(r.gravacaoLaser, 2);
+  v.gravM = mostrar(r.gravacaoManual, 2);
   v.caixinha = mostrar(r.caixinha, 2);
   v.caixinhaEspecial = mostrar(r.caixinhaEspecial, 2);
   v.brindeGratis = mostrar(r.brindeGratis, 2);
@@ -118,7 +122,13 @@ export function FormRegrasDeCusto({ inicial, medidas = [] }: { inicial: RegrasDe
     { chave: "ouro10", rotulo: "Margem da fábrica no ouro 10k (%)", pct: true, max: 95, ajuda: "63% leva o custo do grama aos R$ 1.350 de venda." },
     { chave: "ouro18", rotulo: "Margem da fábrica no ouro 18k (%)", pct: true, max: 95, ajuda: "70% leva o custo do grama aos R$ 1.750 de venda." },
   ];
-  const todos = [...GRAMAS, ...FATORES, ...PEDRAS, ...OUTROS, ...OURO];
+  const CRAVACAO: Def[] = [
+    { chave: "cravP", rotulo: "Cravação de pedra pequena, por pedra (R$)", ajuda: "Até 1,5 mm. A fábrica não tem esse custo separado: R$ 1,50 saiu do catálogo (pares da mesma largura com e sem pedra)." },
+    { chave: "cravG", rotulo: "Cravação de pedra grande, por pedra (R$)", ajuda: "2 mm ou mais, e a pedra central do solitário." },
+    { chave: "gravL", rotulo: "Gravação a laser do modelo, por posição (R$)", ajuda: "Desenho gravado que faz parte da peça (como as laterais da Chloe), não a gravação do nome." },
+    { chave: "gravM", rotulo: "Gravação manual do modelo, por posição (R$)" },
+  ];
+  const todos = [...GRAMAS, ...FATORES, ...PEDRAS, ...OUTROS, ...OURO, ...CRAVACAO];
   const fracao = (k: string) => (numero(k) === null ? null : (numero(k) as number) / 100);
 
   const paraRegras = (): RegrasDeCusto => ({
@@ -141,6 +151,10 @@ export function FormRegrasDeCusto({ inicial, medidas = [] }: { inicial: RegrasDe
     brindeGratis: numero("brindeGratis"),
     folga: numero("folga") === null ? null : (numero("folga") as number) / 100,
     margemDoOuro: { ouro_10k: fracao("ouro10"), ouro_18k: fracao("ouro18") },
+    cravacaoPequena: numero("cravP"),
+    cravacaoGrande: numero("cravG"),
+    gravacaoLaser: numero("gravL"),
+    gravacaoManual: numero("gravM"),
   });
 
   const salvar = () =>
@@ -202,6 +216,14 @@ export function FormRegrasDeCusto({ inicial, medidas = [] }: { inicial: RegrasDe
       <p className="mt-6 text-xs font-semibold uppercase tracking-wider text-muted">Pedras</p>
       <p className="mt-1 text-xs text-muted">O nome não diz o tamanho da pedra: a conta usa a mais cara preenchida. No par, só uma peça leva pedras.</p>
       <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">{PEDRAS.map((p) => entrada(p))}</div>
+
+      <p className="mt-6 text-xs font-semibold uppercase tracking-wider text-muted">Cravação e gravação do modelo</p>
+      <p className="mt-1 text-xs text-muted">
+        A pedra custa centavos; o que encarece é cravar. Quantas pedras e quantas posições de gravação cada peça tem sai da leitura
+        da peça (descrição e foto, pela IA), conferida na própria lista de preços. Sem leitura, a meia volta e a volta completa usam
+        as quantidades acima.
+      </p>
+      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">{CRAVACAO.map((o) => entrada(o))}</div>
 
       <p className="mt-6 text-xs font-semibold uppercase tracking-wider text-muted">Custo do anel solitário pelo nome</p>
       <p className="mt-1 text-xs text-muted">

@@ -19,6 +19,7 @@ import type { Tom } from "@/lib/painel/tons";
 import { SeloDeTom } from "../Pecas";
 import { EditarNaLoja } from "../produtos/EditarNaLoja";
 import { MargemNaGaveta } from "../produtos/MargemNaGaveta";
+import { CravacaoNaGaveta } from "./CravacaoNaGaveta";
 import { gravarNaLoja, lerNaLoja, preverNaLoja } from "../produtos/actions";
 import { abrirProdutoNaMargem, salvarParametrosDeCusto, type ProdutoNaMargem } from "./actions";
 
@@ -324,7 +325,7 @@ function ProdutoAberto({ linha, alvo, exemplo }: { linha: LinhaDePreco; alvo: nu
         trayId: linha.codigo,
       });
       if (!vivo) return;
-      if (r.ok) setDado({ margem: r.margem, conta: r.conta });
+      if (r.ok) setDado({ margem: r.margem, conta: r.conta, cravacao: r.cravacao });
       else setErro(r.erro);
     })();
     return () => {
@@ -398,6 +399,7 @@ function ProdutoAberto({ linha, alvo, exemplo }: { linha: LinhaDePreco; alvo: nu
       {dado ? (
         <div className="mt-2">
           <MargemNaGaveta key={`custo-${linha.id}`} productId={linha.id} margem={dado.margem} />
+          {dado.cravacao !== undefined ? <CravacaoNaGaveta key={`crav-${linha.id}-${dado.cravacao?.confirmada}`} trayId={linha.codigo} inicial={dado.cravacao} /> : null}
         </div>
       ) : null}
 
