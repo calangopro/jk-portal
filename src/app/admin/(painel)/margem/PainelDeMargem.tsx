@@ -3,7 +3,7 @@
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check, FileUp, Loader2 } from "lucide-react";
-import { cotacaoDo, GATEWAY_VAZIO, porcento, reais, ROTULO_DO_MATERIAL, taxaEfetiva, type Parametros, type TaxasDoGateway } from "@/lib/margem/calculo";
+import { antecipacaoDoGateway, cotacaoDo, GATEWAY_VAZIO, porcento, reais, ROTULO_DO_MATERIAL, taxaEfetiva, VENDAS_PARA_A_TAXA_MEDIDA, type Parametros, type TaxasDoGateway } from "@/lib/margem/calculo";
 import type { FamiliaComProdutos } from "@/lib/margem/dados";
 import { lerXlsx } from "@/lib/margem/ler-xlsx";
 import { ehPlanilhaDePesos, lerPlanilhaDePesos, lerPlanilhaDoDono, type ImportacaoDeCustos } from "@/lib/margem/planilha-do-dono";
@@ -50,7 +50,12 @@ const GATEWAY: (Campo & { chave: keyof TaxasDoGateway })[] = [
 
 const paraTela = (v: number | null | undefined, pct: boolean) => mostrar(v === null || v === undefined ? null : pct ? v * 100 : v, 4);
 
-export function FormParametros({ inicial, daLista }: { inicial: Parametros; daLista?: { imposto: number | null; frete: number | null; embalagem: number | null } }) {
+export function FormParametros({
+  inicial, daLista,
+}: {
+  inicial: Parametros;
+  daLista?: { imposto: number | null; frete: number | null; embalagem: number | null; taxa?: { fracao: number; pedidos: number } | null };
+}) {
   const router = useRouter();
   const gatewayInicial = inicial.gateway ?? GATEWAY_VAZIO;
   const [valores, setValores] = useState<Record<string, string>>(() => ({
@@ -141,6 +146,17 @@ export function FormParametros({ inicial, daLista }: { inicial: Parametros; daLi
             : `Taxa efetiva: ${porcento(inicial.taxa, 2)} (a taxa única de antes; preencha as partes para trocar).`
           : `Taxa efetiva: ${porcento(efetiva, 2)} do preço, mais a tarifa fixa por venda.`}
       </p>
+      {/* Cartão 103: uma taxa só em todas as contas. Com vendas lidas na Appmax, a conta usa a medida mais a antecipação. */}
+      {daLista?.taxa && daLista.taxa.pedidos >= VENDAS_PARA_A_TAXA_MEDIDA ? (
+        <p className="mt-2 rounded-[10px] bg-[var(--setor)]/10 px-3 py-2 text-sm text-ink">
+          <span className="font-semibold">A conta usa a taxa medida na Appmax:</span> {porcento(daLista.taxa.fracao, 2)} do que se vendeu em{" "}
+          {daLista.taxa.pedidos} vendas dos últimos 30 dias, com a tarifa fixa dentro
+          {antecipacaoDoGateway(gatewayAgora()) > 0
+            ? `, mais ${porcento(antecipacaoDoGateway(gatewayAgora()), 2)} de antecipação pelas partes acima`
+            : ", mais a antecipação quando a fração antecipada e o prazo estiverem preenchidos"}
+          . As partes daqui valem quando a Appmax não tiver leitura.
+        </p>
+      ) : null}
 
       <div className="mt-4 flex items-center gap-3">
         <button

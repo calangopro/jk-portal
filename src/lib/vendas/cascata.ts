@@ -66,6 +66,8 @@ export type MediasParaCascata = {
   embalagem: number | null;
   /** O custo das peças como fração do preço, nas vendas que têm custo inteiro. Nulo sem cobertura mínima. */
   pecasFracao: number | null;
+  /** A antecipação do cartão, em fração do preço (cartão 103): a Appmax não devolve por pedido, então soma à taxa. */
+  antecipacao?: number | null;
 };
 
 export type Cascata = {
@@ -92,21 +94,24 @@ export function montarCascata(e: EntradaDaCascata): Cascata {
   const linhas: LinhaDaCascata[] = [];
 
   // Taxa do gateway: a lida na Appmax é a exata; sem ela, a média medida; sem ela, a da Margem.
+  // A antecipação entra por cima das duas primeiras: a API da Appmax não a devolve (cartão 103).
+  const antec = n(m?.antecipacao);
+  const comAntec = antec > 0 ? ` Mais ${pctTexto(antec)} de antecipação, pela Margem.` : "";
   if (e.taxaReal) {
     linhas.push({
       tipo: "taxa",
       rotulo: "Taxa da Appmax",
-      valor: centavos(e.taxaReal.descontado),
+      valor: centavos(e.taxaReal.descontado + e.total * antec),
       origem: "real",
-      detalhe: `Lida na Appmax: ${reais(e.taxaReal.processamento)} de processamento e ${reais(e.taxaReal.gateway)} de gateway e antifraude.`,
+      detalhe: `Lida na Appmax: ${reais(e.taxaReal.processamento)} de processamento e ${reais(e.taxaReal.gateway)} de gateway e antifraude.${comAntec}`,
     });
   } else if (m?.taxaFracao !== null && m?.taxaFracao !== undefined) {
     linhas.push({
       tipo: "taxa",
       rotulo: "Taxa do gateway",
-      valor: centavos(e.total * m.taxaFracao),
+      valor: centavos(e.total * (m.taxaFracao + antec)),
       origem: "media",
-      detalhe: `Média lida na Appmax: ${pctTexto(m.taxaFracao)} do que se vendeu. A Appmax ainda não devolveu o valor deste pedido.`,
+      detalhe: `Média lida na Appmax: ${pctTexto(m.taxaFracao)} do que se vendeu. A Appmax ainda não devolveu o valor deste pedido.${comAntec}`,
     });
   } else if (p.taxa !== null || n(p.tarifaFixa) > 0) {
     linhas.push({

@@ -35,7 +35,7 @@ export const margem: Tutorial = {
       },
       {
         titulo: "Preencha as taxas da Appmax",
-        texto: "Em Taxas do gateway, escreva a taxa do cartão e do Pix, a antecipação e a tarifa fixa por venda. A taxa efetiva aparece embaixo e entra em toda margem. Campo vazio conta zero.",
+        texto: "Em Taxas do gateway ficam as partes da taxa da Appmax. Com vendas lidas na Appmax, a conta usa a taxa medida mais a antecipação que você preencher aqui; as outras partes valem quando não há leitura.",
         print: "margem-4.webp",
         regiao: { x: 24.4, y: 10.5, l: 35.8, a: 89 },
         alt: "Bloco Taxas do gateway com os campos de tarifa fixa, taxa do cartão, do Pix e da antecipação.",

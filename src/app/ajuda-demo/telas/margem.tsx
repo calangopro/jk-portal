@@ -39,6 +39,7 @@ const demo: Demo = {
   desenho: () => (
     <TelaDaMargem
       parametros={parametros}
+      daLista={{ imposto: 0.06, frete: 25, embalagem: 10, taxa: { fracao: 0.0252, pedidos: 216 } }}
       familias={familias}
       cobertura={cobertura}
       medidas={[{ material: "ouro_18k", modelo: "reta", mediana: 0.5, produtos: 40 }, { material: "ouro_18k", modelo: "anatomica", mediana: 0.65, produtos: 30 }]}
@@ -53,7 +54,7 @@ const demo: Demo = {
         produto: {
           margem: {
             custo: 110.55, detalhe: "4,57 g x R$ 15,00 (peso do produto) + R$ 25,00 de brinde + R$ 17,00 de caixinha", falta: null,
-            reais: 160.2, fracao: 0.356, descontoMaximo: 0.08, abaixo: false, descontoHoje: 0.11, fracaoHoje: 0.3, hojePassa: false,
+            reais: 160.2, fracao: 0.3, fracaoCheio: 0.356, descontoMaximo: 0.08, abaixo: false, descontoHoje: 0.11, fracaoHoje: 0.3, hojePassa: false,
             cpaMaximo: 160, cpaEmpate: 263.7, roasMinimo: 2.8, material: "prata_950", familia: null, gramas: 4.57, resto: null, custoFixo: null,
           },
           conta: {
