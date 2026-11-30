@@ -29,7 +29,7 @@ export const CONTA_DO_META = "358230285200771";
 /** Conta "JK ALIANÇA" no Google Ads (135-588-7754), sem os hífens. */
 export const CLIENTE_DO_GOOGLE_ADS = "1355887754";
 
-const VERSAO_GRAPH = "v24.0";
+export const VERSAO_GRAPH = "v24.0";
 /** A API do Google Ads aposenta versão em cerca de um ano. A v26 saiu em outubro de 2026. */
 const VERSAO_GOOGLE_ADS = "v26";
 const ESCOPO_GOOGLE_ADS = "https://www.googleapis.com/auth/adwords";
@@ -48,9 +48,9 @@ export type ResultadoDaLeitura = {
   mensagem?: string;
 };
 
-type ErroDoMeta = { error?: { message?: string; code?: number; error_subcode?: number } };
+export type ErroDoMeta = { error?: { message?: string; code?: number; error_subcode?: number } };
 
-function mensagemDoMeta(corpo: ErroDoMeta, status: number): string {
+export function mensagemDoMeta(corpo: ErroDoMeta, status: number): string {
   const e = corpo.error;
   if (e?.code === 190) return "O Meta recusou o token: ele venceu ou foi revogado. Gere outro no usuário do sistema e cole em Integrações.";
   if (e?.code === 200 || e?.code === 10 || e?.code === 3) {
@@ -153,6 +153,53 @@ export async function abrirGoogleAds(): Promise<(consulta: string) => Promise<un
     }
     return corpo;
   };
+}
+
+/**
+ * A sessão do Google Ads com escrita (cartão 115): a mesma conta de serviço,
+ * mais o `mutate` de um serviço (`campaigns`, `adGroups`, `assetGroups`,
+ * `adGroupAds`, `campaignBudgets`). Quem chama é `gerenciar.ts`, sempre com
+ * uma pessoa como autora e depois de ela conferir na tela.
+ */
+export async function abrirGoogleAdsComEscrita(): Promise<{
+  consultar: (consulta: string) => Promise<unknown>;
+  mutar: (servico: string, operacoes: unknown[]) => Promise<unknown>;
+}> {
+  const leitura = lerContaDeServico();
+  if (!leitura.conta) throw new Error(leitura.problema);
+  const email = leitura.conta.email;
+  const token = await tokenDeAcesso(leitura.conta, ESCOPO_GOOGLE_ADS);
+  const base = `https://googleads.googleapis.com/${VERSAO_GOOGLE_ADS}/customers/${CLIENTE_DO_GOOGLE_ADS}`;
+
+  async function chamar(caminho: string, corpo: unknown): Promise<unknown> {
+    const r = await fetch(`${base}/${caminho}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify(corpo),
+      cache: "no-store",
+      signal: AbortSignal.timeout(25_000),
+    });
+    const resposta = (await r.json().catch(() => ({}))) as unknown;
+    if (!r.ok) {
+      const erro = (Array.isArray(resposta) ? resposta[0] : resposta) as ErroDoGoogle;
+      throw new ErroDaPlataforma(mensagemDoGoogle(erro ?? {}, r.status, email), r.status);
+    }
+    return resposta;
+  }
+
+  return {
+    consultar: (consulta) => chamar("googleAds:searchStream", { query: consulta }),
+    mutar: (servico, operacoes) => chamar(`${servico}:mutate`, { operations: operacoes }),
+  };
+}
+
+/** A plataforma respondeu e disse não (diferente de falha de rede). */
+export class ErroDaPlataforma extends Error {
+  status: number;
+  constructor(mensagem: string, status: number) {
+    super(mensagem);
+    this.status = status;
+  }
 }
 
 export async function buscarGastoDoGoogle(de: string, ate: string): Promise<DiaDeGasto[]> {
