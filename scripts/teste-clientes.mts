@@ -21,7 +21,7 @@ import { ITENS_POR_VEZ, cortar, instanteDoEvento, lerLinhaDoTempo, montarLinhaDo
 import { lerEvento } from "../src/lib/pedidos/historico.ts";
 import {
   ESPERA, JANELAS as JANELAS_DA_LISTA, POR_DIA, TETO_POR_FONTE, arosDoPedido, donoDe, espalhar, linkDoWhatsapp, mesesDesde, montarListaDoDia,
-  pecaCurta, pesoDe, textos, type Candidato, type ContatoDeHoje,
+  pecaCurta, pesoDe, textos, type Candidato, type ContatoDeHoje, PESO_DO_TOQUE,
   PRAZO_DA_ATRIBUICAO, lerPlacar, taxaDeConversa,
 } from "../src/lib/clientes/prospeccao.ts";
 
@@ -421,7 +421,7 @@ console.log("\nLista do dia (cartão 106)");
   confere("nenhum texto tem travessão", t.every((x) => !/[—–]/.test(x.frase + x.motivo + x.oferecer + x.titulo)));
   confere("a frase se apresenta com o nome de quem manda", t.every((x) => /Aqui é Ana da JK Alianças\./.test(x.frase)));
   confere("a escada diz os aros e quanto tempo faz", /há 6 meses/.test(t[2].motivo) && /Aros 17 e 20/.test(t[2].motivo) && /maio de 2026/.test(t[2].frase));
-  confere("o contato diz de onde veio, quando e a campanha", /pop-up da loja há 2 dias/.test(t[3].motivo) && /campanha black/.test(t[3].motivo) && /alianças de casamento/.test(t[3].frase));
+  confere("o contato diz de onde veio, quando e a campanha pelo nome", /pop-up da loja há 2 dias/.test(t[3].motivo) && /campanha Black Friday/.test(t[3].motivo) && /na Black Friday, procurando alianças de casamento/.test(t[3].frase), t[3].frase);
   confere("a Kommo diz o mês e o assunto", /outubro de 2026 sobre alianças de namoro/.test(t[4].motivo) && /Oi! Aqui é/.test(t[4].frase));
   confere("prata para ouro não promete condição", /combine a condição/.test(t[5].oferecer) && !/desconto|grátis|gratis/i.test(t[5].frase));
   confere("o link do WhatsApp leva a frase e recusa número torto",
@@ -439,6 +439,29 @@ console.log("\nPlacar da lista do dia (cartão 107)");
   confere("conversa é falei mais vendeu sobre os contatos", p !== null && taxaDeConversa(p[0]) === 0.5 && taxaDeConversa({ contatos: 0, falei: 0, vendeu: 0 }) === null);
   confere("placar estranho é nulo", lerPlacar(null) === null && lerPlacar({}) === null);
   confere("o prazo da sugestão é o do banco (30 dias)", PRAZO_DA_ATRIBUICAO === 30);
+}
+
+console.log("\nCadência do contato sem compra (cartão 108)");
+{
+  const HOJE = "2026-11-29";
+  const contato = (toque: number, olhou: { nome: string; visitas: number }[] = []): Candidato => ({
+    fonte: "contato_sem_compra", chave: `551190000000${toque}`, ref: "l00000000-0000-4000-8000-000000000001", cliente: "Carla Souza", telefone: `551190000000${toque}`,
+    donos: {}, criadoEm: "2026-11-20T12:00:00Z", momento: "casamento", origem: "bio", campanha: "esq", toque, olhou,
+  });
+  const t1 = textos(contato(1, [{ nome: "Par de Alianças de Prata Eternal Love + Anel Solitário - 3mm", visitas: 2 }]), HOJE, "Ana");
+  const t2 = textos(contato(2, [{ nome: "Par de Alianças de Prata Eternal Love + Anel Solitário - 3mm", visitas: 2 }]), HOJE, "Ana");
+  const t3 = textos(contato(3), HOJE, "Ana");
+  confere("cada toque diz qual é", t1.titulo.endsWith("toque 1 de 3") && t2.titulo.endsWith("toque 2 de 3") && t3.titulo.endsWith("toque 3 de 3"));
+  confere("o que a pessoa olhou entra no motivo e na frase", /Olhou Par de Alianças de Prata Eternal Love \(2 vezes\)/.test(t1.motivo) && /olhou Par de Alianças de Prata Eternal Love/.test(t1.frase), t1.motivo);
+  confere("a campanha sai pelo nome", /campanha Esquenta/.test(t1.motivo) && /na Esquenta, procurando alianças de casamento/.test(t1.frase), t1.frase);
+  confere("o segundo toque retoma, com a peça olhada", /já encontrou as alianças de casamento/.test(t2.frase) && /mais detalhes de Par de Alianças de Prata Eternal Love/.test(t2.frase), t2.frase);
+  confere("o terceiro toque oferece parar", /não te chamo mais/.test(t3.frase));
+  confere("os toques sem travessão", ![t1, t2, t3].some((x) => /[—–]/.test(x.frase + x.motivo + x.titulo)));
+  confere("o primeiro toque vem antes do segundo, o segundo antes do terceiro", pesoDe(contato(1), HOJE) > pesoDe(contato(2), HOJE) && pesoDe(contato(2), HOJE) > pesoDe(contato(3), HOJE) && PESO_DO_TOQUE[3] > 60);
+  const vend = [{ id: "a", nome: "Ana" }];
+  const l = montarListaDoDia({ hoje: HOJE, eu: "Ana", vendedores: vend, candidatos: [contato(2), contato(3)], fora: [contato(2).chave, contato(3).chave], bloqueados: [contato(3).chave], contatosDeHoje: [] });
+  confere("a cadência não para na espera geral, só no não quer contato", l.filas[0].pendentes.length === 1 && l.filas[0].pendentes[0].chave === contato(2).chave);
+  confere("os toques estão nas janelas que vão ao banco", JANELAS_DA_LISTA.contato_de === 1 && JANELAS_DA_LISTA.toque_2 === 7 && JANELAS_DA_LISTA.toque_3 === 21);
 }
 
 if (falhas > 0) {
