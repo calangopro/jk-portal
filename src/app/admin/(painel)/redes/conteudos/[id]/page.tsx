@@ -1,8 +1,10 @@
 import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowUpRight, Flame } from "lucide-react";
+import { BaixarPost } from "@/components/redes/BaixarPost";
 import { SeloDaRede } from "@/components/redes/Selo";
 import { LinkRapido } from "@/components/ui/LinkRapido";
 import { requireArea } from "@/lib/auth/session";
+import { postDaPublicacao } from "@/lib/redes/baixar-dados";
 import { listarComentarios } from "@/lib/redes/comentarios";
 import { FATOR_ACIMA, NOME_DO_GRUPO, fatorEmPalavra, type Conteudo } from "@/lib/redes/conteudos";
 import { lerConteudo } from "@/lib/redes/conteudos-dados";
@@ -63,7 +65,8 @@ export default async function PublicacaoPage({ params }: { params: Promise<{ id:
   const lido = await lerConteudo(await createClient(), id);
   if (!lido) notFound();
   const { conteudo: c, conta } = lido;
-  const comentarios = await listarComentarios(createAdminClient(), "novos", { publicacao: c.id, limite: 200 });
+  const admin = createAdminClient();
+  const [comentarios, doPainel] = await Promise.all([listarComentarios(admin, "novos", { publicacao: c.id, limite: 200 }), postDaPublicacao(admin, c.id)]);
   const agora = Date.now();
   const legenda = (c.legenda ?? "").trim();
   const emPe = c.formato === "story" || c.formato === "video_curto";
@@ -87,6 +90,11 @@ export default async function PublicacaoPage({ params }: { params: Promise<{ id:
             <a href={c.link} target="_blank" rel="noreferrer" className="painel-toque mt-3 flex items-center justify-center gap-1.5 rounded-full bg-ink px-4 py-2.5 text-sm font-semibold text-white">
               Abrir no {nomeDaRede(c.rede)} <ArrowUpRight size={15} aria-hidden="true" />
             </a>
+          ) : null}
+          {doPainel && doPainel.quantas > 0 ? (
+            <div className="mt-2 flex justify-center">
+              <BaixarPost postId={doPainel.id} quantas={doPainel.quantas} />
+            </div>
           ) : null}
         </div>
 

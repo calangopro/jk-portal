@@ -26,6 +26,7 @@ import { datasDoComercio, proximasDatas, quandoEmPalavra } from "../src/lib/rede
 import type { Peca } from "../src/lib/redes/tipos.ts";
 import { conferirDecisao, estadoDaRevisao, lerNotas, rotuloDaNota, versaoDoPost } from "../src/lib/redes/revisao-regra.ts";
 import { limiteEmPalavras, operacaoLiberada, podeUsarConector, USAM_EM_PARTE } from "../src/lib/conector/quem-usa.ts";
+import { dataDoPost, emPartes, mimeDaMidia, montarPacote, nomeDoArquivo, rotuloDoSalvar, slugDoPost } from "../src/lib/redes/baixar.ts";
 import { ehEquipeDeConteudo, FORA_DO_CONTEUDO, NIVEIS, ROLE_LABEL } from "../src/lib/auth/acessos.ts";
 
 let falhas = 0;
@@ -462,6 +463,30 @@ console.log("\nRevisão do post: aprovar ou recusar com nota no card");
   confere("liberar barra o post recusado cuja versão ainda é a mesma", /foi recusado na revisão e ainda não foi ajustado/.test(nucleo));
   const conector = readFileSync("src/lib/conector/operacoes/redes.ts", "utf8");
   confere("o conector só LÊ revisões: não existe operação que aprove ou recuse", /nome: "redes\.recusas"/.test(conector) && !/registrarRevisao/.test(conector));
+}
+
+
+{
+  console.log("\nBaixar post");
+  confere("o slug tira acento e pontuação e fica com até cinco palavras", slugDoPost("Aliança de prata: o brilho que dura pra sempre!", "x") === "alianca-de-prata-o-brilho");
+  confere("sem título, o slug sai da legenda; sem nada, vira post", slugDoPost(null, "Nova coleção") === "nova-colecao" && slugDoPost("", "  ") === "post" && slugDoPost(null, "🔥🔥") === "post");
+  confere("o slug não passa de 40 caracteres nem termina em hífen", (() => { const x = slugDoPost("abcdefghijklmnopqrstuvwxyz abcdefghijklmnopqrstuvwxyz", null); return x.length <= 40 && !x.endsWith("-"); })());
+  confere("a data é o dia de São Paulo (23h30 de Brasília ainda é o mesmo dia)", dataDoPost("2026-12-01T02:30:00Z") === "2026-11-30");
+  confere("o nome do arquivo tem data, slug, posição com dois dígitos e extensão", nomeDoArquivo("2026-11-30", "alianca", 1, "image/jpeg") === "jk-2026-11-30-alianca-01.jpg" && nomeDoArquivo("2026-11-30", "a", 12, "video/mp4") === "jk-2026-11-30-a-12.mp4");
+  confere("o tipo sai do que o painel gravou, e sem isso da extensão do endereço", mimeDaMidia({ tipo: "imagem", url: "https://x/a.png" }) === "image/png" && mimeDaMidia({ tipo: "video", url: "https://x/a.mov?v=1" }) === "video/quicktime" && mimeDaMidia({ tipo: "video", url: "https://x/a" }) === "video/mp4" && mimeDaMidia({ tipo: "imagem", mime: "image/jpeg", url: "https://x/a.png" }) === "image/jpeg");
+  const pacote = montarPacote("p1", [{ midias: [{ tipo: "imagem", url: "https://m/1.jpg", mime: "image/jpeg", tamanho: 100 }] }, { midias: [{ tipo: "video", url: "https://m/2.mp4", mime: "video/mp4" }] }], { data: "2026-11-30", slug: "seq" });
+  confere("a sequência vira um pacote só, na ordem, numerado de 1 em diante", pacote.arquivos.map((a) => `${a.n}:${a.nome}`).join(",") === "1:jk-2026-11-30-seq-01.jpg,2:jk-2026-11-30-seq-02.mp4" && pacote.arquivos[1].tamanho === null);
+  confere("mídia sem endereço fica de fora", montarPacote("p", [{ midias: [{ tipo: "imagem", url: undefined as unknown as string }] }], { data: "d", slug: "s" }).arquivos.length === 0);
+  const t = (n: number) => ({ tamanho: n });
+  confere("as partes respeitam a quantidade", emPartes(Array.from({ length: 23 }, () => t(1)), 10, 1e9).map((p) => p.length).join(",") === "10,10,3");
+  confere("as partes respeitam os bytes, e arquivo maior que o teto vai sozinho", emPartes([t(60), t(60), t(500), t(10)], 10, 100).map((p) => p.length).join(",") === "1,1,1,1" && emPartes([t(40), t(40), t(40)], 10, 100).map((p) => p.length).join(",") === "2,1");
+  confere("o rótulo do botão diz o que vai ser salvo", rotuloDoSalvar([{ tipo: "imagem" }, { tipo: "imagem" }, { tipo: "imagem" }]) === "Salvar 3 imagens" && rotuloDoSalvar([{ tipo: "video" }]) === "Salvar o vídeo" && rotuloDoSalvar([{ tipo: "imagem" }]) === "Salvar a imagem" && rotuloDoSalvar([{ tipo: "imagem" }, { tipo: "video" }]) === "Salvar 1 imagem e 1 vídeo");
+  const rota = readFileSync("src/app/api/redes/midia/[post]/[n]/route.ts", "utf8");
+  confere("a rota do arquivo confere a área redes e tira o endereço do banco, nunca de quem pede", /areas\.includes\("redes"\)/.test(rota) && /pacoteDoPost/.test(rota) && !/searchParams|request\.url|req\.url/.test(rota));
+  confere("a rota do arquivo passa o corpo em fluxo, sem juntar na memória", /new Response\(origem\.body/.test(rota) && !/arrayBuffer\(\)|\.blob\(\)/.test(rota));
+  const dados = readFileSync("src/lib/redes/baixar-dados.ts", "utf8");
+  confere("só sai mídia do nosso armazenamento", /ehEnderecoNosso/.test(dados));
+  confere("o texto do botão não tem travessão", !temTravessao(readFileSync("src/components/redes/BaixarPost.tsx", "utf8")));
 }
 
 if (falhas > 0) {

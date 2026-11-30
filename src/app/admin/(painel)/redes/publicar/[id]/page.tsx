@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
+import { BaixarPost } from "@/components/redes/BaixarPost";
 import { requireArea } from "@/lib/auth/session";
 import { lerPost } from "@/lib/redes/posts";
 import { rotuloDaNota } from "@/lib/redes/revisao-regra";
@@ -62,6 +63,10 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
             {post.envios.some((e) => e.status === "publicado" || e.status === "erro") ? (
               <div className="mb-4">
                 <CartaoDoPost post={post} agora={Date.now()} acoes={{ liberar, cancelar, apagar, cancelarSequencia: cancelarDaSequencia, revisar }} semLink />
+              </div>
+            ) : post.midias.length ? (
+              <div className="mb-4">
+                <BaixarPost postId={post.id} quantas={post.midias.length} />
               </div>
             ) : null}
             <Compositor horarios={horarios} post={post} contas={contas} limite={limite} acoes={{ prepararSubida, confirmarSubida, salvarRascunho, salvarELiberar }} />

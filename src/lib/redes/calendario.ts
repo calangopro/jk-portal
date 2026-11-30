@@ -23,6 +23,8 @@ export type ItemDoCalendario = {
   href: string;
   /** Story de sequência: "<id da sequência>:<posição>". Nulo: post solto. */
   sequencia: string | null;
+  /** O post do painel por trás do item, quando há (para o "Baixar post"). Publicação feita fora do painel não tem. */
+  postId?: string | null;
 };
 
 export type DiaDoCalendario = { data: string; doMes: boolean; hoje: boolean };
