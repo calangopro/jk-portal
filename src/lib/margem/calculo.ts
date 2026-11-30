@@ -1222,6 +1222,8 @@ export type ProdutoParaAvaliar = {
   /** A foto pequena da loja e o modelo, só para identificar na tela. */
   foto?: string | null;
   modelo?: string | null;
+  /** A página do produto na loja. */
+  url?: string | null;
 };
 
 export type PrecoAvaliado = {
@@ -1229,6 +1231,7 @@ export type PrecoAvaliado = {
   codigo: string;
   foto: string | null;
   modelo: string | null;
+  url: string | null;
   nome: string;
   categoria: string;
   vendidos: number;
@@ -1302,6 +1305,7 @@ export function avaliarCatalogo(
         codigo: x.codigo,
         foto: x.foto ?? null,
         modelo: x.modelo ?? null,
+        url: x.url ?? null,
         nome: x.nome,
         categoria: x.categoria,
         vendidos: x.vendidos,
