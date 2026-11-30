@@ -162,6 +162,35 @@ repositório é público.
 - Já existe um webhook de outra ferramenta de relatório, **desligado pela
   Kommo** (`disabled: true`). O do painel é separado e não mexe nele.
 
+## Como os leads do e-commerce são divididos (robôs lidos em 30/11/2026)
+
+Lido no editor de robôs da Kommo, só olhando, e conferido com os eventos de
+troca de responsável do espelho. Os gatilhos ficam todos na etapa de entrada do
+**ECOMM | WHATS** ("Quando criado nesta etapa"):
+
+| Quando o lead nasce | Robô | O que faz |
+|---|---|---|
+| Sempre | Contato Inicial | a primeira mensagem ao cliente |
+| Fonte RD Station, 1 minuto depois | (gatilho de etapa) | passa para Aguardando vendedor |
+| Seg a qui 8h às 18h, sex 8h às 17h, e a madrugada (0h às 8h, menos sábado) | Fila de vendedores \| E-commerce | contato marcado como interno tem caminho à parte; contato com o campo "Vendedor" preenchido volta para esse vendedor; o resto entra em rodízio entre Kevyn, Thiago e Pedro. Põe o responsável no lead e no contato e grava o "Vendedor" no contato |
+| Seg a qui 18h à 0h, sex a dom 17h à 0h, dom 8h às 17h | Fora do horário \| Thiago | tudo para o Thiago (lead e contato), menos contato interno; grava "Vendedor: Thiago" só se o contato ainda não tinha vendedor |
+| Sáb 0h às 17h | Fila de vendedores \| Sábado (sem Pedro) | o rodízio de sábado, sem o Pedro |
+
+Medido de 19 a 30/11: de dia, em dia de semana, o rodízio deu 67 leads ao
+Kevyn, 67 ao Pedro e 80 ao Thiago; depois das 18h e no fim de semana, quase
+tudo foi para o Thiago. O usuário KDM (a conta da empresa) aparece como passo
+intermediário antes do Thiago no fora do horário. Em 21/11, das 2h05 às 2h11, a
+conta KDM trocou o responsável de 10.973 negócios de uma vez (cartão 122).
+
+**O responsável diz para quem o lead foi, não quem atendeu.** O vendedor
+disponível pode pegar o lead de quem faltou ou parou de responder. Por isso a
+última assistência (cartão 124, `prospeccao_contato_antes`) olha quem MANDOU a
+última mensagem ao cliente: o autor do evento `outgoing_chat_message`, ligado
+ao perfil em `kommo_mapa`. Mensagem de robô ou Salesbot chega sem autor e não
+conta. A API pública (`GET /api/v4/bots`) lista os robôs e se estão ligados,
+mas não os passos: para ler o passo a passo é o editor da Kommo, e o modo
+"código" dele avisa que não volta mais para o editor visual (não usar).
+
 ## O que só se confere com a chave colada
 
 Até 18/11 a chave não estava no painel (cartão 6). Tudo acima foi montado e

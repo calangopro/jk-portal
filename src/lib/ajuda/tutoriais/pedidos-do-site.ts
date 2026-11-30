@@ -58,7 +58,7 @@ const paraQuem: Passo = {
 
 const sugestao: Passo = {
   titulo: "Veja quem deu a última assistência",
-  texto: "Se a última assistência antes da compra foi sua (conversa pela lista do dia ou atendimento na Kommo, até 30 dias antes), o pedido diz isso numa faixa azul. É sugestão: se a venda foi sua, marque.",
+  texto: "Se a última assistência antes da compra foi sua (conversa pela lista do dia ou a última mensagem ao cliente na Kommo, até 30 dias antes), o pedido diz isso numa faixa azul. É sugestão: se a venda foi sua, marque.",
   print: "pedidos-do-site-1.webp",
   regiao: { x: 25.2, y: 70.5, l: 71.5, a: 4.5 },
   alt: "Faixa no cartão do pedido dizendo que você deu a última assistência a este cliente.",
