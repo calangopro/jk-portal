@@ -238,7 +238,11 @@ export function TelaDeCampanhas({
   // A média da conta nas campanhas de venda: é contra ela que a volta de cada item ganha cor.
   const deVenda = (d?.campanhas ?? []).filter((c) => c.objetivo === "venda");
   const gastoDeVenda = deVenda.reduce((s, c) => s + c.gasto, 0);
-  const mediaDaVolta = d && gastoDeVenda > 0 && d.totais.valor > 0 ? d.totais.valor / gastoDeVenda : null;
+  // No Meta o painel julga só a compra de quem CLICOU (cartão 117); quem só viu fica à parte.
+  const porClique = d ? d.totais.comprasClique !== null : false;
+  const comprasJulgadas = d ? (porClique ? (d.totais.comprasClique ?? 0) : d.totais.compras) : 0;
+  const valorJulgado = d ? (porClique ? (d.totais.valorClique ?? 0) : d.totais.valor) : 0;
+  const mediaDaVolta = d && gastoDeVenda > 0 && valorJulgado > 0 ? valorJulgado / gastoDeVenda : null;
 
   return (
     <div data-painel-largo>
@@ -308,11 +312,15 @@ export function TelaDeCampanhas({
             />
             <Indicador
               Icone={Megaphone}
-              rotulo={`Venda pelo ${nome}`}
-              valor={reais(d.totais.valor)}
+              rotulo={porClique ? `Venda pelo ${nome}, por clique` : `Venda pelo ${nome}`}
+              valor={reais(valorJulgado)}
               apoio={
                 d.totais.compras > 0
-                  ? `${umaCasa(d.totais.compras)} ${plataforma === "meta" ? "compras" : "conversões"}${mediaDaVolta !== null ? `, ${vezes(mediaDaVolta)} por real` : ""}. Conta pedido criado`
+                  ? porClique
+                    ? `${umaCasa(comprasJulgadas)} ${comprasJulgadas === 1 ? "compra" : "compras"} de quem clicou${mediaDaVolta !== null ? `, ${vezes(mediaDaVolta)} por real` : ""}. ` +
+                      `Mais ${umaCasa(d.totais.comprasVista ?? 0)} de quem só viu (${reais(d.totais.valorVista ?? 0)}), que o gerenciador soma` +
+                      (d.totais.pagas !== null ? `. Pagas, pelo próprio ${nome}: ${umaCasa(d.totais.pagas)}` : "")
+                    : `${umaCasa(d.totais.compras)} ${plataforma === "meta" ? "compras" : "conversões"}${mediaDaVolta !== null ? `, ${vezes(mediaDaVolta)} por real` : ""}. Conta pedido criado`
                   : "nenhuma compra informada no período"
               }
             />
@@ -320,8 +328,8 @@ export function TelaDeCampanhas({
               <Indicador
                 Icone={ShoppingBag}
                 rotulo="Custo por compra"
-                valor={d.totais.compras > 0 && gastoDeVenda > 0 ? reais(gastoDeVenda / d.totais.compras) : "·"}
-                apoio={`pelo ${nome}, nas campanhas de venda (${reais(gastoDeVenda)} de gasto)`}
+                valor={comprasJulgadas > 0 && gastoDeVenda > 0 ? reais(gastoDeVenda / comprasJulgadas) : "·"}
+                apoio={`pelo ${nome}, nas campanhas de venda (${reais(gastoDeVenda)} de gasto)${porClique ? ", só a compra de quem clicou" : ""}`}
               />
             </div>
           </section>
@@ -339,8 +347,9 @@ export function TelaDeCampanhas({
           <TabelaDeAnuncios linhas={linhas} plataforma={plataforma} empate={empate} mediaDaVolta={mediaDaVolta} periodo={chave} />
           <p className="mt-2 max-w-4xl text-[0.7rem] leading-relaxed text-muted">
             <strong className="font-semibold text-ink">Resultado ({nome}) e Resultado (UTM) são contas diferentes.</strong> O do {nome} é o
-            que a plataforma diz, pela regra dela, e conta pedido criado. O da UTM é pedido PAGO da loja cujo cliente clicou no anúncio
-            nos sete dias antes, um pedido para um anúncio só, sem repetir. O número da UTM abre a lista dos pedidos.
+            que a plataforma diz, pela regra dela, e conta pedido criado{porClique ? "; nas campanhas de venda ele mostra só quem clicou, e quem só viu está na coluna \"Só viu\"" : ""}. O da UTM é pedido PAGO da loja cujo cliente clicou no anúncio
+            nos sete dias antes, no mesmo navegador, um pedido para um anúncio só, sem repetir. O número da UTM abre a lista dos pedidos.
+            {porClique ? " Quando o Meta diz que houve clique e a UTM não pegou, quase sempre o clique foi no navegador do Instagram e a compra em outro (Safari, Chrome ou pela busca do Google)." : ""}
             {de < "2026-11-13" ? " A loja anota a UTM desde 13/11: neste período, a coluna da UTM só enxerga os pedidos de lá para cá, e por isso fica bem abaixo da do " + nome + "." : ""}
           </p>
           {plataforma === "meta" ? <DoWhats whats={whats} /> : null}
@@ -412,9 +421,14 @@ export function TelaDeCampanhas({
               <p className="eyebrow">Quanto dá para confiar no número do {nome}</p>
               <p className="mt-2 max-w-3xl text-xs leading-relaxed text-muted">
                 {fator !== null ? `Para cada R$ 1 de venda que o ${nome} mostra, a loja viu ${reais(fator)} pago com a etiqueta dele. ` : ""}
-                A plataforma conta pedido criado e também a venda de quem só viu o anúncio. Por isso os vereditos comparam
-                cada item com a média da própria conta, e não com um número absoluto: o exagero pega todos por igual, e a
-                comparação entre eles continua valendo.
+                {porClique && d.totais.comprasVista !== null
+                  ? `Das ${umaCasa(d.totais.compras)} compras que o gerenciador mostra, ${umaCasa(d.totais.comprasVista)} são de quem só viu o anúncio, sem clicar, e ${umaCasa(comprasJulgadas)} de quem clicou. `
+                  : ""}
+                {porClique
+                  ? `O painel julga só a compra de quem clicou: quem só viu não passou pelo anúncio até o site, e essa venda costuma aparecer também no Google ou na busca. `
+                  : "A plataforma conta pedido criado e também a venda de quem só viu o anúncio. "}
+                Mesmo assim o número dela conta pedido criado e reconhece a pessoa pela conta em outro aparelho, então os
+                vereditos comparam cada item com a média da própria conta, e não com um número absoluto.
               </p>
             </section>
           ) : null}

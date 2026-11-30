@@ -304,7 +304,8 @@ console.log("\nGerenciar anúncio pelo painel (cartão 115)");
   confere("sugestão: bom com volta da loja abaixo do empate não sobe", sugerir({ ...base, veredito: "bom", voltaDaLoja: 1.2 }) === null);
   confere("sugestão: anúncio bom não ganha subir orçamento (ele não tem orçamento)", sugerir({ ...base, nivel: "anuncio", veredito: "bom" }) === null);
   confere("sugestão: engajamento que gastou sem venda, pausar", sugerir({ ...base, objetivo: "engajamento", veredito: "sem_dado" })?.acao === "pausar");
-  confere("sugestão: sem orçamento lido, sobe sem valor", (() => { const s = sugerir({ ...base, veredito: "bom", orcamentoDiario: null }); return s?.acao === "orcamento" && s.valor === null; })());
+  confere("sugestão: sem orçamento lido, sobe sem valor", (() => { const s = sugerir({ ...base, veredito: "bom", pagosNaLoja: 2, voltaDaLoja: 4, orcamentoDiario: null }); return s?.acao === "orcamento" && s.valor === null; })());
+  confere("sugestão: bom pelo Meta sem nenhuma venda paga pela UTM não sobe", sugerir({ ...base, veredito: "bom" }) === null);
 
   confere("ação: pausar o que já está pausado é recusado", conferirAcao("pausar", ad) !== null && conferirAcao("ligar", ad) === null);
   confere("conferência: pausado pegou, orçamento confere ao centavo", pegou("pausar", ad) && pegou("orcamento", camp, 150) && !pegou("orcamento", camp, 151));
@@ -661,6 +662,41 @@ console.log("\nCampanha, conjunto e anúncio");
   const gg = diagnosticar([item("campanha", "g1", "pesquisa", { gasto: 100, impressoes: 5000, cliques: 200, compras: 4, valor: 900 })], "google");
   confere("Google: funil de três etapas e a palavra conversão", gg.funil.length === 3 && /conversão/.test(gg.campanhas[0].motivo) && gg.maiorPerda === null);
   confere("conta sem nada não quebra", diagnosticar([], "meta").campanhas.length === 0 && diagnosticar([], "meta").achados.length === 0);
+
+  // Cartão 117: o Meta separado em clique, só viu e compra paga.
+  const comJanela = (dia: string) => ({
+    ...linha("j1", "sj", "cj", "200"),
+    date_start: dia,
+    actions: [{ action_type: "omni_purchase", value: "3", "7d_click": "1", "1d_view": "2" }],
+    action_values: [{ action_type: "omni_purchase", value: "900", "7d_click": "250", "1d_view": "650" }],
+    conversions: [{ action_type: "offsite_conversion.fb_pixel_custom.CompraPaga", value: "1", "7d_click": "1" }],
+    conversion_values: [{ action_type: "offsite_conversion.fb_pixel_custom.CompraPaga", value: "166.15", "7d_click": "166.15" }],
+  });
+  const jan = lerItensDoMeta([comJanela("2026-11-29")], null);
+  const ja = jan.find((l) => l.nivel === "anuncio")!;
+  confere("Meta por janela: clique, só viu e paga, com o valor de cada um",
+    ja.compras === 3 && ja.compras_clique === 1 && ja.compras_vista === 2 && ja.valor_clique === 250 && ja.valor_vista === 650 && ja.pagas === 1 && ja.valor_pagas === 166.15, JSON.stringify(ja));
+  confere("Meta por janela: a campanha soma as partes", jan.find((l) => l.nivel === "campanha")!.compras_clique === 1);
+  confere("Meta: compra paga antes de 28/11 é nula, não zero", lerItensDoMeta([comJanela("2026-11-20")], null)[0].pagas === null);
+  confere("Meta: leitura antiga, sem as janelas, deixa a separação nula", achar("anuncio", "a1").compras_clique === null && achar("anuncio", "a1").compras_vista === null);
+  confere("Meta: sem compra nenhuma, clique e só viu são zero (não nulo)", achar("anuncio", "a2").compras_clique === 0);
+  const gj = lerItensDoGoogle({ campanhas: [{ results: [{ campaign: { id: "10", name: "P", status: "ENABLED", advertisingChannelType: "SEARCH" }, segments: { date: "2026-11-12" }, metrics: m("30000000", "1", "100") }] }] });
+  confere("Google: sem separação por janela", gj[0].compras_clique === null && gj[0].pagas === null);
+
+  const dj = diagnosticar(
+    [
+      item("campanha", "vista", "vendas", { ...base, gasto: 1000, compras: 20, compras_clique: 2, valor: 8000, valor_clique: 700, compras_vista: 18, valor_vista: 7300, pagas: 1, valor_pagas: 300 }),
+      item("campanha", "clique", "vendas", { ...base, gasto: 1000, compras: 10, compras_clique: 10, valor: 4000, valor_clique: 4000, compras_vista: 0, valor_vista: 0, pagas: 6, valor_pagas: 2400 }),
+    ],
+    "meta",
+  );
+  const cj = (id: string) => dj.campanhas.find((x) => x.id === id)!;
+  confere("veredito pelo clique: a campanha que vive de quem só viu sai pior que a de clique", cj("vista").resultados === 2 && cj("vista").custo === 500 && cj("clique").resultados === 10 && cj("vista").veredito !== "bom" && cj("clique").veredito === "bom", `${cj("vista").veredito} ${cj("clique").veredito}`);
+  confere("volta da plataforma pelo clique", cj("vista").retorno === 0.7);
+  confere("totais do Meta com as partes", dj.totais.compras === 30 && dj.totais.comprasClique === 12 && dj.totais.comprasVista === 18 && dj.totais.pagas === 7 && dj.totais.valorClique === 4700);
+  const lj = achatar(dj.campanhas, {}).find((l) => l.id === "vista")!;
+  confere("linha: o total do gerenciador, só viu e pagas à parte, e a venda é a do clique", lj.comprasTotal === 20 && lj.vista === 18 && lj.pagas === 1 && lj.valor === 700 && lj.resultados === 2);
+  confere("totais da lista somam só viu e pagas", somar(achatar(dj.campanhas, {})).vista === 18 && somar(achatar(dj.campanhas, {})).pagas === 7);
 }
 
 console.log("\nMapa de gargalos");

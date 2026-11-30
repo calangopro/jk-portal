@@ -48,7 +48,29 @@ export type Item = {
   compras: number | null;
   valor: number | null;
   conversas: number | null;
+  /**
+   * Meta (cartão 117): a parte das compras de quem CLICOU (7 dias) e a de quem
+   * só VIU (1 dia), e a compra PAGA. Nulo quando a plataforma não separa ou o
+   * período tem dia sem a leitura por janela. O veredito usa o clique quando
+   * ele existe: compra de quem só viu não passou pelo anúncio até o site.
+   */
+  compras_clique?: number | null;
+  valor_clique?: number | null;
+  compras_vista?: number | null;
+  valor_vista?: number | null;
+  pagas?: number | null;
+  valor_pagas?: number | null;
 };
+
+/** As compras que o painel julga: as de clique quando o Meta separou, senão o total. */
+export function comprasJulgadas(i: Pick<Item, "compras" | "compras_clique">): number {
+  return i.compras_clique != null ? i.compras_clique : n0(i.compras);
+}
+
+/** O valor de venda que o painel julga, pela mesma regra. */
+export function valorJulgado(i: Pick<Item, "valor" | "valor_clique" | "compras_clique">): number {
+  return i.compras_clique != null ? n0(i.valor_clique) : n0(i.valor);
+}
 
 export type Etapa = "clique" | "visita" | "carrinho" | "checkout" | "compra";
 
@@ -90,7 +112,19 @@ export type Diagnostico = {
   maiorPerda: string | null;
   verba: VerbaPorObjetivo[];
   achados: Achado[];
-  totais: { gasto: number; compras: number; valor: number; conversas: number };
+  totais: {
+    gasto: number;
+    compras: number;
+    valor: number;
+    conversas: number;
+    /** Meta: a parte por clique, a de quem só viu e a compra paga. Nulo quando não separou. */
+    comprasClique: number | null;
+    valorClique: number | null;
+    comprasVista: number | null;
+    valorVista: number | null;
+    pagas: number | null;
+    valorPagas: number | null;
+  };
 };
 
 const reais = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -132,7 +166,7 @@ export function objetivoDe(i: Pick<Item, "tipo" | "compras" | "conversas">): Obj
 }
 
 function resultadosDe(i: Item, objetivo: Objetivo): number {
-  if (objetivo === "venda") return n0(i.compras);
+  if (objetivo === "venda") return comprasJulgadas(i);
   if (objetivo === "conversa") return n0(i.conversas);
   if (objetivo === "engajamento") return 0;
   // Campanha de perfil quase não tem clique no link: vale o clique no anúncio.
@@ -144,7 +178,7 @@ type Taxas = Partial<Record<Etapa, number>>;
 /** Mínimo de gente na etapa anterior para a taxa querer dizer alguma coisa. */
 const BASE_MINIMA: Record<Etapa, number> = { clique: 1000, visita: 30, carrinho: 30, checkout: 5, compra: 5 };
 
-function taxasDe(i: Pick<Item, "impressoes" | "cliques" | "visitas" | "carrinhos" | "checkouts" | "compras">, comFunilDoSite: boolean): Taxas {
+function taxasDe(i: Pick<Item, "impressoes" | "cliques" | "visitas" | "carrinhos" | "checkouts" | "compras" | "compras_clique">, comFunilDoSite: boolean): Taxas {
   const t: Taxas = {};
   const div = (etapa: Etapa, num: number, den: number) => {
     if (den >= BASE_MINIMA[etapa]) t[etapa] = num / den;
@@ -154,9 +188,9 @@ function taxasDe(i: Pick<Item, "impressoes" | "cliques" | "visitas" | "carrinhos
     div("visita", n0(i.visitas), i.cliques);
     div("carrinho", n0(i.carrinhos), n0(i.visitas));
     div("checkout", n0(i.checkouts), n0(i.carrinhos));
-    div("compra", n0(i.compras), n0(i.checkouts));
+    div("compra", comprasJulgadas(i), n0(i.checkouts));
   } else {
-    div("compra", n0(i.compras), i.cliques);
+    div("compra", comprasJulgadas(i), i.cliques);
   }
   return t;
 }
@@ -251,6 +285,10 @@ export function diagnosticar(itens: Item[], plataforma: "meta" | "google"): Diag
     return r && r.resultados > 0 ? r.gasto / r.resultados : null;
   };
 
+  // A soma de uma parte só vale se todas as campanhas tiverem a parte: com uma faltando, sai nula.
+  const somaSeTodos = (lista: Item[], campo: "compras_clique" | "valor_clique" | "compras_vista" | "valor_vista" | "pagas" | "valor_pagas") =>
+    lista.length > 0 && lista.every((i) => i[campo] != null) ? Math.round(lista.reduce((t, i) => t + n0(i[campo]), 0) * 100) / 100 : null;
+
   const deVenda = campanhasCruas.filter((c) => objetivoDaCampanha.get(c.id) === "venda");
   const soma = (lista: Item[], campo: keyof Item) => lista.reduce((s, i) => s + n0(i[campo] as number | null), 0);
   const contaDeVenda = {
@@ -260,6 +298,8 @@ export function diagnosticar(itens: Item[], plataforma: "meta" | "google"): Diag
     carrinhos: soma(deVenda, "carrinhos"),
     checkouts: soma(deVenda, "checkouts"),
     compras: soma(deVenda, "compras"),
+    // O funil vai do clique à compra: quem só viu não passou por ele.
+    compras_clique: deVenda.every((c) => c.compras_clique != null) ? deVenda.reduce((s, c) => s + n0(c.compras_clique), 0) : null,
   };
   const taxasDaConta = taxasDe(contaDeVenda, comFunilDoSite);
 
@@ -273,7 +313,7 @@ export function diagnosticar(itens: Item[], plataforma: "meta" | "google"): Diag
       objetivo,
       resultados,
       custo: resultados > 0 ? i.gasto / resultados : null,
-      retorno: i.gasto > 0 && n0(i.valor) > 0 ? n0(i.valor) / i.gasto : null,
+      retorno: i.gasto > 0 && valorJulgado(i) > 0 ? valorJulgado(i) / i.gasto : null,
       veredito,
       motivo,
       gargalo: objetivo === "venda" ? gargaloDe(taxasDe(i, comFunilDoSite), taxasDaConta, plataforma) : null,
@@ -315,7 +355,7 @@ export function diagnosticar(itens: Item[], plataforma: "meta" | "google"): Diag
     etapaDoFunil("visita", "Chegaram na página", contaDeVenda.visitas, contaDeVenda.cliques);
     etapaDoFunil("carrinho", "Puseram no carrinho", contaDeVenda.carrinhos, contaDeVenda.visitas);
     etapaDoFunil("checkout", "Começaram a compra", contaDeVenda.checkouts, contaDeVenda.carrinhos);
-    etapaDoFunil("compra", "Compraram, segundo o Meta", contaDeVenda.compras, contaDeVenda.checkouts);
+    etapaDoFunil("compra", contaDeVenda.compras_clique != null ? "Compraram depois de clicar, segundo o Meta" : "Compraram, segundo o Meta", comprasJulgadas(contaDeVenda), contaDeVenda.checkouts);
   } else {
     etapaDoFunil("compra", "Converteram, segundo o Google", contaDeVenda.compras, contaDeVenda.cliques);
   }
@@ -375,6 +415,17 @@ export function diagnosticar(itens: Item[], plataforma: "meta" | "google"): Diag
     maiorPerda,
     verba,
     achados,
-    totais: { gasto: gastoTotal, compras: soma(campanhasCruas, "compras"), valor: soma(campanhasCruas, "valor"), conversas: soma(campanhasCruas, "conversas") },
+    totais: {
+      gasto: gastoTotal,
+      compras: soma(campanhasCruas, "compras"),
+      valor: soma(campanhasCruas, "valor"),
+      conversas: soma(campanhasCruas, "conversas"),
+      comprasClique: somaSeTodos(campanhasCruas, "compras_clique"),
+      valorClique: somaSeTodos(campanhasCruas, "valor_clique"),
+      comprasVista: somaSeTodos(campanhasCruas, "compras_vista"),
+      valorVista: somaSeTodos(campanhasCruas, "valor_vista"),
+      pagas: somaSeTodos(campanhasCruas, "pagas"),
+      valorPagas: somaSeTodos(campanhasCruas, "valor_pagas"),
+    },
   };
 }
