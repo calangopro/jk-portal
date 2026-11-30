@@ -9,15 +9,21 @@ import {
   agrupar, atrasado, dataCurta, dinheiro, dinheiroRedondo, kommoEmPalavras, linkDoWhatsapp, numeroDoPedido, pagamento, pecaEmTexto, situacao,
   type LeadDoBalcao, type PedidoDoBalcao, type VendedorDaLoja,
 } from "@/lib/balcao/regras";
-import { salvarVendedor } from "./actions";
+import { desfazerContatoDoBalcao, registrarContatoDoBalcao, salvarVendedor } from "./actions";
+import { ListaDoDiaDoBalcao } from "./ListaDoDia";
+import type { ItemDaListaDoBalcao } from "@/lib/balcao/lista-do-dia";
 import { TIPOS_DE_PRODUTO } from "@/lib/kommo/balcao-regra";
 
 const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 /** A lista do balcão, no celular primeiro: cada pedido é um cartão que abre com um toque. */
 export function TelaDoBalcao({
-  lista, vendedores, leads = [], loja, minhaLoja, lojas, busca, semLoja, hoje,
+  lista, vendedores, leads = [], loja, minhaLoja, lojas, busca, semLoja, hoje, listaDoDia = null, acoesDaLista,
 }: {
+  /** Quem chamar hoje (cartão 116). Nulo ou vazio: o bloco não aparece. */
+  listaDoDia?: ItemDaListaDoBalcao[] | null;
+  /** Só na tela de exemplo do Como usar: registra sem servidor. */
+  acoesDaLista?: Parameters<typeof ListaDoDiaDoBalcao>[0]["acoes"];
   lista: PedidoDoBalcao[] | null;
   vendedores: VendedorDaLoja[];
   leads?: LeadDoBalcao[];
@@ -159,6 +165,15 @@ export function TelaDoBalcao({
           </div>
         ) : null}
       </div>
+
+      {loja && listaDoDia?.length ? (
+        <ListaDoDiaDoBalcao
+          itens={listaDoDia}
+          loja={loja}
+          hoje={hoje}
+          acoes={acoesDaLista ?? { registrar: registrarContatoDoBalcao, desfazer: desfazerContatoDoBalcao }}
+        />
+      ) : null}
 
       {leads.length ? <Leads leads={leads} hoje={hoje} /> : null}
 

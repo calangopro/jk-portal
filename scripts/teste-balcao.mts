@@ -14,6 +14,7 @@ import {
   type PedidoDoBalcao, type RascunhoDoBalcao,
 } from "../src/lib/balcao/regras.ts";
 import { SETORES } from "../src/lib/painel/setores.ts";
+import { fraseDoBalcao, lerItensDoBalcao, nomeCurtoDaLoja, porQueNaLista } from "../src/lib/balcao/lista-do-dia.ts";
 import { FORA_DO_CONTEUDO, NIVEIS } from "../src/lib/auth/acessos.ts";
 import { podeUsarConector } from "../src/lib/conector/quem-usa.ts";
 import { register } from "node:module";
@@ -223,6 +224,30 @@ console.log("\nA escrita do balcão com uma Kommo de mentira");
   confere("deixou a nota com o resumo no negócio criado", chamadas.some((c) => c.caminho === "/api/v4/leads/notes" && c.metodo === "POST" && JSON.stringify(c.corpo).includes("PL-12")));
   const fim = rpcs.find((x) => x.nome === "kommo_escrita_terminar")!.args;
   confere("o registro diz quais campos a Kommo não tem", typeof fim.p_erro === "string" && (fim.p_erro as string).includes("Campos que a Kommo não tem"), String(fim.p_erro));
+}
+
+console.log("\nLista do dia da loja (cartão 116)");
+{
+  const itens = lerItensDoBalcao({
+    loja: "JK Granja",
+    itens: [
+      { ref: "bl22222222-2222-4222-8222-222222222222", fonte: "balcao_lead", cliente_nome: "MARIA DA SILVA", telefone: "5511900000001", interesse: "Aliança de prata", desde: "2026-11-28", toque: 1 },
+      { ref: "bp33333333-3333-4333-8333-333333333333", fonte: "balcao_data", ocorrencia: "2026-12-03", cliente_nome: "joão", telefone: "5511900000002", numero: 12, motivo_da_compra: "Casamento", desde: "2026-12-03", toque: 1 },
+      { ref: "x", fonte: "outra", telefone: "1", desde: "2026-11-28" },
+      { ref: "bl1", fonte: "balcao_lead", desde: "2026-11-28" },
+    ],
+  });
+  confere("lê só o que tem referência, fonte do balcão, telefone e dia", itens.length === 2 && itens[1].numero === 12 && itens[1].ocorrencia === "2026-12-03");
+  confere("lista vazia ou lixo vira nada", lerItensDoBalcao(null).length === 0 && lerItensDoBalcao({ itens: "x" }).length === 0);
+  confere("o porquê do lead diz quando esteve e o toque", porQueNaLista(itens[0], "2026-11-30") === "Esteve na loja há 2 dias e não comprou (Aliança de prata). Toque 1 de 3.");
+  confere("o porquê da data diz em quantos dias", porQueNaLista(itens[1], "2026-11-30") === "A data especial do pedido 12 é em 3 dias (03/12): casamento.");
+  confere("a data de hoje e de amanhã", porQueNaLista({ ...itens[1], desde: "2026-11-30" }, "2026-11-30").includes("é hoje") && porQueNaLista({ ...itens[1], desde: "2026-12-01" }, "2026-11-30").includes("é amanhã"));
+  confere("a loja sem o JK na frase", nomeCurtoDaLoja("JK Granja") === "Granja" && nomeCurtoDaLoja("Quiosque") === "Quiosque");
+  const f1 = fraseDoBalcao(itens[0], "JK Granja");
+  confere("primeiro toque agradece a visita, com o nome arrumado", f1 === "Oi, Maria! Aqui é da JK Alianças, da loja Granja. Obrigado pela visita! Ficou alguma dúvida sobre aliança de prata? Posso te ajudar por aqui.", f1);
+  confere("segundo e terceiro toques mudam o texto, e o terceiro oferece parar", fraseDoBalcao({ ...itens[0], toque: 2 }, "JK Granja").includes("Conseguiu decidir") && fraseDoBalcao({ ...itens[0], toque: 3 }, "JK Granja").includes("não chame mais"));
+  confere("a data especial dá os parabéns sem prometer serviço", fraseDoBalcao(itens[1], "JK Granja").startsWith("Oi, João!") && fraseDoBalcao(itens[1], "JK Granja").includes("03/12") && !/polir|desconto|grátis/i.test(fraseDoBalcao(itens[1], "JK Granja")));
+  confere("nenhum travessão nos textos", ![f1, fraseDoBalcao(itens[1], "JK Granja"), porQueNaLista(itens[0], "2026-11-30")].some((t) => /[—–]/.test(t)));
 }
 
 if (falhas) {
