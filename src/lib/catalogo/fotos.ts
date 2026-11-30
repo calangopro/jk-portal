@@ -1,5 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { lerVendidos } from "./vendidos";
 import { precoVigente } from "@/lib/tray/preco";
 import type { PedidoDeFoto } from "./planilha-tray";
 import type { EstadoDaFoto, EstadoDoProduto, TipoDeFoto } from "./estados";
@@ -144,6 +145,8 @@ export async function listarCatalogo(db: SupabaseClient): Promise<ItemDoCatalogo
       .order("id")
       .range(i * PAGINA, (i + 1) * PAGINA - 1);
 
+  // Os vendidos de 90 dias saem junto com a primeira página (cartão 103).
+  const vendidosHoje = lerVendidos(db);
   // As páginas saem de duas em duas, ao mesmo tempo. O catálogo tem pouco mais
   // de mil produtos e o Supabase entrega mil por pedido: em fila, a segunda
   // página só era pedida depois de a primeira chegar inteira.
@@ -157,6 +160,7 @@ export async function listarCatalogo(db: SupabaseClient): Promise<ItemDoCatalogo
     if ((par[1].data ?? []).length < PAGINA) break;
   }
 
+  const vendidos = await vendidosHoje;
   return linhas.map((p) => {
     const v = precoVigente({ price: p.price, promotional_price: p.promotional_price, start_promotion: p.inicio, end_promotion: p.fim });
     const cat = um(p.categoria);
@@ -171,7 +175,8 @@ export async function listarCatalogo(db: SupabaseClient): Promise<ItemDoCatalogo
       preco: v.atual,
       precoAntes: v.anterior,
       disponivel: p.status === "available",
-      vendidos: Number(p.vendidos) || 0,
+      // Pagos em 90 dias; sem a leitura, o contador da Tray (desde sempre), que é melhor que lista sem ordem.
+      vendidos: vendidos ? (vendidos.get(String(p.tray_id)) ?? 0) : Number(p.vendidos) || 0,
       miniatura: miniaturaDaTray(p.main_image_url),
       imagem: p.main_image_url,
       estado: fila?.status ?? "falta",

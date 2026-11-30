@@ -519,7 +519,7 @@ const Linha = memo(function Linha({
             <span className="line-clamp-2 break-words text-sm font-medium text-ink">{p.nome}</span>
             <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted">
               <span>Cód. {p.trayId}</span>
-              {p.vendidos > 0 ? <span>{p.vendidos.toLocaleString("pt-BR")} vendidos</span> : null}
+              {p.vendidos > 0 ? <span>{p.vendidos.toLocaleString("pt-BR")} vendidos em 90 dias</span> : null}
               {!p.disponivel ? <span className="text-wine">Indisponível</span> : null}
               {comFoto && p.reservadoAte ? (
                 <span className="inline-flex items-center gap-1 text-brand-strong">
@@ -535,7 +535,11 @@ const Linha = memo(function Linha({
           {margem !== undefined ? (
             <span
               className="hidden w-16 shrink-0 text-right text-xs lg:block"
-              title={margem?.custo !== null && margem ? `Margem no preço cheio. Desconto máximo ${pct(margem.descontoMaximo)}` : (margem?.falta ?? "Sem custo")}
+              title={
+                margem?.custo !== null && margem
+                  ? `Margem no preço de hoje${margem.descontoHoje ? `; no preço cheio, ${pct(margem.fracaoCheio)}` : ""}. Desconto máximo ${pct(margem.descontoMaximo)}`
+                  : (margem?.falta ?? "Sem custo")
+              }
             >
               {margem && margem.fracao !== null ? (
                 <span className={`font-semibold ${margem.abaixo || margem.hojePassa ? "text-wine" : "text-emerald-800"}`}>

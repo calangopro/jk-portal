@@ -20,9 +20,13 @@ export type MargemNaLista = {
   custo: number | null;
   detalhe: string | null;
   falta: string | null;
+  /** A margem no preço praticado (o da promoção, quando há), depois do anúncio. */
   reais: number | null;
   fracao: number | null;
+  /** A mesma margem no preço cheio, para mostrar ao lado quando há promoção. */
+  fracaoCheio: number | null;
   descontoMaximo: number | null;
+  /** Abaixo da mínima no preço praticado. */
   abaixo: boolean;
   descontoHoje: number | null;
   fracaoHoje: number | null;
@@ -47,10 +51,11 @@ export function paraMargemNaLista(c: CustoDoItem): MargemNaLista {
     custo: c.custo,
     detalhe: c.detalhe,
     falta: c.falta,
-    reais: c.margem?.depois.reais ?? null,
-    fracao: c.margem?.depois.fracao ?? null,
+    reais: c.margem?.praticado.reais ?? null,
+    fracao: c.margem?.praticado.fracao ?? null,
+    fracaoCheio: c.margem?.depois.fracao ?? null,
     descontoMaximo: c.margem?.descontoMaximo ?? null,
-    abaixo: c.margem?.abaixoDoMinimo ?? false,
+    abaixo: c.margem?.abaixoNoPraticado ?? false,
     descontoHoje: c.margem?.descontoHoje ?? null,
     fracaoHoje: c.margem?.depoisHoje?.fracao ?? null,
     hojePassa: c.margem?.hojePassa ?? false,

@@ -558,7 +558,7 @@ export function TelaDaConsulta({
               </label>
               <p className="mt-2.5 text-xs text-muted" aria-live="polite">
                 {palavras.length === 0
-                  ? `Os mais vendidos primeiro. São ${lista.length.toLocaleString("pt-BR")} produtos: digite para achar.`
+                  ? `Os mais vendidos dos últimos 90 dias primeiro. São ${lista.length.toLocaleString("pt-BR")} produtos: digite para achar.`
                   : achados.length === 0
                     ? "Nenhum produto com esse nome."
                     : achados.length > TETO_DA_LISTA

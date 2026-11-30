@@ -50,6 +50,8 @@ import {
   precoParaMargem,
   vereditoDaMargem,
   type ProdutoParaAvaliar,
+  antecipacaoDoGateway,
+  VENDAS_PARA_A_TAXA_MEDIDA,
 } from "../src/lib/margem/calculo.ts";
 
 let falhas = 0;
@@ -566,6 +568,37 @@ if (real) {
   confere("caixinha especial sem regra conta a padrão e avisa", (madeiraSemRegra.detalhe ?? "").includes("contou a padrão"), madeiraSemRegra.detalhe ?? "");
   const madeira = custoDoProduto(null, new Map(), { ...Q, regras: { ...R, caixinhaEspecial: 40 } }, nome, null, nao);
   confere("caixinha especial com regra custa a dela", perto(madeira.valor! - semAnel.valor!, 40 - 17, 0.01), `${semAnel.valor} ${madeira.valor}`);
+}
+
+console.log("\n103. Ouro9k, pedra do solitário, margem no praticado e uma taxa só");
+{
+  confere("filete de ouro 9k é prata com ouro, não ouro 18k", materialPeloNome("Par de Alianças com Filete de Ouro9k 6mm + Anel Solitário Brinde") === "prata_com_ouro");
+  confere("ouro 18k continua ouro 18k", materialPeloNome("Anel Solitário de Ouro 18k Com Pedra de Zircônia") === "ouro_18k");
+  const s1 = lerNome("Anel Solitário de Ouro 18k Com Pedra de Zircônia");
+  const s2 = lerNome("Anel Solitário Maldivas de Prata cravejado com Zircônias");
+  const mv = lerNome("Anel de Prata Meia Volta Cravejado com Zircônia");
+  const al = lerNome("Par de Alianças de Prata Cravejada com Zircônia 3mm");
+  confere("zircônia de solitário é a pedra central, não meia volta", s1.pedras === null && s1.pedraCentral && s1.pedraUnica && s2.pedraCentral);
+  confere("meia volta escrita por extenso continua meia volta", mv.pedras === "meia_volta" && !mv.pedraCentral);
+  confere("aliança cravejada continua meia volta", al.pedras === "meia_volta" && !al.pedraCentral);
+  const R: RegrasDeCusto = { ...REGRAS_VAZIAS, gramasPorMm: { ...REGRAS_VAZIAS.gramasPorMm, prata_950: { alianca: 0.8, anel: 0.8 } }, custoDaPedra: { ...REGRAS_VAZIAS.custoDaPedra, "1,50": 0.045 }, pedrasMeiaVolta: 16, solitarioPedra: 3, folga: null };
+  const Q: Parametros = { ...P, cotacaoPrata: 15, prataGramasPorMm: null, prataResto: null, regras: R };
+  const c = custoDoProduto(null, new Map(), Q, "Anel Solitário Maldivas de Prata 2mm cravejado com Zircônias");
+  confere("a pedra central custa a pedra do solitário", c.valor !== null && /pedra central do solitário/.test(c.detalhe ?? "") && !/meia volta/.test(c.detalhe ?? ""), c.detalhe ?? "");
+
+  const Pm: Parametros = { ...P, anuncio: 0.2, margemMinima: 0.15 };
+  const sem = calcularMargem(400, null, 100, Pm);
+  const com = calcularMargem(400, 300, 100, Pm);
+  confere("sem promoção, o praticado é o cheio", sem.praticado.preco === 400 && sem.praticado.fracao === sem.depois.fracao && sem.abaixoNoPraticado === sem.abaixoDoMinimo);
+  confere("com promoção, o praticado é o de hoje", com.praticado.preco === 300 && com.praticado.fracao === com.depoisHoje?.fracao && com.praticado.fracao < com.depois.fracao);
+
+  const g = { cartao: 0.0349, pix: 0.0089, antecipacaoAoMes: 0.0249, fracaoAntecipada: 0.5, prazoMeses: 2, proporcaoCartao: 0.6 };
+  confere("antecipação: cartão x antecipada x taxa ao mês x prazo", Math.abs(antecipacaoDoGateway(g) - 0.6 * 0.5 * 0.0249 * 2) < 1e-9 && antecipacaoDoGateway({ ...g, prazoMeses: null }) === 0);
+  const Pg: Parametros = { ...P, taxa: 0.0232, tarifaFixa: 0.99, gateway: g };
+  const medida = parametrosComMedias(Pg, { imposto: null, frete: null, embalagem: null, taxaMedida: { fracao: 0.0252, pedidos: 216 } });
+  confere("com vendas lidas, a taxa é a medida mais a antecipação, sem tarifa fixa", Math.abs((medida.efetivos.taxa ?? 0) - (0.0252 + antecipacaoDoGateway(g))) < 1e-9 && medida.efetivos.tarifaFixa === null && medida.origens.taxa === "appmax");
+  const poucas = parametrosComMedias(Pg, { imposto: null, frete: null, embalagem: null, taxaMedida: { fracao: 0.0252, pedidos: VENDAS_PARA_A_TAXA_MEDIDA - 1 } });
+  confere("com poucas vendas lidas, vale a taxa gravada", poucas.efetivos.taxa === 0.0232 && poucas.efetivos.tarifaFixa === 0.99 && poucas.origens.taxa === "margem");
 }
 
 if (falhas) {
