@@ -684,8 +684,9 @@ function ResumoDaQualidade({
       {vendasLidas ? (
         <p className="mt-1 max-w-3xl text-sm leading-relaxed text-muted">
           {conta(n("mais vendido"), "mais vendido", "mais vendidos")} e {conta(n("vende"), "que vende", "que vendem")} nos últimos 90 dias,{" "}
-          {conta(n("parado"), "que parou", "que pararam")} e {conta(n("nunca vendeu"), "que nunca vendeu", "que nunca venderam")} desde 2025. Quem nunca
-          vendeu sai dos anúncios do Shopping e continua na listagem grátis do Google. A lista vai do que mais vende para o que menos.
+          {conta(n("parado"), "que parou", "que pararam")} e {conta(n("nunca vendeu"), "que nunca vendeu", "que nunca venderam")} desde 2025
+          {n("novo") > 0 ? `, além de ${conta(n("novo"), "novo", "novos")} (sem venda, no painel há menos de 60 dias)` : ""}. Quem nunca vendeu sai dos
+          anúncios do Shopping e continua na listagem grátis do Google. A lista vai do que mais vende para o que menos.
         </p>
       ) : (
         <p className="mt-1 max-w-3xl text-sm text-amber-900">Não deu para ler as vendas agora: a lista mostra as outras tarefas, e ninguém sai dos anúncios por isso.</p>

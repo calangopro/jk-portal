@@ -5,6 +5,8 @@ import { diasDesdeOComeco, situacoesDeVenda } from "./arquivo";
 import type { SituacaoNaQualidade } from "./qualidade";
 import { lerVendidos } from "./vendidos";
 
+const PAGINA = 1000;
+
 /** O que a aba Qualidade precisa além da lista de produtos, por id do produto no painel. */
 export type ExtrasDaQualidade = Record<string, { situacao: SituacaoNaQualidade | null; preparo: number | null }>;
 
@@ -15,16 +17,23 @@ export type ExtrasDaQualidade = Record<string, { situacao: SituacaoNaQualidade |
  */
 export async function lerExtrasDaQualidade(db: SupabaseClient): Promise<{ extras: ExtrasDaQualidade; vendasLidas: boolean }> {
   const agora = Date.now();
-  const [{ data, error }, v90, vDesde] = await Promise.all([
-    db.from("products").select("id, tray_id, created_at, status, disponibilidade:raw->>availability").eq("is_active", true).limit(5000),
-    lerVendidos(db, 90),
-    lerVendidos(db, diasDesdeOComeco(agora)),
-  ]);
-  if (error || !data) {
-    console.error("[catalogo] qualidade:", error?.message);
+  type Linha = { id: string; tray_id: string; created_at: string | null; status: string | null; disponibilidade: string | null };
+  // O Supabase entrega no máximo mil linhas por pedido, e o catálogo ativo passa disso: as páginas saem juntas.
+  const pagina = (i: number) =>
+    db
+      .from("products")
+      .select("id, tray_id, created_at, status, disponibilidade:raw->>availability")
+      .eq("is_active", true)
+      .order("id")
+      .range(i * PAGINA, (i + 1) * PAGINA - 1);
+  const [paginas, v90, vDesde] = await Promise.all([Promise.all([pagina(0), pagina(1), pagina(2)]), lerVendidos(db, 90), lerVendidos(db, diasDesdeOComeco(agora))]);
+  const erro = paginas.find((p) => p.error)?.error;
+  if (erro) {
+    console.error("[catalogo] qualidade:", erro.message);
     return { extras: {}, vendasLidas: false };
   }
-  const linhas = data as { id: string; tray_id: string; created_at: string | null; status: string | null; disponibilidade: string | null }[];
+  const linhas = paginas.flatMap((p) => (p.data ?? []) as Linha[]);
+  if ((paginas[2].data ?? []).length === PAGINA) console.error("[catalogo] qualidade: o catálogo ativo passou de três mil produtos; a aba mostra só os três mil primeiros.");
   // A posição dos mais vendidos é entre os disponíveis, como no arquivo do Google.
   const disponiveis = linhas.filter((l) => l.status === "available");
   const situacoes = situacoesDeVenda(disponiveis.map((l) => ({ trayId: String(l.tray_id), vistoEm: l.created_at })), v90, vDesde, agora);
