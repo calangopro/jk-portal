@@ -1219,11 +1219,16 @@ export type ProdutoParaAvaliar = {
   /** Por que não tem custo, quando não tem. */
   falta: string | null;
   vendidos: number;
+  /** A foto pequena da loja e o modelo, só para identificar na tela. */
+  foto?: string | null;
+  modelo?: string | null;
 };
 
 export type PrecoAvaliado = {
   id: string;
   codigo: string;
+  foto: string | null;
+  modelo: string | null;
   nome: string;
   categoria: string;
   vendidos: number;
@@ -1295,6 +1300,8 @@ export function avaliarCatalogo(
       itens.push({
         id: x.id,
         codigo: x.codigo,
+        foto: x.foto ?? null,
+        modelo: x.modelo ?? null,
         nome: x.nome,
         categoria: x.categoria,
         vendidos: x.vendidos,

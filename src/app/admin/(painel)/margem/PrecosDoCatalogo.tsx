@@ -32,7 +32,7 @@ import { abrirProdutoNaMargem, salvarParametrosDeCusto, type ProdutoNaMargem } f
 
 export type LinhaDePreco = Pick<
   PrecoAvaliado,
-  "id" | "codigo" | "nome" | "vendidos" | "precoCheio" | "precoHoje" | "precoPraticado" | "margem" | "margemCheio" | "veredito" | "prejuizo" | "abaixoDaMinima" | "precoIdeal" | "diferenca"
+  "id" | "codigo" | "foto" | "modelo" | "nome" | "vendidos" | "precoCheio" | "precoHoje" | "precoPraticado" | "margem" | "margemCheio" | "veredito" | "prejuizo" | "abaixoDaMinima" | "precoIdeal" | "diferenca"
 >;
 
 export type PrecosParaTela = {
@@ -196,9 +196,22 @@ export function PrecosDoCatalogo({ dados, exemplo }: { dados: PrecosParaTela; ex
               className="block w-full text-left"
             >
               <span className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
-                <span className="flex min-w-0 flex-1 basis-60 items-start gap-1.5 break-words text-sm font-semibold text-ink">
+                <span className="flex min-w-0 flex-1 basis-60 items-start gap-2 break-words text-sm font-semibold text-ink">
                   <ChevronDown size={16} className={`mt-0.5 shrink-0 text-muted transition-transform ${aberto === i.id ? "rotate-180" : ""}`} aria-hidden />
-                  {i.nome}
+                  {i.foto ? (
+                    // A foto da loja, só para reconhecer a peça. Miniatura da Tray, sem passar pelo otimizador.
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={i.foto} alt="" width={56} height={56} loading="lazy" className="h-14 w-14 shrink-0 rounded-[10px] border border-border/60 bg-white object-contain" />
+                  ) : (
+                    <span aria-hidden className="h-14 w-14 shrink-0 rounded-[10px] border border-dashed border-border/80" />
+                  )}
+                  <span className="min-w-0">
+                    <span className="block">{i.nome}</span>
+                    <span className="numeros mt-0.5 block text-xs font-normal text-muted">
+                      Cód. {i.codigo}
+                      {i.modelo ? ` · Modelo ${i.modelo}` : ""}
+                    </span>
+                  </span>
                 </span>
                 <span className="flex flex-wrap items-center gap-1.5">
                   <SeloDeTom tom={TOM[i.veredito]} titulo={EXPLICA_O_VEREDITO[i.veredito]}>

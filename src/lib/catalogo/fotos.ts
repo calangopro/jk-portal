@@ -48,6 +48,8 @@ export type ItemDoCatalogo = {
   vendidos: number;
   miniatura: string | null;
   imagem: string | null;
+  /** O modelo que a Tray dá ao produto ("Elegance"), quando tem. */
+  modelo?: string | null;
   estado: EstadoDoProduto;
   nota: string | null;
   reservadoAte: string | null;
@@ -121,6 +123,7 @@ type LinhaDaLista = {
   promotional_price: number | null;
   main_image_url: string | null;
   vendidos: string | null;
+  modelo: string | null;
   inicio: string | null;
   fim: string | null;
   categoria: { id: string; name: string } | { id: string; name: string }[] | null;
@@ -137,7 +140,7 @@ export async function listarCatalogo(db: SupabaseClient): Promise<ItemDoCatalogo
       .from("products")
       .select(
         "id, tray_id, name, url, status, price, promotional_price, main_image_url, " +
-          "vendidos:raw->>quantity_sold, inicio:raw->>start_promotion, fim:raw->>end_promotion, " +
+          "vendidos:raw->>quantity_sold, modelo:raw->>model, inicio:raw->>start_promotion, fim:raw->>end_promotion, " +
           "categoria:categories!products_category_id_fkey(id, name), " +
           "fila:produto_foto_fila(status, nota, reservado_ate)",
       )
@@ -178,6 +181,7 @@ export async function listarCatalogo(db: SupabaseClient): Promise<ItemDoCatalogo
       // Pagos em 90 dias; sem a leitura, o contador da Tray (desde sempre), que é melhor que lista sem ordem.
       vendidos: vendidos ? (vendidos.get(String(p.tray_id)) ?? 0) : Number(p.vendidos) || 0,
       miniatura: miniaturaDaTray(p.main_image_url),
+      modelo: p.modelo?.trim() || null,
       imagem: p.main_image_url,
       estado: fila?.status ?? "falta",
       nota: fila?.nota ?? null,
