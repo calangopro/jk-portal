@@ -7,6 +7,11 @@
  * não lê nome, telefone nem e-mail, e não grava cookie: quem grava é a resposta
  * do servidor.
  *
+ * Na confirmação do pedido, mostra uma pergunta de um toque: "Onde você
+ * conheceu a JK?" (cartão 118). A UTM só vê o clique feito neste navegador;
+ * quem viu o anúncio no Instagram e comprou pela busca do Google, só a própria
+ * pessoa sabe. A lista de respostas é a de `src/lib/origem/respostas.ts`.
+ *
  * Tudo dentro de try: este arquivo nunca pode quebrar a página de ninguém.
  */
 (function () {
@@ -19,6 +24,13 @@
   window.__jkOrigem = 1;
 
   var API = "/guias/api/origem";
+  var API_DA_RESPOSTA = "/guias/api/origem/resposta";
+  /* As mesmas chaves de src/lib/origem/respostas.ts e do check de origem_respostas (0225). */
+  var RESPOSTAS = [
+    ["instagram", "Instagram"], ["google", "Google"], ["tiktok", "TikTok"], ["facebook", "Facebook"],
+    ["youtube", "YouTube"], ["indicacao", "Indicação"], ["loja", "Loja física"], ["outro", "Outro lugar"]
+  ];
+  var perguntou = false;
   var ETIQUETA = /[?&](utm_[a-z]+|gclid|gbraid|wbraid|gad_source|gad_campaignid|fbclid|ttclid|msclkid|epik|o)=/i;
   var memoria = {};
 
@@ -82,6 +94,80 @@
     }
   }
 
+  /* Lembrado neste navegador por pedido, para não perguntar duas vezes (nem depois de fechar). */
+  function jaRespondeu(p) {
+    try { return !!localStorage.getItem("jk_q_" + p); } catch (e) { return !!memoria["jk_q_" + p]; }
+  }
+  function marcarRespondido(p, valor) {
+    memoria["jk_q_" + p] = valor;
+    try { localStorage.setItem("jk_q_" + p, valor); } catch (e) { /* sem armazenamento */ }
+  }
+
+  /*
+   * A pergunta, desenhada à mão e com estilo por propriedade (el.style), nunca
+   * por atributo nem <style>: a página de pagamento da loja tem política de
+   * segurança que barra estilo escrito no HTML, e propriedade ela não barra.
+   */
+  function perguntar(p) {
+    if (perguntou || jaRespondeu(p) || /^\/guias(\/|$)/.test(location.pathname) || !document.body) return;
+    perguntou = true;
+    function el(tag, estilo, texto) {
+      var e = document.createElement(tag);
+      for (var k in estilo) e.style[k] = estilo[k];
+      if (texto) e.textContent = texto;
+      return e;
+    }
+    var caixa = el("div", {
+      position: "fixed", left: "50%", bottom: "16px", transform: "translateX(-50%)", width: "calc(100% - 24px)", maxWidth: "440px",
+      boxSizing: "border-box", background: "#fffdf8", color: "#1f1b16", border: "1px solid #e7dcc6", borderRadius: "18px",
+      boxShadow: "0 14px 44px rgba(31,27,22,.20)", padding: "16px 16px 14px", zIndex: "2147483000", fontFamily: "inherit",
+      fontSize: "14px", lineHeight: "1.4", textAlign: "left"
+    });
+    caixa.setAttribute("role", "region");
+    caixa.setAttribute("aria-label", "Pergunta rápida");
+    var fechar = el("button", {
+      position: "absolute", top: "8px", right: "8px", width: "32px", height: "32px", border: "0", background: "transparent",
+      color: "#7a6f60", fontSize: "20px", lineHeight: "1", cursor: "pointer", borderRadius: "999px"
+    }, "×");
+    fechar.type = "button";
+    fechar.setAttribute("aria-label", "Fechar a pergunta");
+    var titulo = el("p", { margin: "0 32px 2px 0", fontWeight: "700", fontSize: "15px" }, "Uma pergunta rápida");
+    var texto = el("p", { margin: "0 32px 12px 0", color: "#4a4237" }, "Onde você conheceu a JK Alianças?");
+    var lista = el("div", { display: "flex", flexWrap: "wrap", gap: "8px" });
+    function sumir(depois) {
+      setTimeout(function () { try { caixa.parentNode && caixa.parentNode.removeChild(caixa); } catch (e) { /* já saiu */ } }, depois);
+    }
+    function responder(chave) {
+      marcarRespondido(p, chave);
+      try {
+        var corpo = JSON.stringify({ p: p, r: chave });
+        if (window.fetch) fetch(API_DA_RESPOSTA, { method: "POST", body: corpo, keepalive: true, credentials: "same-origin", headers: { "Content-Type": "text/plain" } }).catch(function () {});
+        else if (navigator.sendBeacon) navigator.sendBeacon(API_DA_RESPOSTA, corpo);
+      } catch (e) { /* nunca quebra a página */ }
+      lista.parentNode && lista.parentNode.removeChild(lista);
+      texto.textContent = "Obrigado! Isso ajuda a JK a te atender melhor.";
+      texto.style.margin = "0 32px 0 0";
+      sumir(2600);
+    }
+    for (var i = 0; i < RESPOSTAS.length; i++) {
+      (function (chave, nome) {
+        var b = el("button", {
+          border: "1px solid #dccfb4", background: "#f6efe1", color: "#1f1b16", borderRadius: "999px", padding: "9px 14px",
+          fontSize: "14px", fontFamily: "inherit", cursor: "pointer", lineHeight: "1.2"
+        }, nome);
+        b.type = "button";
+        b.onclick = function () { responder(chave); };
+        lista.appendChild(b);
+      })(RESPOSTAS[i][0], RESPOSTAS[i][1]);
+    }
+    fechar.onclick = function () { marcarRespondido(p, "fechou"); sumir(0); };
+    caixa.appendChild(fechar);
+    caixa.appendChild(titulo);
+    caixa.appendChild(texto);
+    caixa.appendChild(lista);
+    document.body.appendChild(caixa);
+  }
+
   function passo() {
     try {
       var s = sessao();
@@ -92,6 +178,8 @@
       try {
         deFora = !!document.referrer && new URL(document.referrer).host !== location.host && ler("jk_r") !== document.referrer;
       } catch (e) { /* endereço anterior torto */ }
+      /* A pergunta espera dois segundos: a página de obrigado termina de abrir antes. */
+      if (p) setTimeout(function () { try { perguntar(p); } catch (e) { /* nunca quebra a página */ } }, 2000);
       var sessaoNova = !!s && ler("jk_s") !== s;
       var pedidoNovo = !!p && ler("jk_p") !== p;
       if (!primeira && !etiquetada && !deFora && !sessaoNova && !pedidoNovo) return;
