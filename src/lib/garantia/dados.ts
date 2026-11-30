@@ -97,3 +97,22 @@ export async function lerGarantiaParaImprimir(db: SupabaseClient, codigo: string
   const g = data as Record<string, unknown>;
   return { codigo: String(g.codigo), os: num(g.os), pedido: num(g.pedido), emitidaEm: String(g.emitida_em ?? ""), pecas: pecasDe(g.pecas).map(({ nome, quantidade }) => ({ nome, quantidade })) };
 }
+
+export type GarantiaAchada = { ok: true; codigo: string; digitos: string } | { ok: false; motivo: "formato" | "nao_achou" | "travada" | "falhou" };
+
+/**
+ * Acha a garantia pelo celular da compra e pelo número do pedido ou da OS
+ * (cartão 128, o QR único da gráfica). Cria a garantia na hora quando o
+ * trabalho existe e ainda não tinha. A trava de tentativas mora no banco.
+ */
+export async function acharGarantia(telefone: string, numero: string): Promise<GarantiaAchada> {
+  const { data, error } = await createAdminClient().rpc("garantia_achar", { p_telefone: telefone, p_numero: numero });
+  if (error || !data) {
+    if (error) console.error("[garantia] garantia_achar:", error.message);
+    return { ok: false, motivo: "falhou" };
+  }
+  const r = data as Record<string, unknown>;
+  if (r.ok === true && typeof r.codigo === "string" && typeof r.digitos === "string") return { ok: true, codigo: r.codigo, digitos: r.digitos };
+  const m = r.motivo;
+  return { ok: false, motivo: m === "formato" || m === "nao_achou" || m === "travada" ? m : "falhou" };
+}
