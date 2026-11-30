@@ -38,6 +38,8 @@ import {
   lerNome,
   lerRegras,
   partesDoDetalhe,
+  precoDoOuro,
+  vereditoDoPreco,
   materialPeloNome,
   pecasDoNome,
   REGRAS_VAZIAS,
@@ -624,6 +626,30 @@ console.log("\n132. O custo das peças aberto na conta");
   const d = partesDoDetalhe("1,2 g x R$ 15,00 (regras) + R$ 35,00 do solitário Diamond (custo da fábrica) + R$ 17,00 da caixinha. Atenção: pedras sem custo; outra coisa");
   confere("partes e avisos separados", d.partes.length === 3 && d.partes[1].includes("Diamond") && d.avisos.length === 2, JSON.stringify(d));
   confere("sem detalhe, nada", partesDoDetalhe(null).partes.length === 0);
+}
+
+console.log("\n134. Ouro pelo grama, com a margem fixa da fábrica");
+{
+  confere("4,5 g de 10k a 63%: R$ 6.023,90", precoDoOuro(4.5 * 495.26, 0.63) === 6023.9, String(precoDoOuro(4.5 * 495.26, 0.63)));
+  confere("1,6 g de 10k a 63%: R$ 2.141,90", precoDoOuro(1.6 * 495.26, 0.63) === 2141.9, String(precoDoOuro(1.6 * 495.26, 0.63)));
+  confere("sem margem ou sem metal, sem preço", precoDoOuro(100, 0) === null && precoDoOuro(0, 0.63) === null);
+  confere("selo pelo preço: 6.075 contra 6.023,90 é ideal; 20% acima é caro; 10% abaixo é barato",
+    vereditoDoPreco(6075, 6023.9) === "ideal" && vereditoDoPreco(7228, 6023.9) === "caro" && vereditoDoPreco(5400, 6023.9) === "barato");
+  const regras = lerRegras({ margemDoOuro: { ouro_10k: 0.63, ouro_18k: 0.7 } });
+  confere("margem do ouro lida das regras", regras.margemDoOuro.ouro_10k === 0.63 && regras.margemDoOuro.ouro_18k === 0.7 && lerRegras({}).margemDoOuro.ouro_10k === null);
+  const PO: Parametros = { ...P, regras, margemIdeal: 0.25 };
+  const av = avaliarCatalogo(
+    [
+      { id: "o", codigo: "2343", nome: "Par de Alianças de Casamento de Ouro 10k Reta 4mm", categoria: "x", precoCheio: 6075, precoHoje: 6075, custo: 2331.43, falta: null, vendidos: 1, material: "ouro_10k", metal: 2228.67 },
+      { id: "p", codigo: "1", nome: "Par de Alianças de Prata 950 3mm", categoria: "x", precoCheio: 399.9, precoHoje: 399.9, custo: 186.31, falta: null, vendidos: 1, material: "prata_950", metal: 80 },
+    ],
+    PO,
+    { faturamento: null, fixo: null },
+  );
+  const ouro = av.itens.find((i) => i.id === "o")!;
+  const prata = av.itens.find((i) => i.id === "p")!;
+  confere("ouro: preço ideal pelo grama e selo ideal", ouro.regra === "ouro" && ouro.precoIdeal === 6023.9 && ouro.veredito === "ideal" && ouro.margemDoOuro === 0.63, JSON.stringify(ouro));
+  confere("prata continua na régua da margem", prata.regra === "margem" && prata.margemDoOuro === null);
 }
 
 if (falhas) {
