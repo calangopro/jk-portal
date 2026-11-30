@@ -41,6 +41,8 @@ export type VendaPorFora = {
   cliente: string | null;
   produto: string | null;
   conferir: string | null;
+  /** Cartão 104: ligada a um pedido que a loja também recebeu. Fica fora do dinheiro do período. */
+  em_dobro?: boolean;
 };
 
 export type PorVendedor = {
@@ -53,9 +55,14 @@ export type PorVendedor = {
 };
 
 export type ResumoPorFora = {
+  /** Sem as vendas em dobro (cartão 104): é o dinheiro que entrou por fora e a loja não contou. */
   vendas: number;
   valor: number;
+  /** As vendas por fora ligadas a um pedido que a loja também recebeu: o mesmo dinheiro, contado só uma vez. */
+  em_dobro?: { vendas: number; valor: number };
   a_conferir: number;
+  /** O "para conferir" inteiro, sem o corte das últimas 40, só o que ninguém conferiu (cartão 104). */
+  para_conferir?: VendaPorFora[];
   por_vendedor: PorVendedor[];
   por_dia: { dia: string; vendas: number; valor: number }[];
   por_forma: { forma: string; vendas: number; valor: number }[];
