@@ -4,7 +4,8 @@ import { lerReguaDoAnuncio } from "@/lib/trafego/regua";
 import { Skeleton } from "@/components/ui/states";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-import { lerOrigemDosPedidos, lerSaudeDoColetor } from "@/lib/origem/dados";
+import { lerOrigemDosPedidos } from "@/lib/origem/dados";
+import { saudeDoColetorGuardada } from "@/lib/painel/guardados";
 import { lerTrafegoDaTela } from "@/lib/trafego/dados";
 import { lerConexoes } from "@/lib/trafego/plataformas";
 import { hojeEmSaoPaulo, intervaloDoPeriodo, lerPeriodo } from "@/lib/vendas/periodo";
@@ -34,7 +35,7 @@ export default async function TrafegoPage({ searchParams }: { searchParams: Prom
   // por último sem segurar o resto: começa já e entra no lugar dela quando
   // voltar (cartão 76).
   const origem = lerOrigemDosPedidos(db, de, ate);
-  const saude = lerSaudeDoColetor(db);
+  const saude = saudeDoColetorGuardada(db);
   const [dados, conexoes, regua] = await Promise.all([lerTrafegoDaTela(db, chave, hoje), lerConexoes(createAdminClient()), lerReguaDoAnuncio().catch(() => null)]);
   const blocoDeOrigem = (
     <Suspense
@@ -51,7 +52,7 @@ export default async function TrafegoPage({ searchParams }: { searchParams: Prom
   return <TelaDeTrafego chave={chave} hoje={hoje} acao={lancarGasto} conexoes={conexoes} blocoDeOrigem={blocoDeOrigem} regua={regua} {...dados} />;
 }
 
-async function BlocoDeOrigem({ origem, saude }: { origem: ReturnType<typeof lerOrigemDosPedidos>; saude: ReturnType<typeof lerSaudeDoColetor> }) {
+async function BlocoDeOrigem({ origem, saude }: { origem: ReturnType<typeof lerOrigemDosPedidos>; saude: ReturnType<typeof saudeDoColetorGuardada> }) {
   const [o, sa] = await Promise.all([origem, saude]);
   return <OrigemAnotada origem={o} saude={sa} />;
 }

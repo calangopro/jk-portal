@@ -10,6 +10,7 @@ import { PRAZOS_DA_KOMMO, tomDaEsperaNaKommo, type AlertasDaKommo } from "@/lib/
 import { MOTIVOS, lerListaDaKommo } from "@/lib/kommo/vendas";
 import { lerMeuMesNoServidor } from "@/lib/pedidos/dados";
 import { sinaisDaSaude } from "@/lib/painel/saude";
+import { alertasDaKommoGuardados } from "@/lib/painel/guardados";
 import { lerSaude } from "@/lib/painel/saude-dados";
 import { esperaDoCaso } from "@/lib/suporte/casos";
 import { lerResumoDoSuporteNoServidor } from "@/lib/suporte/dados";
@@ -67,12 +68,8 @@ async function kommoMeus(db: SupabaseClient, agora: number): Promise<EntradaDoHo
 }
 
 async function kommoTime(db: SupabaseClient): Promise<EntradaDoHoje["kommoTime"]> {
-  const { data, error } = await db.rpc("kommo_alertas", { p_atencao_min: PRAZOS_DA_KOMMO.atencao, p_ruim_min: PRAZOS_DA_KOMMO.ruim });
-  if (error || !data) {
-    if (error) console.error("[hoje] kommo_alertas:", error.message);
-    return null;
-  }
-  const a = data as AlertasDaKommo;
+  const a = await alertasDaKommoGuardados(db);
+  if (!a) return null;
   // A mesma régua dos sinais da Kommo na Visão geral: passou do prazo de atraso é ruim, senão atenção.
   const caso = (x: AlertasDaKommo["esperando"]) => ({ atencao: x.atencao, ruim: x.ruim, tom: x.ruim > 0 ? ("ruim" as const) : ("atencao" as const), minutos: x.mais_antigo_min });
   return { lidoEm: a.lido_em, esperando: caso(a.esperando), semResposta: caso(a.sem_resposta) };

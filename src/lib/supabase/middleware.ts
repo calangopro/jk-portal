@@ -49,15 +49,14 @@ export async function updateSession(request: NextRequest) {
     },
   );
 
-  // IMPORTANTE: não coloque lógica entre createServerClient e getUser().
-  let lido = await supabase.auth.getUser();
-  // Falha passageira (rede, limite de pedidos) não é falta de sessão. Sem a segunda tentativa, quem abria várias
-  // telas em seguida era mandado para o login com a sessão inteira.
-  if (!lido.data.user && falhaPassageira(lido.error)) {
-    await new Promise((r) => setTimeout(r, 200));
-    lido = await supabase.auth.getUser();
-  }
-  const user = lido.data.user;
+  // IMPORTANTE: não coloque lógica entre createServerClient e a leitura da sessão.
+  //
+  // `getClaims` confere a assinatura do token aqui mesmo (chaves ES256, a pública fica guardada no processo) e
+  // renova o token vencido pelo mesmo caminho do `getUser`, gravando os cookies novos em `setAll`. O `getUser`
+  // perguntava ao Supabase Auth a cada clique e a cada prefetch, antes de a página começar: era uma ida de rede
+  // em fila em toda navegação (cartão 79). A sessão do layout já fazia assim desde o cartão 76 (`lerUsuario`
+  // em `lib/auth/session.ts`); conta apagada ou desativada continua barrada lá, pelo perfil.
+  const user = await lerUsuarioDoMiddleware(supabase);
 
   /** Redirect que preserva os cookies de sessão renovados. */
   const redirectTo = (pathname: string, search = "") => {
@@ -82,4 +81,24 @@ export async function updateSession(request: NextRequest) {
   }
 
   return supabaseResponse;
+}
+
+type ClienteDoMiddleware = ReturnType<typeof createServerClient>;
+
+/** Quem está logado, pela assinatura do token; só pergunta ao serviço de login se a conferência local falhar. */
+async function lerUsuarioDoMiddleware(supabase: ClienteDoMiddleware): Promise<{ id: string } | null> {
+  const local = await supabase.auth.getClaims().catch(() => null);
+  const claims = local?.data?.claims;
+  if (claims?.sub && !local?.error) return { id: claims.sub };
+  // Sem sessão nenhuma não há o que perguntar ao serviço de login.
+  if (local && !local.error && !claims) return null;
+
+  let lido = await supabase.auth.getUser();
+  // Falha passageira (rede, limite de pedidos) não é falta de sessão. Sem a segunda tentativa, quem abria várias
+  // telas em seguida era mandado para o login com a sessão inteira.
+  if (!lido.data.user && falhaPassageira(lido.error)) {
+    await new Promise((r) => setTimeout(r, 200));
+    lido = await supabase.auth.getUser();
+  }
+  return lido.data.user ? { id: lido.data.user.id } : null;
 }

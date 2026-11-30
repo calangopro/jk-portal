@@ -1,5 +1,7 @@
 import "server-only";
+import { unstable_cache } from "next/cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { createAdminClient } from "@/lib/supabase/admin";
 import type { Situacao } from "./tray-csv";
 import type { LinhaDeOrigem } from "./origem";
 import { intervaloComparado, primeiroDoMes, somarDias, type ChaveDePeriodo, type Contra } from "./periodo";
@@ -136,6 +138,35 @@ export type VendasDaTela = {
   porFora: ResumoPorFora | null;
 };
 
+const resumoGuardado = unstable_cache(
+  async (de: string, ate: string): Promise<ResumoDeVendas> => {
+    const r = await lerResumoDeVendas(createAdminClient(), de, ate);
+    // Erro não entra no cache: lança, e quem chamou volta à leitura com a sessão da pessoa.
+    if (!r) throw new Error("resumo_de_vendas falhou");
+    return r;
+  },
+  ["painel-resumo-de-vendas-v1"],
+  { revalidate: 60 },
+);
+
+/**
+ * O mesmo resumo, guardado por um minuto por intervalo (cartão 79). A Visão geral pede três intervalos e a tela de
+ * Vendas outros três a cada visita, e era a função que mais pesava no banco (1,8 mil s somados desde agosto).
+ *
+ * Roda com a chave de serviço, que lê `tray_pedidos` inteira e passa na conferência de `canal_anotado_dos_pedidos`:
+ * o mesmo resultado de quem tem a área `vendas` (a policy de `tray_pedidos` é `tem_acesso('vendas')`). Por isso
+ * SÓ chame depois de conferir `vendas` no perfil; quem não tem a área recebe zeros do banco e nunca deve passar
+ * por aqui.
+ */
+export async function lerResumoDeVendasGuardado(db: SupabaseClient, de: string, ate: string): Promise<ResumoDeVendas | null> {
+  try {
+    return await resumoGuardado(de, ate);
+  } catch (e) {
+    console.error("[vendas] resumo guardado:", e instanceof Error ? e.message : e);
+    return lerResumoDeVendas(db, de, ate);
+  }
+}
+
 /**
  * As quatro leituras da tela, de uma vez. O topo não depende do período
  * escolhido; no dia 1, ontem é do mês passado, então a leitura começa nele.
@@ -146,9 +177,9 @@ export async function lerVendasDaTela(db: SupabaseClient, chave: ChaveDePeriodo,
   // Cartão 109: o período pode ser comparado com o mesmo período do ano passado.
   const intervalo = intervaloComparado(chave, hoje, contra);
   const [topo, resumo, anterior, ultima, porFora] = await Promise.all([
-    lerResumoDeVendas(db, ontem < inicioDoMes ? ontem : inicioDoMes, hoje),
-    lerResumoDeVendas(db, intervalo.de, intervalo.ate),
-    lerResumoDeVendas(db, intervalo.anteriorDe, intervalo.anteriorAte),
+    lerResumoDeVendasGuardado(db, ontem < inicioDoMes ? ontem : inicioDoMes, hoje),
+    lerResumoDeVendasGuardado(db, intervalo.de, intervalo.ate),
+    lerResumoDeVendasGuardado(db, intervalo.anteriorDe, intervalo.anteriorAte),
     ultimaImportacao(db),
     lerResumoPorFora(db, inicioDoMes, hoje),
   ]);

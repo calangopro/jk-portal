@@ -1,6 +1,7 @@
 import { requireArea } from "@/lib/auth/session";
 import { ehAdmin } from "@/lib/auth/acessos";
-import { PRAZOS_DA_KOMMO, type AlertasDaKommo } from "@/lib/kommo/funil";
+import { PRAZOS_DA_KOMMO } from "@/lib/kommo/funil";
+import { alertasDaKommoGuardados } from "@/lib/painel/guardados";
 import { createClient } from "@/lib/supabase/server";
 import { TelaDoFunil, type Filtros, type FunilUnico } from "./Tela";
 
@@ -40,14 +41,14 @@ export default async function FunilPage({ searchParams }: { searchParams: Promis
       p_alerta: filtros.alerta || null,
       p_atencao_min: PRAZOS_DA_KOMMO.atencao,
     }),
-    db.rpc("kommo_alertas", { p_atencao_min: PRAZOS_DA_KOMMO.atencao, p_ruim_min: PRAZOS_DA_KOMMO.ruim }),
+    alertasDaKommoGuardados(db),
   ]);
 
   return (
     <div data-painel-largo>
       <TelaDoFunil
         dados={(funil.data ?? null) as FunilUnico | null}
-        alertas={(alertas.data ?? null) as AlertasDaKommo | null}
+        alertas={alertas}
         filtros={filtros}
         agora={Date.now()}
         diretoria={ehAdmin(profile.role)}
