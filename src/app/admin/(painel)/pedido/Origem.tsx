@@ -6,6 +6,7 @@ import { comoLigou, ehAnuncio, lerChegadaCasada, nivelLigado, pelaBio, utmLegive
 import type { Tom } from "@/lib/painel/tons";
 import { createClient } from "@/lib/supabase/client";
 import { SeloDeTom } from "../Pecas";
+import { OutroNavegador } from "./OutroNavegador";
 
 /**
  * De qual anúncio o pedido veio, dentro da gaveta: a campanha, o conjunto e o
@@ -132,6 +133,7 @@ export function OrigemDoPedido({ numero }: { numero: number }) {
         <Linha nome="Etiqueta da Tray" valor={o.etiqueta} apoio="O que a loja guardou como UTM Source no pedido" />
       </dl>
 
+      <OutroNavegador numero={numero} />
       {carrinhos}
 
       {lido.chegadas.length > 1 ? (
