@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, Loader2, Search } from "lucide-react";
+import { ChevronDown, ExternalLink, Loader2, Search } from "lucide-react";
 import {
   EXPLICA_O_VEREDITO,
   FAIXAS,
@@ -32,7 +32,7 @@ import { abrirProdutoNaMargem, salvarParametrosDeCusto, type ProdutoNaMargem } f
 
 export type LinhaDePreco = Pick<
   PrecoAvaliado,
-  "id" | "codigo" | "foto" | "modelo" | "nome" | "vendidos" | "precoCheio" | "precoHoje" | "precoPraticado" | "margem" | "margemCheio" | "veredito" | "prejuizo" | "abaixoDaMinima" | "precoIdeal" | "diferenca"
+  "id" | "codigo" | "foto" | "modelo" | "url" | "nome" | "vendidos" | "precoCheio" | "precoHoje" | "precoPraticado" | "margem" | "margemCheio" | "veredito" | "prejuizo" | "abaixoDaMinima" | "precoIdeal" | "diferenca"
 >;
 
 export type PrecosParaTela = {
@@ -231,6 +231,17 @@ export function PrecosDoCatalogo({ dados, exemplo }: { dados: PrecosParaTela; ex
                 <Dado rotulo="Vendidos em 90 dias" valor={i.vendidos.toLocaleString("pt-BR")} />
               </span>
             </button>
+            {i.url ? (
+              // Fora do botão de abrir: link dentro de botão não é clicável no teclado nem lido direito.
+              <a
+                href={i.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-1.5 inline-flex h-8 items-center gap-1 text-xs font-semibold text-brand-nav hover:underline"
+              >
+                Ver na loja <ExternalLink size={12} aria-hidden />
+              </a>
+            ) : null}
             {aberto === i.id ? <ProdutoAberto linha={i} alvo={alvo.alvo!} exemplo={exemplo} /> : null}
           </li>
         ))}
