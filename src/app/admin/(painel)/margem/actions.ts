@@ -12,7 +12,7 @@ import {
   salvarParametros,
   type ResultadoDaImportacao,
 } from "@/lib/margem/dados";
-import { GATEWAY_VAZIO, contaDoPreco, lerRegras, type LinhaDaConta, type Parametros, type TaxasDoGateway } from "@/lib/margem/calculo";
+import { GATEWAY_VAZIO, contaDoPreco, lerRegras, partesDoDetalhe, type LinhaDaConta, type Parametros, type TaxasDoGateway } from "@/lib/margem/calculo";
 import { paraMargemNaLista, type MargemNaLista } from "../produtos/util";
 import type { ImportacaoDeCustos } from "@/lib/margem/planilha-do-dono";
 
@@ -109,7 +109,10 @@ export async function abrirProdutoNaMargem(p: { id: string; nome: string; preco:
     const cheio = p.precoAntes ?? p.preco;
     // A conta aberta é no preço que o cliente paga hoje (cartão 94).
     const hoje = p.preco ?? cheio;
-    return { ok: true, margem: paraMargemNaLista(c), conta: c.custo !== null && hoje ? contaDoPreco(hoje, c.custo, efetivos) : null };
+    const conta = c.custo !== null && hoje ? contaDoPreco(hoje, c.custo, efetivos) : null;
+    // Cartão 132: a linha das peças vem aberta, parte por parte (metal, anel, caixinha, fábrica).
+    if (conta) conta.linhas = conta.linhas.map((l) => (l.rotulo === "Peças" ? { ...l, ...partesDoDetalhe(c.detalhe) } : l));
+    return { ok: true, margem: paraMargemNaLista(c), conta };
   } catch (e) {
     return { ok: false, erro: e instanceof Error ? e.message : "Algo deu errado." };
   }

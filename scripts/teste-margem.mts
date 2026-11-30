@@ -37,6 +37,7 @@ import {
   larguraDoNome,
   lerNome,
   lerRegras,
+  partesDoDetalhe,
   materialPeloNome,
   pecasDoNome,
   REGRAS_VAZIAS,
@@ -616,6 +617,13 @@ console.log("\n130. Custo do anel solitário pelo nome (tabela da fábrica)");
   confere("solitário de ouro não usa a tabela da prata", custoDoProduto(null, new Map(), Q, "Anel Solitário de Ouro 18k - Modelo Roma").valor !== 25);
   const fora = custoDoProduto(null, new Map(), Q, "Par de Alianças de Namoro Grace em Prata 950 2mm + Anel Solitário Queen");
   confere("nome fora da tabela segue a conta de antes", (fora.detalhe ?? "").includes("solitário Queen") && !(fora.detalhe ?? "").includes("custo da fábrica"), fora.detalhe ?? "");
+}
+
+console.log("\n132. O custo das peças aberto na conta");
+{
+  const d = partesDoDetalhe("1,2 g x R$ 15,00 (regras) + R$ 35,00 do solitário Diamond (custo da fábrica) + R$ 17,00 da caixinha. Atenção: pedras sem custo; outra coisa");
+  confere("partes e avisos separados", d.partes.length === 3 && d.partes[1].includes("Diamond") && d.avisos.length === 2, JSON.stringify(d));
+  confere("sem detalhe, nada", partesDoDetalhe(null).partes.length === 0);
 }
 
 if (falhas) {

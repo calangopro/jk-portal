@@ -356,6 +356,20 @@ function ProdutoAberto({ linha, alvo, exemplo }: { linha: LinhaDePreco; alvo: nu
                   <th scope="row" className="py-1.5 pr-3 text-left font-normal text-ink">
                     menos {l.rotulo.charAt(0).toLowerCase() + l.rotulo.slice(1)}
                     <span className="block text-xs text-muted">{l.explica}</span>
+                    {l.partes?.length ? (
+                      <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs text-ink/80 [overflow-wrap:anywhere]">
+                        {l.partes.map((x, j) => (
+                          <li key={j}>{x}</li>
+                        ))}
+                      </ul>
+                    ) : null}
+                    {l.avisos?.length ? (
+                      <ul className="mt-1 space-y-0.5 text-xs font-semibold text-wine">
+                        {l.avisos.map((x, j) => (
+                          <li key={j}>Atenção: {x}</li>
+                        ))}
+                      </ul>
+                    ) : null}
                   </th>
                   <td className="whitespace-nowrap py-1.5 text-right text-ink">{reais(l.reais)}</td>
                 </tr>
