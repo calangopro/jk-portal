@@ -40,7 +40,9 @@ export async function POST(request: Request) {
     } catch (e) {
       vendas = `vendas da Kommo: ${e instanceof Error ? e.message : String(e)}`;
     }
-    await registrarPulso(db, "kommo", true, [r.detalhe, vendas].filter(Boolean).join("; "));
+    // Rodada que não leu nada e está atrasada é leitura parada (cartão 122): em 21/11 a leitura
+    // ficou nove dias presa numa janela de eventos com o pulso dizendo "ok".
+    await registrarPulso(db, "kommo", r.estado === "ok" || r.andou, [r.detalhe, vendas].filter(Boolean).join("; "));
 
     // O painel avisa a Kommo (cartão 49): outro passo, com pulso próprio. Durante a
     // carga inicial o espelho ainda não conhece os negócios, e o passo espera.

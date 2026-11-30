@@ -471,14 +471,43 @@ export function proximoCursor(
 
 /**
  * A janela de eventos da próxima leitura: do ponto guardado até uma hora
- * depois (ou até agora). Janela curta para cada uma caber inteira numa rodada,
- * mesmo em hora de muita mensagem. Volta 2 minutos para pegar evento gravado
- * com atraso; o id da Kommo tira a repetição.
+ * depois (ou até agora). Volta 2 minutos para pegar evento gravado com atraso;
+ * o id da Kommo tira a repetição.
+ *
+ * Janela que não terminou numa rodada continua na seguinte com os MESMOS
+ * limites (`fim`, guardado em `kommo_estado.eventos_janela_ate`), porque a
+ * página guardada só vale para a mesma janela (cartão 122: uma troca de
+ * responsável em massa pôs mais de 7 mil eventos em três minutos, e a janela
+ * de uma hora não cabia numa rodada).
  */
-export function janelaDeEventos(ate: string | null, agora: string): { de: string; ate: string } {
+export function janelaDeEventos(ate: string | null, agora: string, fim?: string | null): { de: string; ate: string } {
   const agoraMs = Date.parse(agora);
+  if (fim) {
+    const fimMs = Date.parse(fim);
+    const deMs = ate ? Date.parse(ate) - 2 * 60_000 : fimMs - 60 * 60_000;
+    return { de: new Date(deMs).toISOString(), ate: new Date(fimMs).toISOString() };
+  }
   const deMs = ate ? Date.parse(ate) - 2 * 60_000 : agoraMs - 60 * 60_000;
   return { de: new Date(deMs).toISOString(), ate: new Date(Math.min(agoraMs, deMs + 60 * 60_000)).toISOString() };
+}
+
+/**
+ * Se a rodada da leitura andou, e desde quando está atrasada (cartão 122). A
+ * rodada que não leu nada e não está em dia está parada, e o pulso dela é
+ * ruim: antes ela gravava "ok" e a Saúde não viu nove dias de leitura parada.
+ * O atraso só aparece fora de dia e passando de uma hora, pelo ponto mais
+ * velho entre eventos, negócios e contatos.
+ */
+export function situacaoDaLeitura(e: { lidos: number; emDia: boolean; cursores: (string | null)[]; agora: string }): {
+  andou: boolean;
+  atrasadaDesde: string | null;
+} {
+  const andou = e.emDia || e.lidos > 0;
+  if (e.emDia) return { andou, atrasadaDesde: null };
+  const validos = e.cursores.filter((c): c is string => !!c && Number.isFinite(Date.parse(c)));
+  const maisVelho = validos.reduce<string | null>((m, c) => (!m || Date.parse(c) < Date.parse(m) ? c : m), null);
+  const atrasadaDesde = maisVelho && Date.parse(e.agora) - Date.parse(maisVelho) > 60 * 60_000 ? maisVelho : null;
+  return { andou, atrasadaDesde };
 }
 
 /** Partes de até `n` itens. */

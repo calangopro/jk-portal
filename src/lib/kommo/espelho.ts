@@ -14,6 +14,7 @@ import {
   linhasDosUsuarios,
   proximoCursor,
   segundos,
+  situacaoDaLeitura,
   type ContatoDaKommo,
   type EventoDaKommo,
   type FunilDaKommoApi,
@@ -23,6 +24,7 @@ import {
   type UsuarioDaKommo,
 } from "./conta";
 import { palpitesDasFases } from "./funil";
+import { diaEHora } from "@/lib/painel/saude";
 
 /**
  * O espelho da Kommo (0160 e 0161): a rotina de 10 em 10 minutos e o
@@ -31,7 +33,8 @@ import { palpitesDasFases } from "./funil";
  * Em cada rodada, nesta ordem, até o prazo:
  *   1. usuários, funis, etapas e motivos de perda (três pedidos), e o palpite da fase das etapas novas;
  *   2. o que o webhook avisou e ainda não foi relido (`kommo_pendentes`);
- *   3. os eventos desde o último ponto, em janelas de uma hora;
+ *   3. os eventos desde o último ponto, em janelas de uma hora, com no máximo
+ *      40% do tempo que sobrar, guardando a página (cartão 122);
  *   4. os negócios e os contatos alterados desde o último ponto. Na primeira
  *      rodada o ponto é 90 dias atrás: é a carga inicial, que anda em várias
  *      rodadas (31,7 mil negócios mexidos em 90 dias, em 18/11/2026).
@@ -50,11 +53,15 @@ export type ResultadoDaLeitura = {
   pendentes: number;
   apagados: number;
   cargaEmAndamento: boolean;
+  /** A rodada leu alguma coisa ou está em dia. Rodada que não andou deixa pulso ruim (cartão 122). */
+  andou: boolean;
   detalhe: string;
 };
 
 type Estado = {
   eventos_ate: string | null;
+  eventos_pagina: number;
+  eventos_janela_ate: string | null;
   carga_desde: string | null;
   carga_concluida_em: string | null;
   negocios_ate: string | null;
@@ -179,18 +186,16 @@ export async function processarPendentes(db: SupabaseClient, pedir: PedirKommo, 
 
 async function lerEventos(db: SupabaseClient, pedir: PedirKommo, estado: Estado, prazo: number) {
   let lidos = 0;
-  const apagados = new Set<number>();
+  let apagados = 0;
   let ate = estado.eventos_ate;
+  // Janela começada numa rodada anterior continua da página guardada, com os mesmos limites.
+  let pagina = Math.max(1, estado.eventos_pagina ?? 1);
+  let fim = estado.eventos_janela_ate;
   while (Date.now() < prazo) {
     const agora = new Date().toISOString();
-    const janela = janelaDeEventos(ate, agora);
-    const linhas: LinhaEvento[] = [];
-    let completa = true;
-    for (let pagina = 1; ; pagina++) {
-      if (Date.now() > prazo) {
-        completa = false;
-        break;
-      }
+    const janela = janelaDeEventos(ate, agora, fim);
+    let acabou = false;
+    while (Date.now() < prazo) {
       const busca = new URLSearchParams({
         limit: "100",
         page: String(pagina),
@@ -200,25 +205,37 @@ async function lerEventos(db: SupabaseClient, pedir: PedirKommo, estado: Estado,
       busca.set("filter[type]", TIPOS_DE_EVENTO.join(","));
       const r = await pedir<{ _embedded?: { events?: EventoDaKommo[] } }>("/api/v4/events", { busca });
       const lote = r?._embedded?.events ?? [];
+      const linhas: LinhaEvento[] = [];
+      const apagadosDaPagina = new Set<number>();
       for (const e of lote) {
         const l = linhaDoEvento(e);
         if (l) linhas.push(l);
-        if (e.type === "lead_deleted") apagados.add(e.entity_id);
+        if (e.type === "lead_deleted") apagadosDaPagina.add(e.entity_id);
       }
-      if (lote.length < 100) break;
+      await gravar(db, "kommo_eventos", linhas, "id");
+      if (apagadosDaPagina.size) {
+        const { error } = await db.from("kommo_negocios").update({ apagado: true }).in("id", [...apagadosDaPagina]);
+        if (error) throw new Error(`kommo_negocios: ${error.message}`);
+        apagados += apagadosDaPagina.size;
+      }
+      lidos += linhas.length;
+      if (lote.length < 100) {
+        acabou = true;
+        break;
+      }
+      // Página cheia: guarda a próxima, e a janela fica presa nos mesmos limites até acabar.
+      pagina++;
+      fim = janela.ate;
+      await salvarEstado(db, { eventos_pagina: pagina, eventos_janela_ate: fim });
     }
-    if (!completa) break;
-    await gravar(db, "kommo_eventos", linhas, "id");
-    lidos += linhas.length;
+    if (!acabou) break;
     ate = janela.ate;
-    await salvarEstado(db, { eventos_ate: ate });
+    pagina = 1;
+    fim = null;
+    await salvarEstado(db, { eventos_ate: ate, eventos_pagina: 1, eventos_janela_ate: null });
     if (Date.parse(janela.ate) >= Date.parse(agora) - 1000) break;
   }
-  if (apagados.size) {
-    const { error } = await db.from("kommo_negocios").update({ apagado: true }).in("id", [...apagados]);
-    if (error) throw new Error(`kommo_negocios: ${error.message}`);
-  }
-  return { lidos, apagados: apagados.size, emDia: ate !== null && Date.now() - Date.parse(ate) < 15 * 60_000 };
+  return { lidos, apagados, ate, emDia: ate !== null && fim === null && Date.now() - Date.parse(ate) < 15 * 60_000 };
 }
 
 /** Negócios ou contatos "alterados desde", página a página, guardando o ponto. */
@@ -228,7 +245,7 @@ async function lerAlterados(
   qual: "negocios" | "contatos",
   inicio: { ate: string; pagina: number },
   prazo: number,
-): Promise<{ lidos: number; emDia: boolean }> {
+): Promise<{ lidos: number; emDia: boolean; ate: string }> {
   let { ate, pagina } = inicio;
   let lidos = 0;
   while (Date.now() < prazo) {
@@ -257,9 +274,9 @@ async function lerAlterados(
     ate = prox.cursor;
     pagina = prox.pagina;
     await salvarEstado(db, qual === "negocios" ? { negocios_ate: ate, negocios_pagina: pagina } : { contatos_ate: ate, contatos_pagina: pagina });
-    if (prox.acabou) return { lidos, emDia: true };
+    if (prox.acabou) return { lidos, emDia: true, ate };
   }
-  return { lidos, emDia: false };
+  return { lidos, emDia: false, ate };
 }
 
 /** A rodada inteira. `prazoMs` é quanto ela pode durar (a função da Vercel tem 60 s). */
@@ -267,7 +284,7 @@ export async function rodarLeituraDaKommo(db: SupabaseClient, opcoes: { prazoMs?
   const inicio = Date.now();
   const prazo = inicio + (opcoes.prazoMs ?? 45_000);
   const chave = (await lerChaves(db)).kommo;
-  const vazio = { negocios: 0, contatos: 0, eventos: 0, pendentes: 0, apagados: 0, cargaEmAndamento: false };
+  const vazio = { negocios: 0, contatos: 0, eventos: 0, pendentes: 0, apagados: 0, cargaEmAndamento: false, andou: false };
   if (!chave) return { estado: "sem_chave", ...vazio, detalhe: "sem chave da Kommo" };
 
   const pedir = clienteDaKommo(chave);
@@ -276,11 +293,21 @@ export async function rodarLeituraDaKommo(db: SupabaseClient, opcoes: { prazoMs?
 
   const { data: e, error } = await db
     .from("kommo_estado")
-    .select("eventos_ate, carga_desde, carga_concluida_em, negocios_ate, negocios_pagina, contatos_ate, contatos_pagina")
+    .select("eventos_ate, eventos_pagina, eventos_janela_ate, carga_desde, carga_concluida_em, negocios_ate, negocios_pagina, contatos_ate, contatos_pagina")
     .eq("id", 1)
     .maybeSingle();
   if (error) throw new Error(`kommo_estado: ${error.message}`);
-  const estado: Estado = (e as Estado | null) ?? { eventos_ate: null, carga_desde: null, carga_concluida_em: null, negocios_ate: null, negocios_pagina: 1, contatos_ate: null, contatos_pagina: 1 };
+  const estado: Estado = (e as Estado | null) ?? {
+    eventos_ate: null,
+    eventos_pagina: 1,
+    eventos_janela_ate: null,
+    carga_desde: null,
+    carga_concluida_em: null,
+    negocios_ate: null,
+    negocios_pagina: 1,
+    contatos_ate: null,
+    contatos_pagina: 1,
+  };
 
   // Primeira rodada: a carga começa 90 dias atrás, e os eventos começam agora (a carga já traz o estado de hoje).
   if (!estado.negocios_ate || !estado.contatos_ate) {
@@ -301,7 +328,9 @@ export async function rodarLeituraDaKommo(db: SupabaseClient, opcoes: { prazoMs?
 
   await lerUsuariosEFunis(db, pedir, agora);
   const p = await processarPendentes(db, pedir, agora);
-  const ev = await lerEventos(db, pedir, estado, prazo);
+  // Os eventos ficam com no máximo 40% do tempo que sobrou: antes eles podiam gastar a rodada
+  // inteira, e os negócios e contatos, que vêm depois, pararam junto (cartão 122).
+  const ev = await lerEventos(db, pedir, estado, Date.now() + Math.max(0, prazo - Date.now()) * 0.4);
   // Negócios ficam com dois terços do tempo que sobrar; contatos, com o resto.
   const sobra = Math.max(0, prazo - Date.now());
   const ng = await lerAlterados(db, pedir, "negocios", { ate: estado.negocios_ate, pagina: estado.negocios_pagina }, Date.now() + (sobra * 2) / 3);
@@ -311,6 +340,12 @@ export async function rodarLeituraDaKommo(db: SupabaseClient, opcoes: { prazoMs?
 
   const emDia = ng.emDia && ct.emDia && ev.emDia;
   const cargaEmAndamento = !estado.carga_concluida_em && !(ng.emDia && ct.emDia);
+  const situacao = situacaoDaLeitura({
+    lidos: ev.lidos + ng.lidos + ct.lidos + p.pendentes,
+    emDia,
+    cursores: [ev.ate, ng.ate, ct.ate],
+    agora: new Date().toISOString(),
+  });
   const resultado: ResultadoDaLeitura = {
     estado: emDia ? "ok" : "parcial",
     negocios: ng.lidos + p.negocios,
@@ -319,9 +354,14 @@ export async function rodarLeituraDaKommo(db: SupabaseClient, opcoes: { prazoMs?
     pendentes: p.pendentes,
     apagados: p.apagados + ev.apagados,
     cargaEmAndamento,
+    andou: situacao.andou,
     detalhe: "",
   };
-  resultado.detalhe = `${resultado.negocios} negócios, ${resultado.contatos} contatos, ${resultado.eventos} eventos, ${resultado.pendentes} avisos do webhook${cargaEmAndamento ? " (carga inicial em andamento)" : emDia ? "" : " (ficou para a próxima rodada)"}`;
+  const contas = `${resultado.negocios} negócios, ${resultado.contatos} contatos, ${resultado.eventos} eventos, ${resultado.pendentes} avisos do webhook`;
+  const atraso = situacao.atrasadaDesde ? `, atrasada desde ${diaEHora(situacao.atrasadaDesde)}` : "";
+  resultado.detalhe = !situacao.andou
+    ? `Leitura parada: a rodada não leu nada${atraso}`
+    : `${contas}${cargaEmAndamento ? " (carga inicial em andamento)" : emDia ? "" : ` (ficou para a próxima rodada${atraso})`}`;
 
   await salvarEstado(db, {
     ultima_leitura_em: new Date().toISOString(),
