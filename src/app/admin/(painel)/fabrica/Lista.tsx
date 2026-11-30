@@ -2,13 +2,13 @@
 
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Bike, CalendarClock, Check, Clock, Flame, ListChecks, Loader2, Search, Store, Truck, X } from "lucide-react";
+import { AlertTriangle, ArrowDownUp, Bike, CalendarClock, Check, Clock, Flame, ListChecks, Loader2, Search, Store, Truck, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { PedidoDaFabrica } from "@/lib/fabrica/dados";
 import {
   ENTRADA, NOME_DO_GRUPO, NOME_DO_TIPO, SEM_FILTRO, atrasado, diasEntreDatas, ehFinal, esperaEmPalavra,
-  etapasAtivas, filtrarFila, grupoDaEntrega, lerEntrega, lerEspecificacoes, nomeDaEtapa, ordenarFila, situacaoDoPrazo, tomDaEspera,
-  type Entrega, type Especificacao, type Etapa, type EtapaDaFabrica, type FiltroDaFila, type GrupoDeEntrega,
+  etapasAtivas, filtrarFila, grupoDaEntrega, lerEntrega, lerEspecificacoes, lerOrdem, nomeDaEtapa, ORDENS, ordenarComo, situacaoDoPrazo, tomDaEspera,
+  type Entrega, type Especificacao, type Etapa, type EtapaDaFabrica, type FiltroDaFila, type GrupoDeEntrega, type OrdemDaFila,
 } from "@/lib/fabrica/etapas";
 import { aoAvisar, avisarOTime } from "@/lib/time/ao-vivo";
 import { nomeLimpo } from "@/lib/vendas/origem";
@@ -336,6 +336,9 @@ function Filtro({ ativo, onClick, children, numero, tom }: { ativo: boolean; onC
   );
 }
 
+/** Onde a ordem escolhida fica guardada no aparelho. */
+const CHAVE_DA_ORDEM = "jk:fabrica:ordem";
+
 export function ListaDaFabrica({
   pedidos, etapas, etapa, hoje, buscaInicial = "", mover, moverVarios, marcar, ciente,
 }: {
@@ -362,13 +365,32 @@ export function ListaDaFabrica({
 
   const buscando = filtro.busca.trim().length > 0;
 
-  // A ordem da bancada (urgente primeiro, depois a data interna). Nas finais inverte, para o que acabou de sair ficar em cima.
-  const daEtapa = useMemo(() => {
-    const l = pedidos.filter((p) => p.etapa === etapa);
-    return ehFinal(etapa) ? l.reverse() : ordenarFila(l);
-  }, [pedidos, etapa]);
+  // A ordem escolhida fica no aparelho (o tablet da gravação guarda a dele). Começa na da bancada e só lê o guardado
+  // depois de montar, para o HTML do servidor e o do navegador baterem.
+  const [ordem, setOrdem] = useState<OrdemDaFila>("bancada");
+  useEffect(() => {
+    try {
+      setOrdem(lerOrdem(window.localStorage.getItem(CHAVE_DA_ORDEM)));
+    } catch {
+      // Navegação privada ou armazenamento bloqueado: fica a da bancada.
+    }
+  }, []);
+  const escolherOrdem = (o: OrdemDaFila) => {
+    setOrdem(o);
+    try {
+      window.localStorage.setItem(CHAVE_DA_ORDEM, o);
+    } catch {
+      // Sem armazenamento a escolha vale só até recarregar.
+    }
+  };
 
-  const visiveis = useMemo(() => filtrarFila(buscando ? pedidos : daEtapa, filtro, hoje), [buscando, pedidos, daEtapa, filtro, hoje]);
+  // A da bancada: urgente primeiro, depois a data interna; nas finais inverte, para o que acabou de sair ficar em cima.
+  const daEtapa = useMemo(() => ordenarComo(pedidos.filter((p) => p.etapa === etapa), ordem, ehFinal(etapa)), [pedidos, etapa, ordem]);
+
+  const visiveis = useMemo(
+    () => filtrarFila(buscando ? ordenarComo(pedidos, ordem) : daEtapa, filtro, hoje),
+    [buscando, pedidos, daEtapa, filtro, hoje, ordem],
+  );
 
   const contagem = useMemo(() => {
     const c: Record<GrupoDeEntrega, number> = { retirada: 0, motoboy: 0, envio: 0 };
@@ -548,7 +570,8 @@ export function ListaDaFabrica({
         </p>
       ) : null}
 
-      <p className="mt-3 text-xs text-muted" aria-live="polite">
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+      <p className="min-w-0 text-xs text-muted" aria-live="polite">
         {buscando
           ? `${visiveis.length === 0 ? "Nenhum pedido" : plural(visiveis.length, "pedido", "pedidos")} com "${filtro.busca.trim()}", em todas as etapas.`
           : temFiltro
@@ -560,6 +583,23 @@ export function ListaDaFabrica({
           </button>
         ) : null}
       </p>
+        {/* Só a da bancada põe urgente e motoboy em cima: nas outras, a fila é a da data ou da OS, sem nada furando. */}
+        <label className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-muted">
+          <ArrowDownUp size={14} aria-hidden="true" className="shrink-0" />
+          <span className="sr-only sm:not-sr-only">Ordem</span>
+          <select
+            value={ordem}
+            onChange={(e) => escolherOrdem(lerOrdem(e.target.value))}
+            className="h-9 min-w-0 max-w-[15rem] rounded-full border border-ink/12 bg-white px-3 text-xs font-semibold text-ink"
+          >
+            {ORDENS.map((o) => (
+              <option key={o.chave} value={o.chave}>
+                {o.rotulo}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
 
       {visiveis.length === 0 ? (
         <p className="glass mt-3 rounded-[18px] p-6 text-sm text-muted">

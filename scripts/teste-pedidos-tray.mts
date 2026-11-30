@@ -88,7 +88,7 @@ import { avaliarSaude, diaEHora, haQuantoTempo, resumoDoErro, sinaisDaSaude, typ
 import { DIAS_DA_RELEITURA_LONGA, ehReleituraLonga } from "../src/lib/trafego/releitura.ts";
 import { REGRAS_DE_PARTIDA, diaPorExtenso, diasDeProducao, diasDesde, lerRegras, proximoMalote, quandoFica, somarDiasUteis } from "../src/lib/vendas/prazos.ts";
 import { codigoEmBlocos, dataDoFormulario, dataParaLer, digitosValidos, lerCodigo } from "../src/lib/garantia/garantia.ts";
-import { DIAS_DE_ATENCAO, DIAS_DE_ATRASO, ETAPAS_DE_FABRICA, SEM_FILTRO, acaoPara, alteracoesAbertas, duracaoCurta, parteDoRetrabalho, atrasado, colunasDoQuadro, fraseParaOCliente, dataInterna, diaEmSaoPaulo, lerEstacao, tempoNaEtapa, diasEntreDatas, esperaEmPalavra, etapaAnterior, filtrarFila, grupoDaEntrega, lerEntrega, lerEspecificacoes, lerEtapa, lerEtapas, lerPrioridade, lerTipo, nomeDaEtapa, ordenarFila, proximaEtapa, situacaoDoPrazo, tomDaEspera } from "../src/lib/fabrica/etapas.ts";
+import { DIAS_DE_ATENCAO, DIAS_DE_ATRASO, ETAPAS_DE_FABRICA, SEM_FILTRO, acaoPara, alteracoesAbertas, duracaoCurta, parteDoRetrabalho, atrasado, colunasDoQuadro, fraseParaOCliente, dataInterna, diaEmSaoPaulo, lerEstacao, tempoNaEtapa, diasEntreDatas, esperaEmPalavra, etapaAnterior, filtrarFila, grupoDaEntrega, lerEntrega, lerEspecificacoes, lerEtapa, lerEtapas, lerPrioridade, lerTipo, nomeDaEtapa, ordenarFila, ordenarComo, lerOrdem, lerPeriodoDaFabrica, intervaloDaFabrica, periodoEmFrase, proximaEtapa, situacaoDoPrazo, tomDaEspera } from "../src/lib/fabrica/etapas.ts";
 
 let falhas = 0;
 function confere(nome: string, ok: boolean, detalhe = "") {
@@ -2009,6 +2009,38 @@ console.log("\nOnde o cliente conheceu a JK (cartão 118)");
   const coletor = (await import("node:fs")).readFileSync(new URL("../public/o.js", import.meta.url), "utf8");
   const doColetor = [...(coletor.match(/var RESPOSTAS = \[([\s\S]*?)\];/)?.[1] ?? "").matchAll(/\["([a-z_]+)",/g)].map((m) => m[1]).sort().join();
   confere("as respostas do coletor são as mesmas da lib", doColetor === RESPOSTAS.map((r) => r.chave).sort().join(), doColetor);
+}
+
+// Fila da fábrica: período e ordem escolhidos (cartão 123).
+{
+  const b = { cliente: null, cidade: null, entrega: null, rastreio: null, nota: null, pecas: [] as { nome: string; referencia: string | null; info: string | null }[], etapa: "a_produzir" };
+  // Chegam na ordem de chegada, como a função do banco devolve.
+  const fila = [
+    { ...b, pedido: 1, dia: "2026-11-01", os: 1003 },
+    { ...b, pedido: 2, dia: "2026-11-01", os: null, prazo: "2026-11-20" },
+    { ...b, pedido: 3, dia: "2026-11-05", os: 1001, prioridade: "urgente" as const },
+    { ...b, pedido: 4, dia: "2026-11-09", os: 1002, prazo: "2026-11-12" },
+    { ...b, pedido: 5, dia: "2026-11-12", os: null },
+  ];
+  const ids = (o: Parameters<typeof ordenarComo>[1], final = false) => ordenarComo(fila, o, final).map((p) => p.pedido).join(",");
+  confere("ordem mais antigo: pelo dia, o mesmo dia pela chegada, sem urgente furando", ids("antigo") === "1,2,3,4,5", ids("antigo"));
+  confere("ordem mais recente: o contrário exato", ids("recente") === "5,4,3,2,1", ids("recente"));
+  confere("ordem por prazo: data interna mais perto, sem prazo no fim pela chegada", ids("prazo") === "4,2,1,3,5", ids("prazo"));
+  confere("ordem por OS: da menor para a maior, sem OS no fim", ids("os") === "3,4,1,2,5", ids("os"));
+  confere("ordem da bancada: urgente em cima; nas finais, a mais recente primeiro", ids("bancada").startsWith("3,") && ids("bancada", true) === "5,4,3,2,1");
+  confere("ordenar não mexe na lista original", fila.map((p) => p.pedido).join(",") === "1,2,3,4,5");
+  confere("ordem desconhecida vira a da bancada", lerOrdem("xx") === "bancada" && lerOrdem("os") === "os");
+  const hoje = "2026-11-30";
+  confere("período: padrão 15 dias, e o endereço antigo ?dias= ainda vale",
+    lerPeriodoDaFabrica(undefined) === "15d" && lerPeriodoDaFabrica(undefined, "60") === "60d" && lerPeriodoDaFabrica("lixo", "999") === "15d" && lerPeriodoDaFabrica("ontem", "60") === "ontem");
+  const i15 = intervaloDaFabrica("15d", hoje);
+  confere("15 dias: hoje e os 14 anteriores", i15.de === "2026-11-16" && i15.ate === hoje, JSON.stringify(i15));
+  const io = intervaloDaFabrica("ontem", hoje);
+  confere("ontem e hoje são um dia só", io.de === "2026-11-29" && io.ate === "2026-11-29" && intervaloDaFabrica("hoje", hoje).de === hoje);
+  const ip = intervaloDaFabrica(lerPeriodoDaFabrica("2026-12-10_2026-11-20"), hoje);
+  confere("personalizado: pontas trocadas se acertam e o futuro fecha em hoje", ip.de === "2026-11-20" && ip.ate === hoje, JSON.stringify(ip));
+  confere("personalizado inválido ou maior que um ano cai no padrão", lerPeriodoDaFabrica("2026-02-30_2026-03-01") === "15d" && lerPeriodoDaFabrica("2024-01-01_2026-01-01") === "15d");
+  confere("o período em frase", periodoEmFrase("15d", hoje) === "nos últimos 15 dias" && periodoEmFrase("hoje", hoje) === "hoje" && periodoEmFrase("2026-11-01_2026-11-10", hoje) === "de 01/11 a 10/11" && periodoEmFrase("2026-11-03_2026-11-03", hoje) === "em 03/11");
 }
 
 // A conferência das falhas é a ÚLTIMA coisa do arquivo, de propósito. Ela ficou meses no meio dele

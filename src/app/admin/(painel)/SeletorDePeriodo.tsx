@@ -16,7 +16,14 @@ import {
  * celular os rótulos não quebram linha: se faltar largura, a faixa rola de
  * lado sozinha, sem empurrar a página.
  */
-export function SeletorDePeriodo({ atual, extra = "" }: { atual: ChaveDePeriodo; extra?: string }) {
+export function SeletorDePeriodo({
+  atual, extra = "", periodos = PERIODOS,
+}: {
+  atual: ChaveDePeriodo | string;
+  extra?: string;
+  /** Os períodos fixos da tela. A fila da fábrica usa os dela (15, 30 e 60 dias, cartão 123). */
+  periodos?: readonly { chave: string; rotulo: string }[];
+}) {
   const router = useRouter();
   const personalizado = lerPersonalizado(atual);
   const hoje = hojeEmSaoPaulo();
@@ -32,7 +39,7 @@ export function SeletorDePeriodo({ atual, extra = "" }: { atual: ChaveDePeriodo;
   return (
     <div className="flex max-w-full flex-col items-stretch gap-2 sm:items-end">
       <nav aria-label="Período" className="flex max-w-full gap-1 overflow-x-auto rounded-full border border-border bg-surface/60 p-1">
-        {PERIODOS.map((p) => (
+        {periodos.map((p) => (
           <Link
             key={p.chave}
             href={`?periodo=${p.chave}${extra}`}
@@ -51,7 +58,7 @@ export function SeletorDePeriodo({ atual, extra = "" }: { atual: ChaveDePeriodo;
           className={pilula(!!personalizado) + " inline-flex items-center gap-1"}
         >
           <CalendarRange className="h-3.5 w-3.5" aria-hidden />
-          {personalizado ? rotuloDoPeriodo(atual) : "Personalizado"}
+          {personalizado ? rotuloDoPeriodo(atual as ChaveDePeriodo) : "Personalizado"}
         </button>
       </nav>
 

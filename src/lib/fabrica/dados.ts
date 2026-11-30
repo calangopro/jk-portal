@@ -78,6 +78,9 @@ export type AlteracaoDaFabrica = { id: number; texto: string; em: string; por: s
 
 export type FilaDaFabrica = {
   dias: number;
+  /** As pontas do período lido, `AAAA-MM-DD` (cartão 123). */
+  de?: string | null;
+  ate?: string | null;
   /** A pessoa move, marca e dá ciência (área `fabrica`). Quem vende lê a fila sem mover. */
   podeMover: boolean;
   /** As etapas da tabela `fabrica_etapas`, na ordem, inclusive as desligadas. */
@@ -87,14 +90,19 @@ export type FilaDaFabrica = {
 
 const texto = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
 
-/** A fila inteira da janela. `null` quando a leitura falhou. */
-export async function lerFilaDaFabrica(db: SupabaseClient, dias: number): Promise<FilaDaFabrica | null> {
-  const { data, error } = await db.rpc("fila_da_fabrica", { p_dias: dias });
+/**
+ * A fila inteira da janela: os últimos N dias, ou um período com as duas pontas
+ * (`fila_da_fabrica_entre`, cartão 123). `null` quando a leitura falhou.
+ */
+export async function lerFilaDaFabrica(db: SupabaseClient, janela: number | { de: string; ate: string }): Promise<FilaDaFabrica | null> {
+  const { data, error } = typeof janela === "number"
+    ? await db.rpc("fila_da_fabrica", { p_dias: janela })
+    : await db.rpc("fila_da_fabrica_entre", { p_de: janela.de, p_ate: janela.ate });
   if (error) {
     console.error("[fabrica] fila_da_fabrica:", error.message);
     return null;
   }
-  const cru = (data ?? {}) as { dias?: number; pode_mover?: boolean; etapas?: unknown; pedidos?: Record<string, unknown>[] };
+  const cru = (data ?? {}) as { dias?: number; de?: string; ate?: string; pode_mover?: boolean; etapas?: unknown; pedidos?: Record<string, unknown>[] };
   const pedidos = (cru.pedidos ?? []).map((p): PedidoDaFabrica => ({
     ref: texto(p.ref) ?? String(p.pedido ?? ""),
     origem: p.origem === "por_fora" ? "por_fora" : p.origem === "avulso" ? "avulso" : "loja",
@@ -142,7 +150,8 @@ export async function lerFilaDaFabrica(db: SupabaseClient, dias: number): Promis
       miniatura: miniaturaDaTray(texto(i.foto)),
     })),
   }));
-  return { dias: Number(cru.dias ?? dias), podeMover: cru.pode_mover === true, etapas: lerEtapas(cru.etapas), pedidos };
+  const dia = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
+  return { dias: Number(cru.dias ?? (typeof janela === "number" ? janela : 0)), de: dia(cru.de), ate: dia(cru.ate), podeMover: cru.pode_mover === true, etapas: lerEtapas(cru.etapas), pedidos };
 }
 
 /**
