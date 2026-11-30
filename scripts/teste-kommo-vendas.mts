@@ -52,7 +52,7 @@ console.log("Pedido Tray");
 
 console.log("Funil, forma, canal");
 {
-  confere("WHATS é funil de venda", funilDeVenda("ECOMM | WHATS") && funilDeVenda("GRAND PLAZA | WHATS") && funilDeVenda("Tamboré | WHATS"));
+  confere("WHATS do e-commerce é funil de venda, o das lojas não (cartão 104)", funilDeVenda("ECOMM | WHATS") && !funilDeVenda("GRAND PLAZA | WHATS") && !funilDeVenda("Tamboré | WHATS"));
   confere("RECUPERAÇÃO é funil de venda", funilDeVenda("ECOMM | RECUPERAÇÃO"));
   confere("PDV, PÓS VENDAS e SAC não são", !funilDeVenda("GRAND PLAZA | PDV") && !funilDeVenda("ECOMM | PÓS VENDAS") && !funilDeVenda("ECOMM | SAC") && !funilDeVenda("[V4] - PDV") && !funilDeVenda("Tamboré | PÓS VENDAS"));
   confere("funil sem nome não é", !funilDeVenda(null));
@@ -154,7 +154,10 @@ console.log("Tela");
 console.log("Migration 0165");
 {
   const sql = readFileSync("supabase/migrations/0165_kommo_vendas.sql", "utf8");
-  confere("a expressão do funil de venda é a mesma do código", sql.includes(`'${FUNIL_DE_VENDA.source}'`) && sql.includes(`'${FUNIL_DE_POS_VENDA.source}'`));
+  // A expressão do funil mudou na 0222 (cartão 104): é lá que ela tem que bater com o código.
+  const sql222 = readFileSync("supabase/migrations/0222_trava_dobra_e_balcao.sql", "utf8");
+  confere("a expressão do funil de venda é a mesma do código", sql222.includes(`'${FUNIL_DE_VENDA.source}'`) && sql222.includes(`'${FUNIL_DE_POS_VENDA.source}'`));
+  confere("funil de loja não é funil de venda online", funilDeVenda("ECOMM | WHATS") && funilDeVenda("ECOMM | RECUPERAÇÃO") && !funilDeVenda("INTERLAGOS | WHATS") && !funilDeVenda("ECOMM | PÓS VENDAS") && !funilDeVenda("GUARULHOS | PDV"));
   confere("os motivos do banco são os do código", (Object.keys(MOTIVOS) as string[]).every((m) => sql.includes(`'${m}'`)));
   confere("tabelas com RLS ligada e sem policy", ["kommo_vendas", "kommo_vendas_movimentos", "kommo_vendas_config"].every((t) => sql.includes(`alter table public.${t} enable row level security`)) && !/create policy/i.test(sql));
   confere("as portas de sempre", sql.includes("public.pedido_marcar_vendedor(") && sql.includes("public.registrar_venda_avulsa(") && sql.includes("public.estornar_venda_avulsa("));

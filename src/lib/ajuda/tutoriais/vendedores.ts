@@ -35,7 +35,7 @@ export const vendedores: Tutorial = {
       },
       {
         titulo: "Confira as vendas que parecem repetidas",
-        texto: "Quando alguém lança uma venda parecida com outra, ela entra, mas aparece em Para conferir. Veja se o cliente e o valor não foram contados duas vezes, e peça o estorno de quem lançou se for o caso.",
+        texto: "Venda lançada parecida com outra entra, mas aparece em Para conferir. Se estiver certa, toque em Conferida e ela sai da lista. Se for repetida, peça o estorno a quem lançou.",
         print: "vendedores-2.webp",
         regiao: { x: 24.4, y: 76.1, l: 73.1, a: 18 },
         alt: "Quadro Para conferir com uma venda lançada que parece repetida.",
