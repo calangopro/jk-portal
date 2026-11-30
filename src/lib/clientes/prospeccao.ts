@@ -1,0 +1,475 @@
+/**
+ * Prospecção ativa: a lista do dia de cada vendedor (cartão 106).
+ *
+ * É CONTA, não tabela, como as oportunidades. O banco entrega as bases
+ * (`base_da_prospeccao`, 0215) e as oportunidades com data já calculadas, e
+ * este arquivo decide: quem entra hoje, em que ordem, com qual vendedor, o que
+ * dizer e o que oferecer.
+ *
+ * As bases, da mais urgente para a menos:
+ *  - as oportunidades com data (aniversário, casamento chegando, um ano da compra);
+ *  - quem deixou o contato no pop-up, na bio ou no grupo e não comprou;
+ *  - a escada do casal: comprou aliança de namoro e não comprou de noivado nem de casamento;
+ *  - as conversas do e-commerce na Kommo que fecharam sem retorno;
+ *  - quem comprou em prata e nunca em ouro.
+ *
+ * O TEXTO É REGRA ESCRITA, sem modelo de linguagem, e não promete o que a JK
+ * não decidiu: nada de desconto, prazo, brinde ou serviço grátis. Onde a
+ * oferta depende de uma condição da casa (o upgrade de prata para ouro), o
+ * texto manda combinar antes.
+ *
+ * Os prazos e tamanhos daqui são PREMISSA nossa, ditos na tela, e não regra
+ * da JK. `ESPERA` e `JANELAS` vão como parâmetro para o banco, para o prazo
+ * morar num lugar só.
+ *
+ * Arquivo puro e sozinho, para o teste rodar sem banco: não importa função de
+ * arquivo irmão (só tipo).
+ */
+import type { TipoDeOportunidade } from "./oportunidades.ts";
+
+// ------------------------------------------------------------- premissas
+
+export type Fonte = "oportunidade" | "escada" | "prata_para_ouro" | "contato_sem_compra" | "kommo_perdido";
+export type Resultado = "falei" | "sem_resposta" | "vendeu" | "nao_quer" | "numero_errado";
+
+export const FONTES: Fonte[] = ["oportunidade", "contato_sem_compra", "escada", "kommo_perdido", "prata_para_ouro"];
+export const RESULTADOS: Resultado[] = ["falei", "sem_resposta", "vendeu", "nao_quer", "numero_errado"];
+
+export const NOME_DA_FONTE: Record<Fonte, string> = {
+  oportunidade: "Data do cliente",
+  contato_sem_compra: "Contato sem compra",
+  escada: "Escada do casal",
+  kommo_perdido: "Conversa sem retorno",
+  prata_para_ouro: "Prata para ouro",
+};
+
+export const NOME_DO_RESULTADO: Record<Resultado, string> = {
+  falei: "Falei",
+  sem_resposta: "Sem resposta",
+  vendeu: "Vendeu",
+  nao_quer: "Não quer contato",
+  numero_errado: "Número errado",
+};
+
+/**
+ * Depois de um contato, quantos dias até o nome voltar a alguma lista.
+ * Sem resposta volta logo, mas três sem resposta seguidas (dentro do prazo
+ * longo) põem o nome para descansar. "Não quer" e "número errado" não voltam.
+ */
+export const ESPERA = { falei: 45, vendeu: 90, sem_resposta: 3, sem_resposta_seguidas: 3, sem_resposta_longa: 60 };
+
+/**
+ * Quem entra em cada base, em dias desde a compra, o contato ou a conversa.
+ * Namoro com menos de seis meses ainda está no começo; contato de hoje é do
+ * grupo e do pop-up, e só entra no dia seguinte.
+ */
+export const JANELAS = {
+  escada_de: 180,
+  escada_ate: 540,
+  prata_de: 180,
+  prata_ate: 365,
+  contato_de: 1,
+  contato_ate: 90,
+  kommo_de: 20,
+  kommo_ate: 150,
+};
+
+/** Só as conversas fechadas por falta de resposta ou por pesquisa. Duplicado, SAC e cadastro de grupo ficam de fora. */
+export const KOMMO_MOTIVOS = ["Sem retorno", "Só pesquisando", "Comprado do concorrente"];
+
+/** Quantos nomes por dia na lista de cada vendedor, e quanto "puxar mais" acrescenta. PREMISSA: a JK diz quanto cada um faz bem. */
+export const POR_DIA = 15;
+export const MAIS = 5;
+
+/** Teto de nomes da mesma base na lista do dia, para a lista não virar só uma coisa. As datas não entram no teto. */
+export const TETO_POR_FONTE = 6;
+
+/** Quantos candidatos de cada base o banco manda. */
+export const LIMITE_DA_BASE = 80;
+
+// ------------------------------------------------------------- entradas
+
+/** Quem já cuida do cliente, na ordem de quem manda: a ficha, o último pedido marcado, a última venda por fora, a Kommo. */
+export type Donos = { ficha?: string | null; pedido?: string | null; por_fora?: string | null; kommo?: string | null };
+
+export type Peca = { pedido: number | null; dia: string; nome: string; info: string | null };
+
+type Comum = {
+  /** A chave do cliente (telefone, quase sempre). */
+  chave: string;
+  ref: string;
+  /** Nome arrumado ("Maria da Silva"). */
+  cliente: string | null;
+  telefone: string | null;
+  cidade?: string | null;
+  uf?: string | null;
+  donos?: Donos;
+};
+
+export type Candidato =
+  | (Comum & {
+      fonte: "oportunidade";
+      tipo: TipoDeOportunidade;
+      ocorrencia: string;
+      emDias: number;
+      titulo: string;
+      motivo: string;
+      oferecer: string;
+      parNome?: string | null;
+    })
+  | (Comum & { fonte: "escada"; dia: string; pecas: Peca[] })
+  | (Comum & { fonte: "prata_para_ouro"; dia: string; pecas: Peca[] })
+  | (Comum & { fonte: "contato_sem_compra"; criadoEm: string; momento: string | null; origem: string | null; campanha: string | null })
+  | (Comum & { fonte: "kommo_perdido"; criadoEm: string; motivoCompra: string | null; perda: string | null });
+
+export type ContatoDeHoje = {
+  id: number;
+  chave: string;
+  fonte: Fonte;
+  tipo: string | null;
+  ref: string;
+  ocorrencia: string | null;
+  resultado: Resultado;
+  cliente: string | null;
+  motivo: string | null;
+  vendedor: string;
+  em: string;
+};
+
+export type Vendedor = { id: string; nome: string };
+
+// ------------------------------------------------------------- as contas
+
+const dois = (n: number) => String(n).padStart(2, "0");
+const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+
+/** Dias corridos de `de` (AAAA-MM-DD ou instante) até `hoje`. */
+export function diasDesde(de: string, hoje: string): number {
+  return Math.round((Date.parse(`${hoje}T00:00:00Z`) - Date.parse(`${de.slice(0, 10)}T00:00:00Z`)) / 86_400_000);
+}
+
+/** Meses inteiros entre o dia e hoje, como se conta de cabeça. */
+export function mesesDesde(dia: string, hoje: string): number {
+  const m = (Number(hoje.slice(0, 4)) - Number(dia.slice(0, 4))) * 12 + Number(hoje.slice(5, 7)) - Number(dia.slice(5, 7));
+  return Number(hoje.slice(8, 10)) < Number(dia.slice(8, 10)) ? m - 1 : m;
+}
+
+export function mesPorExtenso(dia: string): string {
+  return `${MESES[Number(dia.slice(5, 7)) - 1]} de ${dia.slice(0, 4)}`;
+}
+
+function quando(dias: number): string {
+  if (dias <= 0) return "hoje";
+  if (dias === 1) return "ontem";
+  return `há ${dias} dias`;
+}
+
+/** As numerações escritas no pedido: "Numeração - Aro 01: 17<br />Numeração - Aro 02: 22" vira [17, 22]. O solitário fica de fora. */
+export function arosDoPedido(info: string | null | undefined): string[] {
+  const aros: string[] = [];
+  for (const m of (info ?? "").matchAll(/Numera[çc][ãa]o\s*-\s*Aro\s*\d+\s*:\s*([0-9]{1,2}(?:[.,]5)?)/gi)) aros.push(m[1].replace(".", ","));
+  return aros;
+}
+
+function emLista(itens: string[]): string {
+  if (itens.length <= 1) return itens.join("");
+  return `${itens.slice(0, -1).join(", ")} e ${itens[itens.length - 1]}`;
+}
+
+const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+/** "Par de Alianças de Prata Eternal Love + Anel ... - 3mm (Disponibilidade...)" vira "o par de alianças Eternal Love". */
+export function pecaCurta(nome: string): string {
+  const base = nome.split(/\s+\+\s+|\s+-\s+|\s*\(/)[0].trim();
+  const n = semAcento(base);
+  // Item de pedido feito à mão ("PEDIDO PERSONALIZADO SITE") não tem modelo para citar.
+  if (/pedido|personalizad/.test(n)) return "a peça personalizada";
+  const modelo = base
+    .replace(/^(par\s+de\s+)?(alian[çc]as?|an[ée]is|anel)\s+(de\s+)?/i, "")
+    .replace(/\b(de\s+)?(prata|ouro)(\s+\d+k?)?(\s+com\s+\w+)?\b/gi, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const tipo = /^par\b/.test(n) ? "o par de alianças" : /^(anel|aneis)/.test(n) ? "o anel" : /^alianca/.test(n) ? "a aliança" : "a peça";
+  return modelo ? `${tipo} ${modelo}` : tipo;
+}
+
+/** A peça de namoro mais recente (para a escada) ou a de prata mais recente (para o upgrade). */
+function pecaDaBase(c: { pecas: Peca[]; dia: string }, namoro: boolean): Peca | null {
+  const daBase = c.pecas.filter((p) => (namoro ? /namoro|compromisso/.test(semAcento(p.nome)) : /\bprata\b/.test(semAcento(p.nome))));
+  return daBase.filter((p) => p.dia === c.dia)[0] ?? daBase[daBase.length - 1] ?? null;
+}
+
+const MOMENTO: Record<string, { procura: string; oferecer: string }> = {
+  namoro: { procura: "procurando alianças de namoro", oferecer: "Alianças de namoro." },
+  noivado: { procura: "pensando no noivado", oferecer: "Anel de noivado e as alianças." },
+  casamento: { procura: "procurando alianças de casamento", oferecer: "Alianças de casamento. Confirme o prazo de produção antes de combinar a entrega." },
+  presente: { procura: "procurando um presente", oferecer: "Presente: anel, colar ou brinco." },
+  "compra propria": { procura: "procurando uma peça", oferecer: "Perguntar o que procura e mostrar as peças." },
+};
+
+function momentoDe(v: string | null): (typeof MOMENTO)[string] | null {
+  return v ? MOMENTO[semAcento(v).trim()] ?? null : null;
+}
+
+const ONDE: Record<string, string> = { loja: "no pop-up da loja", bio: "no link da bio", grupo: "para o grupo de ofertas" };
+
+/** Peso na fila: quanto maior, mais cedo na lista do dia. */
+export function pesoDe(c: Candidato, hoje: string): number {
+  switch (c.fonte) {
+    case "oportunidade": {
+      const longe = Math.abs(c.emDias);
+      if (c.tipo === "casamento_chegando") return 100;
+      if (c.tipo === "namoro_sem_noivado" || c.tipo === "um_ano_da_compra") return 70 - Math.min(longe, 30) / 3;
+      return 92 - Math.min(longe, 12);
+    }
+    case "contato_sem_compra":
+      return Math.max(80 - diasDesde(c.criadoEm, hoje), 42);
+    case "escada":
+      return 60 + Math.min(mesesDesde(c.dia, hoje), 18) / 2;
+    case "kommo_perdido":
+      return 50 - Math.min(diasDesde(c.criadoEm, hoje), 150) / 30;
+    case "prata_para_ouro":
+      return 40;
+  }
+}
+
+/** FNV-1a de 32 bits: o mesmo cliente cai sempre com o mesmo vendedor. */
+export function espalhar(chave: string, n: number): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < chave.length; i++) {
+    h ^= chave.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return n > 0 ? h % n : 0;
+}
+
+/**
+ * O vendedor do nome: quem já cuida do cliente, se for um vendedor ativo;
+ * senão, a divisão fixa pela chave, para o mesmo cliente não pular de mão em
+ * mão a cada dia. Sem vendedor ativo, ninguém.
+ */
+export function donoDe(chave: string, donos: Donos | undefined, vendedores: string[]): string | null {
+  if (vendedores.length === 0) return null;
+  for (const id of [donos?.ficha, donos?.pedido, donos?.por_fora, donos?.kommo]) {
+    if (id && vendedores.includes(id)) return id;
+  }
+  const ordem = [...vendedores].sort();
+  return ordem[espalhar(chave, ordem.length)];
+}
+
+export type ItemDaLista = {
+  id: string;
+  chave: string;
+  ref: string;
+  fonte: Fonte;
+  tipo: TipoDeOportunidade | null;
+  ocorrencia: string | null;
+  /** Só nas oportunidades: dias até a data. */
+  emDias: number | null;
+  cliente: string | null;
+  telefone: string | null;
+  cidade: string | null;
+  uf: string | null;
+  /** A referência abre a ficha do cliente (pedido, venda ou contato). A da Kommo não abre. */
+  abreFicha: boolean;
+  titulo: string;
+  motivo: string;
+  oferecer: string;
+  /** O começo da conversa, com o nome de quem vai mandar. O vendedor ajusta antes de enviar. */
+  frase: string;
+  dono: string | null;
+  peso: number;
+};
+
+export const idDoItem = (i: { fonte: string; ref: string; tipo?: string | null; ocorrencia?: string | null }) =>
+  [i.fonte, i.ref, i.tipo ?? "", i.ocorrencia ?? ""].join("|");
+
+function primeiro(nome: string | null): string | null {
+  return nome?.split(" ")[0] ?? null;
+}
+
+/** O que dizer e o que oferecer, para um candidato. `eu` é o primeiro nome de quem vai mandar a mensagem. */
+export function textos(c: Candidato, hoje: string, eu: string | null): { titulo: string; motivo: string; oferecer: string; frase: string } {
+  const nome = primeiro(c.cliente);
+  const oi = `Oi${nome ? `, ${nome}` : ""}! Aqui é ${eu ?? "a equipe"} da JK Alianças.`;
+  switch (c.fonte) {
+    case "oportunidade": {
+      const frases: Record<TipoDeOportunidade, string> = {
+        aniversario_cliente:
+          c.emDias <= 0
+            ? `${oi} Passando para te desejar feliz aniversário! Como está a sua aliança?`
+            : `${oi} Vi que o seu aniversário está chegando. Se quiser se dar um presente, posso te mostrar algumas peças.`,
+        aniversario_par: `${oi} O aniversário ${c.parNome ? `de ${primeiro(c.parNome)}` : "do seu amor"} está chegando. Quer ajuda com o presente?`,
+        aniversario_namoro: `${oi} A data de vocês está chegando. Quer ajuda com um presente para comemorar?`,
+        aniversario_casamento: `${oi} O aniversário de casamento de vocês está chegando. Quer ajuda com um presente para comemorar?`,
+        casamento_chegando: `${oi} O casamento de vocês está chegando. Já escolheram as alianças? Posso te mostrar os modelos.`,
+        namoro_sem_noivado: `${oi} Faz um tempo que vocês levaram as alianças de namoro com a gente. Como estão? Se já pensam em noivado ou casamento, posso mostrar os modelos.`,
+        um_ano_da_compra: `${oi} Faz um ano que vocês levaram a aliança com a gente. Como ela está?`,
+      };
+      return { titulo: c.titulo, motivo: c.motivo, oferecer: c.oferecer, frase: frases[c.tipo] };
+    }
+    case "escada": {
+      const meses = mesesDesde(c.dia, hoje);
+      const peca = pecaDaBase(c, true);
+      const aros = arosDoPedido(peca?.info);
+      const comAros = aros.length > 0 ? ` (aros ${emLista(aros)})` : "";
+      return {
+        titulo: NOME_DA_FONTE.escada,
+        motivo: `Comprou aliança de namoro há ${meses} meses e não comprou de noivado nem de casamento.${aros.length > 0 ? ` Aros ${emLista(aros)}.` : ""}`,
+        oferecer: `Alianças de noivado e de casamento. A numeração já está no pedido${peca?.pedido ? ` ${peca.pedido}` : ""}${comAros}: confirme com o casal antes de fechar.`,
+        frase: `${oi} Vocês levaram as alianças de namoro com a gente em ${mesPorExtenso(c.dia)}. Como estão? Se já pensam em noivado ou casamento, posso mostrar os modelos, e a numeração de vocês já está aqui com a gente.`,
+      };
+    }
+    case "prata_para_ouro": {
+      const meses = mesesDesde(c.dia, hoje);
+      const peca = pecaDaBase(c, false);
+      const curta = peca ? pecaCurta(peca.nome) : "a peça";
+      return {
+        titulo: NOME_DA_FONTE.prata_para_ouro,
+        motivo: `Comprou ${curta} em prata há ${meses} meses e nunca comprou em ouro.`,
+        oferecer: "A linha de ouro. A fábrica faz upgrade de peça: combine a condição com a gerência antes de oferecer.",
+        frase: `${oi} Você levou ${curta} com a gente em ${mesPorExtenso(c.dia)}. Está gostando? Se um dia quiser ver as alianças em ouro, posso te mostrar os modelos.`,
+      };
+    }
+    case "contato_sem_compra": {
+      const m = momentoDe(c.momento);
+      const onde = (c.origem && ONDE[c.origem]) || "no site";
+      const campanha = c.campanha ? ` (campanha ${c.campanha})` : "";
+      return {
+        titulo: NOME_DA_FONTE.contato_sem_compra,
+        motivo: `Deixou o contato ${onde} ${quando(diasDesde(c.criadoEm, hoje))}${m ? `, ${m.procura}` : ""}${campanha}. Não comprou.`,
+        oferecer: m?.oferecer ?? "Perguntar o que procura e mostrar as peças.",
+        frase: `${oi} Vi que você deixou o seu contato no nosso site${m ? ` ${m.procura}` : ""}. Posso te ajudar a escolher?`,
+      };
+    }
+    case "kommo_perdido": {
+      const m = momentoDe(c.motivoCompra);
+      const sobre = c.motivoCompra ? semAcento(c.motivoCompra) : null;
+      const assunto = sobre === "presente" ? "um presente" : sobre === "compra propria" ? "uma peça para você" : sobre ? `alianças de ${sobre}` : "alianças";
+      return {
+        titulo: NOME_DA_FONTE.kommo_perdido,
+        motivo: `Conversou com a loja no WhatsApp em ${mesPorExtenso(c.criadoEm)} sobre ${assunto}, e a conversa fechou como “${c.perda ?? "sem retorno"}”. Não comprou.`,
+        oferecer: m?.oferecer ?? "Perguntar o que procura e mostrar as peças.",
+        frase: `${oi} A gente conversou em ${MESES[Number(c.criadoEm.slice(5, 7)) - 1]} sobre ${assunto}. Ainda está procurando? Posso te mostrar as opções de agora.`,
+      };
+    }
+  }
+}
+
+export function linkDoWhatsapp(telefone: string | null, frase: string): string | null {
+  if (!telefone || !/^55\d{10,11}$/.test(telefone)) return null;
+  return `https://wa.me/${telefone}?text=${encodeURIComponent(frase)}`;
+}
+
+// ------------------------------------------------------------- a lista
+
+export type FilaDoVendedor = {
+  vendedor: Vendedor;
+  /** Contatos que este vendedor registrou hoje, pela lista. */
+  feitos: ContatoDeHoje[];
+  /** O que ainda falta chamar hoje. */
+  pendentes: ItemDaLista[];
+  /** O tamanho da lista de hoje: o padrão mais o que foi puxado a mais. */
+  meta: number;
+};
+
+export type ListaDoDia = {
+  filas: FilaDoVendedor[];
+  /** Quantos candidatos sobraram fora das listas de hoje (para "puxar mais"). */
+  sobra: Record<string, number>;
+  /** Quantos de cada base entraram nas bases hoje, antes de dividir. */
+  porFonte: Record<Fonte, number>;
+};
+
+/**
+ * A lista do dia de cada vendedor.
+ *
+ * Um nome por cliente (vale a base de maior peso), nenhum que esteja
+ * esperando (`fora`: chamado há pouco, não quer contato, número errado) e
+ * nenhum que alguém já chamou hoje. O que o vendedor fez hoje conta na meta:
+ * a lista não se enche de novo sozinha a cada contato.
+ */
+export function montarListaDoDia(e: {
+  hoje: string;
+  eu: string | null;
+  vendedores: Vendedor[];
+  candidatos: Candidato[];
+  fora: string[];
+  contatosDeHoje: ContatoDeHoje[];
+  porDia?: number;
+  /** Quanto cada vendedor puxou a mais hoje, por id. */
+  extra?: Record<string, number>;
+}): ListaDoDia {
+  const porDia = e.porDia ?? POR_DIA;
+  const fora = new Set(e.fora);
+  const chamadosHoje = new Set(e.contatosDeHoje.map((c) => c.chave));
+  const ids = e.vendedores.map((v) => v.id);
+
+  const melhores = new Map<string, { c: Candidato; peso: number }>();
+  const porFonte = Object.fromEntries(FONTES.map((f) => [f, 0])) as Record<Fonte, number>;
+  for (const c of e.candidatos) {
+    const chave = c.chave || c.telefone || "";
+    if (!chave || fora.has(chave) || (c.telefone && fora.has(c.telefone)) || chamadosHoje.has(chave)) continue;
+    porFonte[c.fonte]++;
+    const peso = pesoDe(c, e.hoje);
+    const atual = melhores.get(chave);
+    if (!atual || peso > atual.peso) melhores.set(chave, { c, peso });
+  }
+
+  const itens: ItemDaLista[] = [...melhores.values()]
+    .map(({ c, peso }) => {
+      const t = textos(c, e.hoje, e.eu);
+      return {
+        id: idDoItem({ fonte: c.fonte, ref: c.ref, tipo: c.fonte === "oportunidade" ? c.tipo : null, ocorrencia: c.fonte === "oportunidade" ? c.ocorrencia : null }),
+        chave: c.chave,
+        ref: c.ref,
+        fonte: c.fonte,
+        tipo: c.fonte === "oportunidade" ? c.tipo : null,
+        ocorrencia: c.fonte === "oportunidade" ? c.ocorrencia : null,
+        emDias: c.fonte === "oportunidade" ? c.emDias : null,
+        cliente: c.cliente,
+        telefone: c.telefone,
+        cidade: c.cidade ?? null,
+        uf: c.uf ?? null,
+        abreFicha: /^[pvl]/.test(c.ref),
+        ...t,
+        dono: donoDe(c.chave, c.donos, ids),
+        peso,
+      };
+    })
+    .sort((a, b) => b.peso - a.peso || a.chave.localeCompare(b.chave));
+
+  const sobra: Record<string, number> = {};
+  const filas = e.vendedores.map((vendedor) => {
+    const feitos = e.contatosDeHoje.filter((c) => c.vendedor === vendedor.id);
+    const meta = porDia + (e.extra?.[vendedor.id] ?? 0);
+    const vagas = Math.max(meta - new Set(feitos.map((f) => f.chave)).size, 0);
+    const daFonte: Record<string, number> = {};
+    for (const f of feitos) daFonte[f.fonte] = (daFonte[f.fonte] ?? 0) + 1;
+    const pendentes: ItemDaLista[] = [];
+    let restam = 0;
+    for (const i of itens) {
+      if (i.dono !== vendedor.id) continue;
+      const cheia = i.fonte !== "oportunidade" && (daFonte[i.fonte] ?? 0) >= TETO_POR_FONTE;
+      if (pendentes.length < vagas && !cheia) {
+        pendentes.push(i);
+        daFonte[i.fonte] = (daFonte[i.fonte] ?? 0) + 1;
+      } else restam++;
+    }
+    // A base cheia não deixa a lista curta: sobrou vaga, entra o que ficou de fora pelo teto.
+    if (pendentes.length < vagas) {
+      for (const i of itens) {
+        if (pendentes.length >= vagas) break;
+        if (i.dono === vendedor.id && !pendentes.includes(i)) {
+          pendentes.push(i);
+          restam--;
+        }
+      }
+    }
+    pendentes.sort((a, b) => b.peso - a.peso || a.chave.localeCompare(b.chave));
+    sobra[vendedor.id] = restam;
+    return { vendedor, feitos, pendentes, meta };
+  });
+
+  return { filas, sobra, porFonte };
+}

@@ -1,29 +1,89 @@
 import { TelaDeOportunidades } from "@/app/admin/(painel)/oportunidades/Tela";
-import type { ListaDeOportunidades } from "@/lib/clientes/dados";
+import { montarListaDoDia, type Candidato, type ContatoDeHoje, type Vendedor } from "@/lib/clientes/prospeccao";
+import type { DadosDaListaDoDia } from "@/lib/clientes/prospeccao-dados";
 import type { Demo } from "../tipos";
 
-const dados: ListaDeOportunidades = {
-  eu: "a",
-  dias: 30,
-  lista: [
-    { ref: "p10850", tipo: "aniversario_namoro", ocorrencia: "2026-11-17", emDias: -2, origem: "ficha", motivo: "Aniversário de namoro, 2 anos", oferecer: "Um presente para comemorar a data", cliente: "Cliente Exemplo Um", fase: null, responsavelId: null, telefone: "(11) 90000-0000", cidade: "Cidade Exemplo", uf: "SP", responsavel: "Vendedor Exemplo" },
-    { ref: "p11003", tipo: "casamento_chegando", ocorrencia: "2026-11-24", emDias: 5, origem: "ficha", motivo: "Casamento em 24/11, sem aliança de casamento comprada", oferecer: "O par de alianças de casamento", cliente: "Cliente Exemplo Dois", fase: null, responsavelId: null, telefone: "(11) 90000-0001", cidade: "Cidade Exemplo", uf: "RJ", responsavel: null },
-    { ref: "p10997", tipo: "aniversario_cliente", ocorrencia: "2026-11-27", emDias: 8, origem: "ficha", motivo: "Aniversário do cliente em 27/11", oferecer: "Uma mensagem de parabéns", cliente: "Cliente Exemplo Três", fase: null, responsavelId: null, telefone: "(11) 90000-0002", cidade: "Cidade Exemplo", uf: "MG", responsavel: "Vendedor Exemplo" },
-    { ref: "p10993", tipo: "um_ano_da_compra", ocorrencia: "2026-12-05", emDias: 16, origem: "compra", motivo: "Um ano da compra em 05/12", oferecer: "Convidar para polir a aliança na loja", cliente: "Cliente Exemplo Quatro", fase: null, responsavelId: null, telefone: "(11) 90000-0003", cidade: "Cidade Exemplo", uf: "SP", responsavel: null },
-  ],
+/** A lista do dia (cartão 106) com nomes de exemplo. Dois vendedores; o nível "vendas" é o primeiro. */
+const HOJE = "2026-11-29";
+const vendedores: Vendedor[] = [
+  { id: "a", nome: "Vendedor" },
+  { id: "b", nome: "Vendedora" },
+];
+
+const info = (a: number, b: number) => `Numeração - Aro 01: ${a}<br />Gravação - Aro 01: Nome Exemplo<br />Numeração - Aro 02: ${b}<br />`;
+
+const candidatos: Candidato[] = [
+  {
+    fonte: "oportunidade", chave: "5511900000001", ref: "p10850", cliente: "Cliente Exemplo Um", telefone: "5511900000001", cidade: "Cidade Exemplo", uf: "SP",
+    donos: { ficha: "a" }, tipo: "casamento_chegando", ocorrencia: "2026-12-04", emDias: 5, titulo: "Casamento chegando",
+    motivo: "Casamento marcado para 04/12 e nenhuma aliança de casamento comprada na JK.",
+    oferecer: "Par de alianças de casamento. Confirme o prazo de produção antes de combinar a entrega.",
+  },
+  {
+    fonte: "contato_sem_compra", chave: "5511900000002", ref: "l00000000-0000-4000-8000-000000000002", cliente: "Cliente Exemplo Dois", telefone: "5511900000002",
+    donos: {}, criadoEm: "2026-11-26T15:00:00Z", momento: "casamento", origem: "loja", campanha: "black",
+  },
+  {
+    fonte: "escada", chave: "5511900000003", ref: "p6187", cliente: "Cliente Exemplo Três", telefone: "5511900000003", cidade: "Cidade Exemplo", uf: "BA",
+    donos: { pedido: "a" }, dia: "2026-05-01",
+    pecas: [{ pedido: 6187, dia: "2026-05-01", nome: "Par de Alianças de Prata Modelo Exemplo para Namoro e Compromisso - 3mm", info: info(17, 20) }],
+  },
+  {
+    fonte: "kommo_perdido", chave: "5511900000004", ref: "k100000004", cliente: "Cliente Exemplo Quatro", telefone: "5511900000004",
+    donos: { kommo: "a" }, criadoEm: "2026-10-12T20:00:00Z", motivoCompra: "Namoro", perda: "Sem retorno",
+  },
+  {
+    fonte: "prata_para_ouro", chave: "5511900000005", ref: "p6400", cliente: "Cliente Exemplo Cinco", telefone: "5511900000005", cidade: "Cidade Exemplo", uf: "SP",
+    donos: { ficha: "a" }, dia: "2026-05-20",
+    pecas: [{ pedido: 6400, dia: "2026-05-20", nome: "Par de Alianças de Prata Modelo Exemplo Abaulada - 5mm", info: null }],
+  },
+  {
+    fonte: "escada", chave: "5511900000006", ref: "p6300", cliente: "Cliente Exemplo Seis", telefone: "5511900000006",
+    donos: { ficha: "b" }, dia: "2026-05-10",
+    pecas: [{ pedido: 6300, dia: "2026-05-10", nome: "Par de Alianças de Prata Modelo Exemplo para Namoro - 4mm", info: info(15, 19) }],
+  },
+];
+
+const contatosDeHoje: ContatoDeHoje[] = [
+  { id: 1, chave: "5511900000009", fonte: "contato_sem_compra", tipo: null, ref: "l00000000-0000-4000-8000-000000000009", ocorrencia: null, resultado: "falei", cliente: "Cliente Exemplo Nove", motivo: null, vendedor: "a", em: "2026-11-29T13:10:00Z" },
+  { id: 2, chave: "5511900000010", fonte: "escada", tipo: null, ref: "p6200", ocorrencia: null, resultado: "sem_resposta", cliente: "Cliente Exemplo Dez", motivo: null, vendedor: "a", em: "2026-11-29T13:25:00Z" },
+];
+
+function dados(diretoria: boolean): DadosDaListaDoDia {
+  const eu = diretoria ? "d" : "a";
+  const euNome = diretoria ? "Diretoria" : "Vendedor";
+  return {
+    eu,
+    euNome,
+    verTodos: diretoria,
+    vendedores,
+    contatosDeHoje,
+    lista: montarListaDoDia({ hoje: HOJE, eu: euNome, vendedores, candidatos, fora: [], contatosDeHoje, porDia: 6 }),
+  };
+}
+
+const acao = async () => {
+  "use server";
+  return { ok: true as const, id: 99 };
 };
 
 const demo: Demo = {
   caminho: "/admin/oportunidades",
-  desenho: () => (
-    <TelaDeOportunidades
-      dados={dados}
-      dias={30}
-      marcar={async () => {
-        "use server";
-        return { ok: true as const };
-      }}
-    />
-  ),
+  desenho: (nivel) => {
+    const diretoria = nivel === "gm";
+    return (
+      <TelaDeOportunidades
+        aba="lista"
+        lista={dados(diretoria)}
+        visto={diretoria ? "todos" : "a"}
+        mais={0}
+        registrar={acao}
+        desfazer={async () => {
+          "use server";
+          return { ok: true as const };
+        }}
+      />
+    );
+  },
 };
 export default demo;
