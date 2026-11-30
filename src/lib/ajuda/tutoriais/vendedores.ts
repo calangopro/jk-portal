@@ -9,7 +9,7 @@ export const vendedores: Tutorial = {
         titulo: "Escolha o período",
         texto: "Toque em Este mês, 7 dias, 30 dias ou Mês passado. O ranking e os cartões se refazem para esse intervalo, e a data do período aparece ao lado.",
         print: "vendedores-1.webp",
-        regiao: { x: 70.2, y: 35.2, l: 27.3, a: 4.8 },
+        regiao: { x: 48.9, y: 35.2, l: 48.6, a: 4.8 },
         alt: "Seletor de período no alto da tela de vendedores.",
       },
       {
@@ -36,15 +36,15 @@ export const vendedores: Tutorial = {
       {
         titulo: "Confira as vendas que parecem repetidas",
         texto: "Venda lançada parecida com outra entra, mas aparece em Para conferir. Se estiver certa, toque em Conferida e ela sai da lista. Se for repetida, peça o estorno a quem lançou.",
-        print: "vendedores-2.webp",
-        regiao: { x: 24.4, y: 76.1, l: 73.1, a: 18 },
+        print: "vendedores-3.webp",
+        regiao: { x: 24.4, y: 73.4, l: 73.1, a: 20.5 },
         alt: "Quadro Para conferir com uma venda lançada que parece repetida.",
       },
       {
         titulo: "Acompanhe o placar da lista do dia",
         texto: "O placar mostra quantos contatos cada pessoa fez pela lista do dia, quantos viraram conversa e quantos clientes compraram no site depois. Já marcadas diz quantas dessas compras estão no nome dela.",
         print: "vendedores-3.webp",
-        regiao: { x: 24.4, y: 40, l: 73.1, a: 33 },
+        regiao: { x: 24.4, y: 37.2, l: 73.1, a: 33.1 },
         alt: "Placar da lista do dia com contatos, conversas, sem resposta e compras depois do contato de cada vendedor.",
       },
     ],
