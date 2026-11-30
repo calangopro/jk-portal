@@ -25,7 +25,14 @@ export type ResultadoDosItens = {
 };
 
 const CAMPOS_DO_META =
-  "campaign_id,campaign_name,adset_id,adset_name,ad_id,ad_name,objective,spend,impressions,clicks,inline_link_clicks,actions,action_values";
+  "campaign_id,campaign_name,adset_id,adset_name,ad_id,ad_name,objective,spend,impressions,clicks,inline_link_clicks,actions,action_values,conversions,conversion_values";
+
+/**
+ * As janelas de atribuição que a leitura pede (cartão 117). O total continua
+ * vindo em `value`, na configuração da conta; com elas, cada ação traz também
+ * a parte de quem clicou (7 dias) e a de quem só viu (1 dia).
+ */
+const JANELAS = JSON.stringify(["7d_click", "1d_view"]);
 
 async function itensDoMeta(token: string, de: string, ate: string): Promise<{ linhas: LinhaDeItem[]; avisos: string[] }> {
   const avisos: string[] = [];
@@ -33,12 +40,13 @@ async function itensDoMeta(token: string, de: string, ate: string): Promise<{ li
     listarNoMeta(
       token,
       "insights",
-      { level: "ad", fields: CAMPOS_DO_META, time_increment: "1", time_range: JSON.stringify({ since: de, until: ate }), limit: "500" },
+      { level: "ad", fields: CAMPOS_DO_META, action_attribution_windows: JANELAS, time_increment: "1", time_range: JSON.stringify({ since: de, until: ate }), limit: "500" },
       20,
+      (p) => avisos.push(`Os números por anúncio do Meta passaram de ${p} páginas e a leitura ficou incompleta`),
     ),
     // Quem está veiculando agora. Se esta lista falhar, o funil entra do mesmo
     // jeito, só sem dizer o que está ligado.
-    listarNoMeta(token, "ads", { fields: "id,effective_status", limit: "500" }, 10).catch((e: unknown) => {
+    listarNoMeta(token, "ads", { fields: "id,effective_status", limit: "500" }, 10, (p) => avisos.push(`A lista de anúncios do Meta passou de ${p} páginas e ficou incompleta`)).catch((e: unknown) => {
       avisos.push(`Sem a situação dos anúncios: ${e instanceof Error ? e.message : "erro"}`);
       return null;
     }),
@@ -89,11 +97,18 @@ async function gravar(db: SupabaseClient, linhas: LinhaDeItem[]): Promise<string
 }
 
 /** Lê os três níveis nas duas plataformas e grava. `db` é o cliente de serviço. */
-export async function lerItensDasPlataformas(db: SupabaseClient, hoje: string, dias = 7): Promise<ResultadoDosItens[]> {
-  const de = somarDias(hoje, -(Math.min(Math.max(dias, 1), 90) - 1));
+export async function lerItensDasPlataformas(
+  db: SupabaseClient,
+  hoje: string,
+  dias = 7,
+  // Cartão 105: uma plataforma pode reler mais dias que a outra (o Google, uma vez por semana, 35).
+  diasPorPlataforma: Partial<Record<Plataforma, number>> = {},
+): Promise<ResultadoDosItens[]> {
+  const desde = (p: Plataforma) => somarDias(hoje, -(Math.min(Math.max(diasPorPlataforma[p] ?? dias, 1), 90) - 1));
   const inicio = new Date();
 
   const uma = async (plataforma: Plataforma, buscar: () => Promise<{ linhas: LinhaDeItem[]; avisos: string[] }> | null): Promise<ResultadoDosItens> => {
+    const de = desde(plataforma);
     let resultado: ResultadoDosItens;
     try {
       const pedido = buscar();
@@ -125,7 +140,7 @@ export async function lerItensDasPlataformas(db: SupabaseClient, hoje: string, d
 
   const token = await tokenDoMeta(db);
   return Promise.all([
-    uma("meta", () => (token ? itensDoMeta(token, de, hoje) : null)),
-    uma("google", () => itensDoGoogle(de, hoje)),
+    uma("meta", () => (token ? itensDoMeta(token, desde("meta"), hoje) : null)),
+    uma("google", () => itensDoGoogle(desde("google"), hoje)),
   ]);
 }

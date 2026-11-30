@@ -63,7 +63,7 @@ function dasOportunidades(ops: OportunidadeDaLista[]): Candidato[] {
 }
 
 /** O que o banco devolveu, já arrumado, antes de dividir entre os vendedores. */
-export type BaseDaListaDoDia = Omit<DadosDaListaDoDia, "lista"> & { hoje: string; candidatos: Candidato[]; fora: string[] };
+export type BaseDaListaDoDia = Omit<DadosDaListaDoDia, "lista"> & { hoje: string; candidatos: Candidato[]; fora: string[]; bloqueados: string[] };
 
 /**
  * As bases da lista do dia, com as oportunidades com data somadas. Erro do
@@ -139,6 +139,8 @@ export async function lerBaseDaListaDoDia(db: SupabaseClient, hoje: string, opor
             momento: texto(c.momento),
             origem: texto(c.origem),
             campanha: texto(c.campanha),
+            toque: Number(c.toque) || 1,
+            olhou: lista(c.olhou).flatMap((o) => (texto(o.nome) ? [{ nome: texto(o.nome) as string, visitas: Number(o.visitas) || 1 }] : [])),
           }]
         : [],
     ),
@@ -168,15 +170,16 @@ export async function lerBaseDaListaDoDia(db: SupabaseClient, hoje: string, opor
     contatosDeHoje,
     candidatos,
     fora: Array.isArray(b.fora) ? (b.fora as unknown[]).filter((x): x is string => typeof x === "string") : [],
+    bloqueados: Array.isArray(b.bloqueados) ? (b.bloqueados as unknown[]).filter((x): x is string => typeof x === "string") : [],
   };
 }
 
 /** A lista de cada vendedor. `extra` é quanto cada um puxou a mais hoje. */
 export function listaDoDia(base: BaseDaListaDoDia, extra: Record<string, number> = {}): DadosDaListaDoDia {
-  const { hoje, candidatos, fora, ...resto } = base;
+  const { hoje, candidatos, fora, bloqueados, ...resto } = base;
   return {
     ...resto,
-    lista: montarListaDoDia({ hoje, eu: base.euNome, vendedores: base.vendedores, candidatos, fora, contatosDeHoje: base.contatosDeHoje, extra }),
+    lista: montarListaDoDia({ hoje, eu: base.euNome, vendedores: base.vendedores, candidatos, fora, bloqueados, contatosDeHoje: base.contatosDeHoje, extra }),
   };
 }
 
