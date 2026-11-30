@@ -11,12 +11,13 @@
  * o que falta e onde se resolve.
  */
 
-export type ChaveDaTarefa = "nunca_vendeu" | "parado" | "foto" | "custo" | "margem" | "preparo";
+export type ChaveDaTarefa = "fora_do_google" | "nunca_vendeu" | "parado" | "foto" | "custo" | "margem" | "preparo";
 
 export type Tarefa = { chave: ChaveDaTarefa; texto: string };
 
 /** O nome curto de cada tarefa, para o filtro. */
 export const NOME_DA_TAREFA: Record<ChaveDaTarefa, string> = {
+  fora_do_google: "Fora do Google",
   nunca_vendeu: "Nunca vendeu",
   parado: "Parou de vender",
   foto: "Foto nova",
@@ -26,7 +27,7 @@ export const NOME_DA_TAREFA: Record<ChaveDaTarefa, string> = {
 };
 
 /** A ordem do filtro e das etiquetas: primeiro o que tira o produto do anúncio, depois o que melhora o que já vende. */
-export const ORDEM_DAS_TAREFAS: ChaveDaTarefa[] = ["nunca_vendeu", "parado", "foto", "custo", "margem", "preparo"];
+export const ORDEM_DAS_TAREFAS: ChaveDaTarefa[] = ["fora_do_google", "nunca_vendeu", "parado", "foto", "custo", "margem", "preparo"];
 
 export type SituacaoNaQualidade = "mais vendido" | "vende" | "parado" | "nunca vendeu" | "novo";
 
@@ -39,10 +40,15 @@ export type EntradaDaQualidade = {
   diasDePreparo: number | null;
   /** Só para quem administra: undefined quando quem olha não vê custo. */
   margem?: { semCusto: boolean; abaixoDaMinima: boolean };
+  /** Por que a peça não entra no arquivo do Google (a régua do arquivo); nulo quando entra. */
+  foraDoGoogle?: string | null;
 };
 
 export function tarefasDoProduto(e: EntradaDaQualidade): Tarefa[] {
   const t: Tarefa[] = [];
+  if (e.foraDoGoogle) {
+    t.push({ chave: "fora_do_google", texto: `Fora do arquivo do Google (${e.foraDoGoogle}): a peça não aparece no Google nem nos anúncios. Resolva na loja.` });
+  }
   if (e.situacao === "nunca vendeu") {
     t.push({ chave: "nunca_vendeu", texto: "Nunca vendeu desde 2025: está fora dos anúncios do Shopping (segue na listagem grátis). Reveja título, foto e preço, ou desative na loja." });
   } else if (e.situacao === "parado") {
