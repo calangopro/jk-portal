@@ -21,7 +21,7 @@ import { mediaDasCascatas, montarCascata } from "../src/lib/vendas/cascata.ts";
 import { calcularCpaDaMeta, calcularCpaIdeal, calcularMedias, type DespesaParaMedia } from "../src/lib/custos/medias.ts";
 import { parametrosComMedias } from "../src/lib/margem/calculo.ts";
 import { SO_DA_CHEGADA, agruparPorCanal, canalDaOrigem, nomeLimpo } from "../src/lib/vendas/origem.ts";
-import { diasEntre, hojeEmSaoPaulo, intervaloDoPeriodo, lerPeriodo, rotuloDoPeriodo, somarDias } from "../src/lib/vendas/periodo.ts";
+import { contraOAnoPassado, diasEntre, hojeEmSaoPaulo, intervaloComparado, intervaloDoPeriodo, lerContra, lerPeriodo, rotuloDoPeriodo, somarDias, umAnoAntes } from "../src/lib/vendas/periodo.ts";
 import {
   atalhosDeOrcamento, conferirAcao, conferirOrcamento, descreverMudanca, lerEstadoDoGoogle, lerEstadoDoMeta, linhasDoGoogle, pegou, sugerir,
 } from "../src/lib/trafego/gerenciar-regras.ts";
@@ -1950,6 +1950,15 @@ console.log("\nPadrão de UTM (Links e UTMs)");
 // A conferência das falhas é a ÚLTIMA coisa do arquivo, de propósito. Ela ficou meses no meio dele
 // (depois do mapa de gargalos), e todo bloco escrito abaixo imprimia ERRO, terminava em "Tudo certo"
 // e saía com zero: o build passava com teste falhando. Bloco novo entra ACIMA desta linha.
+// Cartão 109: comparar com o mesmo período do ano passado.
+{
+  confere("um ano antes, com o 29 de fevereiro virando 28", umAnoAntes("2026-11-29") === "2025-11-29" && umAnoAntes("2028-02-29") === "2027-02-28" && umAnoAntes("2027-01-01") === "2026-01-01");
+  const mes = intervaloDoPeriodo("mes", "2026-11-29");
+  const ano = contraOAnoPassado(mes);
+  confere("a Black contra a Black: os mesmos dias do ano passado", ano.de === mes.de && ano.ate === mes.ate && ano.anteriorDe === "2025-11-01" && ano.anteriorAte === "2025-11-29" && ano.comparacao === "sobre o mesmo período de 2025");
+  confere("sem pedir, a comparação é a de sempre", JSON.stringify(intervaloComparado("7d", "2026-11-29", "anterior")) === JSON.stringify(intervaloDoPeriodo("7d", "2026-11-29")) && lerContra("x") === "anterior" && lerContra("ano") === "ano");
+}
+
 if (falhas > 0) {
   console.error(`\n${falhas} falha(s).`);
   process.exit(1);

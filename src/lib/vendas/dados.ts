@@ -2,7 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Situacao } from "./tray-csv";
 import type { LinhaDeOrigem } from "./origem";
-import { intervaloDoPeriodo, primeiroDoMes, somarDias, type ChaveDePeriodo } from "./periodo";
+import { intervaloComparado, primeiroDoMes, somarDias, type ChaveDePeriodo, type Contra } from "./periodo";
 import { lerResumoPorFora, type ResumoPorFora } from "./por-fora";
 
 /**
@@ -140,10 +140,11 @@ export type VendasDaTela = {
  * As quatro leituras da tela, de uma vez. O topo não depende do período
  * escolhido; no dia 1, ontem é do mês passado, então a leitura começa nele.
  */
-export async function lerVendasDaTela(db: SupabaseClient, chave: ChaveDePeriodo, hoje: string): Promise<VendasDaTela> {
+export async function lerVendasDaTela(db: SupabaseClient, chave: ChaveDePeriodo, hoje: string, contra: Contra = "anterior"): Promise<VendasDaTela> {
   const ontem = somarDias(hoje, -1);
   const inicioDoMes = primeiroDoMes(hoje);
-  const intervalo = intervaloDoPeriodo(chave, hoje);
+  // Cartão 109: o período pode ser comparado com o mesmo período do ano passado.
+  const intervalo = intervaloComparado(chave, hoje, contra);
   const [topo, resumo, anterior, ultima, porFora] = await Promise.all([
     lerResumoDeVendas(db, ontem < inicioDoMes ? ontem : inicioDoMes, hoje),
     lerResumoDeVendas(db, intervalo.de, intervalo.ate),

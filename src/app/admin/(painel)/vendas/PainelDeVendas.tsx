@@ -14,11 +14,12 @@ import {
   PERIODOS,
   diaCurto,
   diasEntre,
-  intervaloDoPeriodo,
+  intervaloComparado,
   nomeDoMes,
   primeiroDoMes,
   somarDias,
   type ChaveDePeriodo,
+  type Contra,
 } from "@/lib/vendas/periodo";
 import { HORAS_ATE_A_LEITURA_ATRASAR, variacao } from "@/lib/painel/sinais";
 import { tomDoCancelamento, tomDoMeioDePagamento, type Tom } from "@/lib/painel/tons";
@@ -408,11 +409,11 @@ function Periodo({
 }
 
 export function PainelDeVendas({
-  chave, hoje, topo, resumo, anterior, ultima, porFora, sobra = null,
-}: VendasDaTela & { chave: ChaveDePeriodo; hoje: string; sobra?: SobraDoPeriodoDados | null }) {
+  chave, hoje, topo, resumo, anterior, ultima, porFora, sobra = null, contra = "anterior",
+}: VendasDaTela & { chave: ChaveDePeriodo; hoje: string; sobra?: SobraDoPeriodoDados | null; contra?: Contra }) {
   const ontem = somarDias(hoje, -1);
   const inicioDoMes = primeiroDoMes(hoje);
-  const intervalo = intervaloDoPeriodo(chave, hoje);
+  const intervalo = intervaloComparado(chave, hoje, contra);
 
   const doDia = (dia: string) => topo?.por_dia.find((d) => d.dia === dia) ?? DIA_ZERADO(dia);
   const dHoje = doDia(hoje);
@@ -482,7 +483,27 @@ export function PainelDeVendas({
                   De {diaCurto(intervalo.de)} a {diaCurto(intervalo.ate)}
                 </h2>
               </div>
-              <SeletorDePeriodo atual={chave} />
+              <div className="flex max-w-full flex-col items-stretch gap-2 sm:items-end">
+                <SeletorDePeriodo atual={chave} extra={contra === "ano" ? "&contra=ano" : ""} />
+                {/* Cartão 109: com os pedidos de 2025 no painel, o período pode ser comparado com o mesmo período do ano passado. */}
+                <nav aria-label="Comparar com" className="flex max-w-full items-center gap-1 self-end overflow-x-auto rounded-full border border-border bg-surface/60 p-1 text-xs">
+                  <span className="shrink-0 px-2 text-muted">Comparar com</span>
+                  {([
+                    ["anterior", "o período anterior"],
+                    ["ano", "o ano passado"],
+                  ] as const).map(([valor, rotulo]) => (
+                    <Link
+                      key={valor}
+                      href={`?periodo=${chave}${valor === "ano" ? "&contra=ano" : ""}`}
+                      scroll={false}
+                      aria-current={contra === valor ? "page" : undefined}
+                      className={"shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 font-semibold " + (contra === valor ? "painel-aba-ativa" : "text-muted hover:text-ink")}
+                    >
+                      {rotulo}
+                    </Link>
+                  ))}
+                </nav>
+              </div>
             </div>
             {sobra ? <SobraDoPeriodo d={sobra} /> : null}
             <Periodo resumo={resumo} anterior={anterior} de={intervalo.de} ate={intervalo.ate} comparacao={intervalo.comparacao} />
