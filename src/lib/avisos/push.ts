@@ -30,17 +30,17 @@ export const NOME_DA_CATEGORIA: Record<Categoria, string> = {
 
 /** Como cada categoria é dita numa frase ("avisam de mensagem do time e de caso de suporte"). */
 const NA_FRASE: Record<Categoria, string> = {
-  chat: "mensagem do time",
-  suporte: "caso de suporte",
-  kommo: "cliente esperando na Kommo",
-  manha: "resumo da manhã",
-  pedidos: "pedido alto travado no cartão",
+  chat: "de mensagem do time",
+  suporte: "de caso de suporte",
+  kommo: "de cliente esperando na Kommo",
+  manha: "do resumo da manhã",
+  pedidos: "de pedido alto travado no cartão",
 };
 
 /** "de mensagem do time, de caso de suporte e de pedido alto travado no cartão": a frase das telas de ligar. */
 export function oQueAvisaEmFrase(categorias: readonly Categoria[]): string {
-  const partes = CATEGORIAS.filter((c) => categorias.includes(c)).map((c) => `de ${NA_FRASE[c]}`);
-  if (partes.length <= 1) return partes[0] ?? `de ${NA_FRASE.chat}`;
+  const partes = CATEGORIAS.filter((c) => categorias.includes(c)).map((c) => NA_FRASE[c]);
+  if (partes.length <= 1) return partes[0] ?? NA_FRASE.chat;
   return `${partes.slice(0, -1).join(", ")} e ${partes[partes.length - 1]}`;
 }
 
