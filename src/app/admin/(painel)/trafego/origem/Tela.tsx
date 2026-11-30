@@ -180,6 +180,12 @@ export function TelaDeOrigem({
             anúncio, vale a última chegada que não seja acesso direto, até trinta dias antes. Cada pedido entra em um anúncio só.
           </li>
           <li>
+            <strong className="font-semibold text-ink">Outro navegador da mesma pessoa.</strong> Quem clica no anúncio dentro do Instagram
+            e compra depois pelo Safari ou pela busca do Google aparece como dois visitantes. Quando o telefone ou o e-mail do pedido já
+            apareceu em outro pedido ou num cadastro (grupo, bio, pop-up) feito em outro navegador, o clique em anúncio de lá nos sete
+            dias antes também conta. Só o clique em anúncio: chegada orgânica do outro navegador não muda nada.
+          </li>
+          <li>
             <strong className="font-semibold text-ink">Instagram nem sempre é anúncio.</strong> O link da bio também chega como
             Instagram. Só conta como anúncio a chegada que bate com uma campanha ou que vem com mídia paga na UTM. Quem clicou num
             anúncio e voltou pelo link da bio em até sete dias aparece como &ldquo;Anúncio, pelo link da bio&rdquo;, com a mídia
