@@ -80,7 +80,9 @@ function AbaDaLista({ lista, visto, mais, registrar, desfazer, compras, marcarPe
         <p>
           <span className="font-semibold text-ink">Como a lista do dia é feita.</span> É conta, refeita a cada visita. Entram, nesta
           ordem: as datas dos clientes da semana (aniversário, casamento chegando, um ano da compra); quem deixou o contato no
-          pop-up, na bio ou no grupo entre {JANELAS_DA_LISTA.contato_de} e {JANELAS_DA_LISTA.contato_ate} dias atrás e não comprou;
+          pop-up, na bio ou no grupo nos últimos {JANELAS_DA_LISTA.contato_ate} dias e não comprou, em três toques (no dia{" "}
+          {JANELAS_DA_LISTA.contato_de}, no dia {JANELAS_DA_LISTA.toque_2} e no dia {JANELAS_DA_LISTA.toque_3}, cada um com o seu texto, e
+          com o que a pessoa olhou na loja quando o painel sabe);
           quem comprou aliança de namoro há {Math.round(JANELAS_DA_LISTA.escada_de / 30)} a {Math.round(JANELAS_DA_LISTA.escada_ate / 30)} meses e não
           comprou de noivado nem de casamento; as conversas do e-commerce na Kommo que fecharam sem retorno; e quem comprou em prata
           há {Math.round(JANELAS_DA_LISTA.prata_de / 30)} a {Math.round(JANELAS_DA_LISTA.prata_ate / 30)} meses e nunca em ouro. Cada cliente entra uma vez

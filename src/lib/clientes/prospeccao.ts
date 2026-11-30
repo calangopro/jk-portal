@@ -64,6 +64,9 @@ export const ESPERA = { falei: 45, vendeu: 90, sem_resposta: 3, sem_resposta_seg
  * grupo e do pop-up, e só entra no dia seguinte.
  */
 export const JANELAS = {
+  // Cartão 108: o contato sem compra é chamado em três toques, no dia 1, no dia 7 e no dia 21.
+  toque_2: 7,
+  toque_3: 21,
   escada_de: 180,
   escada_ate: 540,
   prata_de: 180,
@@ -119,7 +122,17 @@ export type Candidato =
     })
   | (Comum & { fonte: "escada"; dia: string; pecas: Peca[] })
   | (Comum & { fonte: "prata_para_ouro"; dia: string; pecas: Peca[] })
-  | (Comum & { fonte: "contato_sem_compra"; criadoEm: string; momento: string | null; origem: string | null; campanha: string | null })
+  | (Comum & {
+      fonte: "contato_sem_compra";
+      criadoEm: string;
+      momento: string | null;
+      origem: string | null;
+      campanha: string | null;
+      /** Cartão 108: qual dos três toques é este (1, 2 ou 3). */
+      toque?: number;
+      /** Cartão 108: as páginas de produto em que a pessoa chegou, pelo visitante do coletor. */
+      olhou?: { nome: string; visitas: number }[];
+    })
   | (Comum & { fonte: "kommo_perdido"; criadoEm: string; motivoCompra: string | null; perda: string | null });
 
 export type ContatoDeHoje = {
@@ -213,6 +226,26 @@ function momentoDe(v: string | null): (typeof MOMENTO)[string] | null {
 
 const ONDE: Record<string, string> = { loja: "no pop-up da loja", bio: "no link da bio", grupo: "para o grupo de ofertas" };
 
+/** Cartão 108: o nome da campanha que trouxe o contato, como a pessoa conhece (a chave gravada no contato é curta). */
+export const NOME_DA_CAMPANHA: Record<string, string> = {
+  black: "Black Friday",
+  bf: "Black Friday",
+  esq: "Esquenta",
+  esquenta: "Esquenta",
+  aniversario: "Aniversário JK",
+  natal: "Natal",
+  ano_novo: "Ano novo",
+  anonovo: "Ano novo",
+};
+
+/** O peso de cada toque da cadência: o primeiro vem antes de tudo que não tem data; os outros, logo atrás. PREMISSA. */
+export const PESO_DO_TOQUE: Record<number, number> = { 1: 82, 2: 72, 3: 66 };
+
+/** "Par de Alianças de Prata Eternal Love + Anel ... - 3mm" fica "Par de Alianças de Prata Eternal Love". */
+function nomeDoQueOlhou(nome: string): string {
+  return nome.split(/\s+\+\s+|\s+-\s+|\s*\(/)[0].trim();
+}
+
 /** Peso na fila: quanto maior, mais cedo na lista do dia. */
 export function pesoDe(c: Candidato, hoje: string): number {
   switch (c.fonte) {
@@ -223,7 +256,7 @@ export function pesoDe(c: Candidato, hoje: string): number {
       return 92 - Math.min(longe, 12);
     }
     case "contato_sem_compra":
-      return Math.max(80 - diasDesde(c.criadoEm, hoje), 42);
+      return PESO_DO_TOQUE[c.toque ?? 1] ?? 66;
     case "escada":
       return 60 + Math.min(mesesDesde(c.dia, hoje), 18) / 2;
     case "kommo_perdido":
@@ -334,12 +367,25 @@ export function textos(c: Candidato, hoje: string, eu: string | null): { titulo:
     case "contato_sem_compra": {
       const m = momentoDe(c.momento);
       const onde = (c.origem && ONDE[c.origem]) || "no site";
-      const campanha = c.campanha ? ` (campanha ${c.campanha})` : "";
+      const nomeDaCampanha = c.campanha ? NOME_DA_CAMPANHA[c.campanha.toLowerCase()] ?? c.campanha : null;
+      const campanha = nomeDaCampanha ? ` (campanha ${nomeDaCampanha})` : "";
+      const toque = Math.min(Math.max(c.toque ?? 1, 1), 3);
+      const olhou = (c.olhou ?? []).filter((o) => o.nome).slice(0, 2);
+      const viu = olhou.length
+        ? ` Olhou ${emLista(olhou.map((o) => `${nomeDoQueOlhou(o.nome)}${o.visitas > 1 ? ` (${o.visitas} vezes)` : ""}`))}.`
+        : "";
+      const peca = olhou[0] ? nomeDoQueOlhou(olhou[0].nome) : null;
+      // Cartão 108: cada toque tem o seu texto. O segundo retoma; o terceiro oferece parar, para não virar incômodo.
+      const frases: Record<number, string> = {
+        1: `${oi} Vi que você deixou o seu contato no nosso site${nomeDaCampanha ? ` na ${nomeDaCampanha}` : ""}${m ? `${nomeDaCampanha ? "," : ""} ${m.procura}` : ""}.${peca ? ` Vi também que você olhou ${peca}.` : ""} Posso te ajudar a escolher?`,
+        2: `${oi} Passando para saber se você já encontrou ${m?.procura.startsWith("procurando alianças") ? m.procura.replace("procurando ", "as ") : "o que procurava"}.${peca ? ` Se quiser, te mando mais detalhes de ${peca}.` : " Se quiser, te mando algumas opções."}`,
+        3: `${oi} Ainda posso te ajudar com as alianças? Se não for o momento, é só me dizer que eu não te chamo mais por aqui.`,
+      };
       return {
-        titulo: NOME_DA_FONTE.contato_sem_compra,
-        motivo: `Deixou o contato ${onde} ${quando(diasDesde(c.criadoEm, hoje))}${m ? `, ${m.procura}` : ""}${campanha}. Não comprou.`,
+        titulo: `${NOME_DA_FONTE.contato_sem_compra}, toque ${toque} de 3`,
+        motivo: `Deixou o contato ${onde} ${quando(diasDesde(c.criadoEm, hoje))}${m ? `, ${m.procura}` : ""}${campanha}. Não comprou.${viu}`,
         oferecer: m?.oferecer ?? "Perguntar o que procura e mostrar as peças.",
-        frase: `${oi} Vi que você deixou o seu contato no nosso site${m ? ` ${m.procura}` : ""}. Posso te ajudar a escolher?`,
+        frase: frases[toque],
       };
     }
     case "kommo_perdido": {
@@ -395,6 +441,8 @@ export function montarListaDoDia(e: {
   vendedores: Vendedor[];
   candidatos: Candidato[];
   fora: string[];
+  /** Cartão 108: quem não quer contato ou tem número errado. A cadência do contato sem compra olha só esta lista. */
+  bloqueados?: string[];
   contatosDeHoje: ContatoDeHoje[];
   porDia?: number;
   /** Quanto cada vendedor puxou a mais hoje, por id. */
@@ -402,6 +450,7 @@ export function montarListaDoDia(e: {
 }): ListaDoDia {
   const porDia = e.porDia ?? POR_DIA;
   const fora = new Set(e.fora);
+  const bloqueados = new Set(e.bloqueados ?? []);
   const chamadosHoje = new Set(e.contatosDeHoje.map((c) => c.chave));
   const ids = e.vendedores.map((v) => v.id);
 
@@ -409,7 +458,10 @@ export function montarListaDoDia(e: {
   const porFonte = Object.fromEntries(FONTES.map((f) => [f, 0])) as Record<Fonte, number>;
   for (const c of e.candidatos) {
     const chave = c.chave || c.telefone || "";
-    if (!chave || fora.has(chave) || (c.telefone && fora.has(c.telefone)) || chamadosHoje.has(chave)) continue;
+    // O contato sem compra está em cadência (cartão 108): a espera dele é a do toque, que o banco já
+    // conferiu, e não a espera geral. Só o "não quer contato" e o "número errado" o tiram.
+    const espera = c.fonte === "contato_sem_compra" ? bloqueados : fora;
+    if (!chave || espera.has(chave) || (c.telefone && espera.has(c.telefone)) || chamadosHoje.has(chave)) continue;
     porFonte[c.fonte]++;
     const peso = pesoDe(c, e.hoje);
     const atual = melhores.get(chave);
