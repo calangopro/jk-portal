@@ -67,6 +67,7 @@ console.log("\nProposta de teste");
   const base = { precoHoje: 400, custo: 150, margem: 0.2, minima: 0.15, ideal: 0.25, precoDaMinima: 380, mudanca: null };
   confere("sem custo, lançar o custo", propostaDeTeste({ ...base, custo: null, margem: null }).tipo === "lancar_custo");
   confere("abaixo da mínima, subir até ela", (() => { const p = propostaDeTeste({ ...base, margem: 0.1, precoDaMinima: 430 }); return p.tipo === "subir_ate_minima" && p.alvo === 430; })());
+  confere("subida maior que 15% começa pelo degrau de 5%", (() => { const p = propostaDeTeste({ ...base, precoHoje: 199.9, margem: -0.11, precoDaMinima: 284.9 }); return p.tipo === "subir_ate_minima" && Math.abs((p.alvo ?? 0) - 199.9 * 1.05) < 1e-9 && /R\$\s284,90/.test(p.porque) && p.porque.includes("43%"); })());
   const m = ultimaMudancaPorMes([mes("2026-08", 120, 365, 5500), mes("2026-09", 60, 405, 5000)], "2026-11-29");
   const v = propostaDeTeste({ ...base, precoHoje: 405, mudanca: m });
   confere("subiu e a conversão caiu: testar voltar", v.tipo === "voltar" && v.alvo === Math.max(365, 405 * (1 - REGRAS_DO_TESTE.passo)), v);

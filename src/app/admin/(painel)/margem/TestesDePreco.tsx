@@ -12,7 +12,7 @@ import { REGRAS_DO_TESTE, conversaoDoMes, diasDoMes, precoDoMes, type TipoDeProp
 
 const NOME_DA_PROPOSTA: Record<TipoDeProposta, string> = {
   lancar_custo: "Lançar o custo antes",
-  subir_ate_minima: "Subir até a margem mínima",
+  subir_ate_minima: "Subir rumo à margem mínima",
   voltar: "Testar voltar o preço",
   baixar: "Testar baixar 5%",
   subir: "Testar subir 5%",
