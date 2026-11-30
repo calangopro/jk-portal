@@ -14,13 +14,15 @@
  * vinha sem cliente (0102); a Kommo sai só com funil e etapa.
  */
 
-export type Categoria = "chat" | "suporte" | "kommo";
-export const CATEGORIAS: readonly Categoria[] = ["chat", "suporte", "kommo"];
+export type Categoria = "chat" | "suporte" | "kommo" | "manha";
+export const CATEGORIAS: readonly Categoria[] = ["chat", "suporte", "kommo", "manha"];
 
 export const NOME_DA_CATEGORIA: Record<Categoria, string> = {
   chat: "Chat do time",
   suporte: "Suporte pós-venda",
   kommo: "Cliente esperando na Kommo",
+  // Cartão 110: só a diretoria recebe.
+  manha: "Resumo da manhã",
 };
 
 /** O aviso pronto, antes de ir ao aparelho. `url` é o caminho do painel SEM o prefixo `/guias`, ou um endereço completo (a Kommo). */
@@ -41,6 +43,8 @@ export const TETO_POR_MINUTO = 4;
 /** Um evento, uma chave. É ela que o banco guarda (`push_enviados`) para nunca avisar duas vezes. */
 export const chaveDoChat = (mensagem: number) => `chat:${mensagem}`;
 export const chaveDoSuporte = (caso: number, tipo: string) => `suporte:${caso}:${tipo}`;
+/** Cartão 110: um resumo por dia contado. */
+export const chaveDaManha = (dia: string) => `manha:${dia}`;
 /** O negócio que volta a esperar outro dia é outro evento: a data em que começou a esperar entra na chave. */
 export const chaveDaKommo = (k: NegocioParaAvisar) => `kommo:${k.id}:${k.motivo}:${Date.parse(k.desde) || 0}`;
 

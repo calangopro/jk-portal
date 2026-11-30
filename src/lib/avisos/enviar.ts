@@ -1,10 +1,12 @@
 import "server-only";
 import webpush from "web-push";
+import { avisoDoResumo } from "@/lib/painel/resumo-da-manha";
+import { lerResumoDaManha } from "@/lib/painel/resumo-da-manha-dados";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { BASE_PATH } from "@/lib/seo/base-path";
 import { avisosDoSistema, lerParaAvisar } from "@/lib/time/chat";
 import { avisoDoSuporte, lerSuporteParaAvisar } from "@/lib/suporte/casos";
-import {
+import { chaveDaManha,
   aplicarTeto,
   avisoDaKommo,
   cargaDoPush,
@@ -103,6 +105,9 @@ export async function rodadaDoPush(db: SupabaseClient): Promise<{ pessoas: numbe
   if (error) throw new Error(`push_pendentes: ${error.message}`);
   const pessoas = Array.isArray(data) ? (data as Record<string, unknown>[]) : [];
   const r: Resultado = { ok: 0, mortos: 0, falhas: 0 };
+  // Cartão 110: o resumo da manhã é montado uma vez por rodada, e só se alguém da diretoria está na janela das 8h.
+  const manha = pessoas.some((p) => p.manha === true) ? await lerResumoDaManha(db).catch(() => null) : null;
+  const avisoDaManha = manha ? avisoDoResumo(manha) : null;
   let avisados = 0;
 
   await Promise.all(
@@ -117,6 +122,7 @@ export async function rodadaDoPush(db: SupabaseClient): Promise<{ pessoas: numbe
         ...chat.mensagens.map((m) => chaveDoChat(m.id)),
         ...suporte.casos.map((c) => chaveDoSuporte(c.id, c.tipo)),
         ...kommo.map(chaveDaKommo),
+        ...(manha && p.manha === true ? [chaveDaManha(manha.dia)] : []),
       ];
       const { data: novas, error: e2 } = await db.rpc("push_reservar", {
         p_pessoa: pessoa,
@@ -138,6 +144,9 @@ export async function rodadaDoPush(db: SupabaseClient): Promise<{ pessoas: numbe
           .filter((c) => reservadas.has(chaveDoSuporte(c.id, c.tipo)))
           .map((c): Aviso => ({ categoria: "suporte", ...avisoDoSuporte(c), url: urlDoSuporte(c.id) })),
         ...kommo.filter((k) => reservadas.has(chaveDaKommo(k))).map((k) => avisoDaKommo(k, Date.now())),
+        ...(manha && avisoDaManha && reservadas.has(chaveDaManha(manha.dia))
+          ? [{ categoria: "manha" as const, marca: `jk-manha-${manha.dia}`, titulo: avisoDaManha.titulo, corpo: avisoDaManha.corpo, url: avisoDaManha.url }]
+          : []),
       ];
       const noTeto = aplicarTeto(avisos, Number(p.no_minuto) || 0);
       if (noTeto.length === 0) return;

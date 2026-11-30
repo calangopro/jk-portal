@@ -1,5 +1,6 @@
 import "server-only";
 import { doEcommerce } from "@/lib/custos/fabrica";
+import { lerResumoDaManha } from "@/lib/painel/resumo-da-manha-dados";
 import { cache } from "react";
 import { ehAdmin } from "@/lib/auth/acessos";
 import { requireSessao, type Profile } from "@/lib/auth/session";
@@ -79,6 +80,9 @@ const metaDoMes = cache(async () => {
   const { data } = await (await db()).from("metas").select("valor").eq("mes", datas().mes).maybeSingle();
   return Number(data?.valor ?? 0);
 });
+/** Cartão 110: as três frases sobre ontem, para quem vê vendas. */
+export const resumoDaManha = cache(async () => ((await pode("vendas")) ? await lerResumoDaManha(await db()) : null));
+
 export const porForaNoMes = cache(async () => ((await pode("vendas")) ? ((await lerResumoPorFora(await db(), datas().mes, datas().hoje))?.valor ?? 0) : 0));
 const gasto = cache(async () => ((await pode("trafego")) ? lerResumoDeGasto(await db(), datas().de, datas().hoje) : null));
 const gastoDoMes = cache(async () => ((await souAdmin()) ? lerResumoDeGasto(await db(), datas().mes, datas().hoje) : null));
