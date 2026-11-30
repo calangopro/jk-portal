@@ -8,16 +8,59 @@
  */
 
 export const PERIODOS = [
+  { chave: "hoje", rotulo: "Hoje" },
+  { chave: "ontem", rotulo: "Ontem" },
   { chave: "mes", rotulo: "Este mês" },
   { chave: "7d", rotulo: "7 dias" },
   { chave: "30d", rotulo: "30 dias" },
   { chave: "mes-passado", rotulo: "Mês passado" },
 ] as const;
 
-export type ChaveDePeriodo = (typeof PERIODOS)[number]["chave"];
+type ChaveFixa = (typeof PERIODOS)[number]["chave"];
+/**
+ * Um período fixo, ou um personalizado escrito `AAAA-MM-DD_AAAA-MM-DD` (as
+ * duas pontas inclusive). O personalizado só existe depois de `lerPeriodo`,
+ * que confere as datas.
+ */
+export type ChaveDePeriodo = ChaveFixa | `${string}_${string}`;
+
+/** O maior período personalizado: um ano. */
+export const DIAS_NO_PERSONALIZADO = 366;
+
+const DATA = /^\d{4}-\d{2}-\d{2}$/;
+
+function dataValida(dia: string): boolean {
+  if (!DATA.test(dia)) return false;
+  const d = new Date(`${dia}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === dia;
+}
+
+/** As duas pontas de um período personalizado, ou `null` se a chave não é um. */
+export function lerPersonalizado(v: string | undefined): { de: string; ate: string } | null {
+  if (!v) return null;
+  const m = /^(\d{4}-\d{2}-\d{2})_(\d{4}-\d{2}-\d{2})$/.exec(v);
+  if (!m || !dataValida(m[1]) || !dataValida(m[2])) return null;
+  const [de, ate] = m[1] <= m[2] ? [m[1], m[2]] : [m[2], m[1]];
+  const dias = Math.round((Date.parse(`${ate}T00:00:00Z`) - Date.parse(`${de}T00:00:00Z`)) / 86_400_000) + 1;
+  if (dias > DIAS_NO_PERSONALIZADO || de < "2020-01-01") return null;
+  return { de, ate };
+}
 
 export function lerPeriodo(v: string | undefined): ChaveDePeriodo {
-  return PERIODOS.some((p) => p.chave === v) ? (v as ChaveDePeriodo) : "mes";
+  if (PERIODOS.some((p) => p.chave === v)) return v as ChaveFixa;
+  const p = lerPersonalizado(v);
+  return p ? `${p.de}_${p.ate}` : "mes";
+}
+
+/** O nome do período na tela: "Hoje", "30 dias" ou "12/11 a 20/11". */
+export function rotuloDoPeriodo(chave: ChaveDePeriodo): string {
+  const fixo = PERIODOS.find((p) => p.chave === chave);
+  if (fixo) return fixo.rotulo;
+  const p = lerPersonalizado(chave);
+  if (!p) return "Este mês";
+  const outroAno = p.de.slice(0, 4) !== p.ate.slice(0, 4);
+  const curto = (d: string) => (outroAno ? `${diaCurto(d)}/${d.slice(2, 4)}` : diaCurto(d));
+  return p.de === p.ate ? curto(p.de) : `${curto(p.de)} a ${curto(p.ate)}`;
 }
 
 export function hojeEmSaoPaulo(agora: Date = new Date()): string {
@@ -82,6 +125,27 @@ export type Intervalo = {
 };
 
 export function intervaloDoPeriodo(chave: ChaveDePeriodo, hoje: string): Intervalo {
+  if (chave === "hoje" || chave === "ontem") {
+    const dia = chave === "hoje" ? hoje : somarDias(hoje, -1);
+    const anterior = somarDias(dia, -1);
+    return { de: dia, ate: dia, anteriorDe: anterior, anteriorAte: anterior, comparacao: chave === "hoje" ? "sobre ontem" : "sobre anteontem" };
+  }
+
+  const personalizado = lerPersonalizado(chave);
+  if (personalizado) {
+    // Dia que ainda não chegou não entra: a conta fecha em hoje.
+    const ate = personalizado.ate > hoje ? hoje : personalizado.ate;
+    const de = personalizado.de > ate ? ate : personalizado.de;
+    const n = diasEntre(de, ate).length;
+    return {
+      de,
+      ate,
+      anteriorDe: somarDias(de, -n),
+      anteriorAte: somarDias(de, -1),
+      comparacao: n === 1 ? "sobre o dia anterior" : `sobre os ${n} dias anteriores`,
+    };
+  }
+
   if (chave === "7d" || chave === "30d") {
     const n = chave === "7d" ? 7 : 30;
     const de = somarDias(hoje, -(n - 1));

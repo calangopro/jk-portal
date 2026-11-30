@@ -21,7 +21,10 @@ import { mediaDasCascatas, montarCascata } from "../src/lib/vendas/cascata.ts";
 import { calcularCpaDaMeta, calcularCpaIdeal, calcularMedias, type DespesaParaMedia } from "../src/lib/custos/medias.ts";
 import { parametrosComMedias } from "../src/lib/margem/calculo.ts";
 import { SO_DA_CHEGADA, agruparPorCanal, canalDaOrigem, nomeLimpo } from "../src/lib/vendas/origem.ts";
-import { diasEntre, hojeEmSaoPaulo, intervaloDoPeriodo, lerPeriodo, somarDias } from "../src/lib/vendas/periodo.ts";
+import { diasEntre, hojeEmSaoPaulo, intervaloDoPeriodo, lerPeriodo, rotuloDoPeriodo, somarDias } from "../src/lib/vendas/periodo.ts";
+import {
+  atalhosDeOrcamento, conferirAcao, conferirOrcamento, descreverMudanca, lerEstadoDoGoogle, lerEstadoDoMeta, linhasDoGoogle, pegou, sugerir,
+} from "../src/lib/trafego/gerenciar-regras.ts";
 import { HORAS_ATE_A_LEITURA_ATRASAR, calcularSinais, porDiaDaSemana, taxaDeCancelamento, variacao } from "../src/lib/painel/sinais.ts";
 import { ehAdmin, ehEquipeDeConteudo, NIVEIS, ROLE_LABEL } from "../src/lib/auth/acessos.ts";
 import { andamentoDaMeta } from "../src/lib/painel/meta.ts";
@@ -252,6 +255,61 @@ console.log("\nOrigem e período da tela de vendas");
   const janeiro = intervaloDoPeriodo("mes-passado", "2027-01-05");
   confere("mês passado na virada do ano", janeiro.de === "2026-12-01" && janeiro.ate === "2026-12-31");
   confere("período desconhecido cai em este mês", lerPeriodo("xyz") === "mes" && lerPeriodo("30d") === "30d");
+
+  const hojeP = intervaloDoPeriodo("hoje", "2026-11-12");
+  confere("hoje: um dia, contra ontem", hojeP.de === "2026-11-12" && hojeP.ate === "2026-11-12" && hojeP.anteriorDe === "2026-11-11" && hojeP.comparacao === "sobre ontem");
+  const ontemP = intervaloDoPeriodo("ontem", "2026-11-01");
+  confere("ontem atravessa o mês, contra anteontem", ontemP.de === "2026-10-31" && ontemP.anteriorAte === "2026-10-30");
+  confere("personalizado: datas trocadas viram o mesmo intervalo", lerPeriodo("2026-11-20_2026-11-10") === "2026-11-10_2026-11-20");
+  confere("personalizado: data que não existe e mais de um ano caem em este mês", lerPeriodo("2026-02-30_2026-03-02") === "mes" && lerPeriodo("2025-01-01_2026-11-01") === "mes");
+  const pers = intervaloDoPeriodo(lerPeriodo("2026-11-10_2026-11-14"), "2026-11-29");
+  confere("personalizado: cinco dias contra os cinco anteriores", pers.de === "2026-11-10" && pers.ate === "2026-11-14" && pers.anteriorDe === "2026-11-05" && pers.anteriorAte === "2026-11-09" && pers.comparacao.includes("5 dias"));
+  const futuro = intervaloDoPeriodo(lerPeriodo("2026-11-25_2026-12-05"), "2026-11-29");
+  confere("personalizado: o fim que ainda não chegou fecha em hoje", futuro.ate === "2026-11-29" && futuro.de === "2026-11-25");
+  confere("rótulo do período: fixo e personalizado", rotuloDoPeriodo("hoje") === "Hoje" && rotuloDoPeriodo("2026-11-10_2026-11-14") === "10/11 a 14/11" && rotuloDoPeriodo("2025-12-20_2026-01-05") === "20/12/25 a 05/01/26");
+}
+
+console.log("\nGerenciar anúncio pelo painel (cartão 115)");
+{
+  const camp = lerEstadoDoMeta("campanha", { id: "1", name: "Vendas", status: "ACTIVE", effective_status: "ACTIVE", daily_budget: "15000" });
+  confere("meta: campanha com CBO tem o orçamento nela, em reais", camp.status === "ligado" && camp.orcamento?.diario === 150 && camp.orcamento.onde === "campanha" && camp.orcamento.alvo === "1");
+  const conj = lerEstadoDoMeta("conjunto", { id: "2", name: "Público", status: "ACTIVE", effective_status: "CAMPAIGN_PAUSED" }, { campanha: { id: "1", daily_budget: "8000" } });
+  confere("meta: conjunto sem orçamento usa o da campanha e diz que está parado", conj.orcamento?.alvo === "1" && conj.orcamento.diario === 80 && conj.entrega === "Parado: a campanha está pausada");
+  const ad = lerEstadoDoMeta("anuncio", { id: "3", name: "Reels", status: "PAUSED", effective_status: "PAUSED" }, { conjunto: { id: "2", daily_budget: "5000" } });
+  confere("meta: anúncio pausado, orçamento no conjunto", ad.status === "pausado" && ad.orcamento?.onde === "conjunto" && ad.orcamento.diario === 50);
+  const total = lerEstadoDoMeta("campanha", { id: "4", status: "ACTIVE", lifetime_budget: "100000" });
+  confere("meta: orçamento total não se muda por aqui", total.orcamento?.diario === null && !!total.orcamento?.bloqueio);
+
+  const lotes = [{ results: [{ campaign: { id: "9", name: "PMax", status: "ENABLED", servingStatus: "SERVING", resourceName: "customers/1/campaigns/9" }, campaignBudget: { resourceName: "customers/1/campaignBudgets/7", amountMicros: "45500000", explicitlyShared: true, period: "DAILY" } }] }];
+  const g = lerEstadoDoGoogle("campanha", "campaign", linhasDoGoogle(lotes)[0]);
+  confere("google: micros viram reais, compartilhado é avisado", g.orcamento?.diario === 45.5 && g.orcamento.compartilhado && g.recurso === "customers/1/campaigns/9" && g.entrega === "Veiculando");
+  const gad = lerEstadoDoGoogle("anuncio", "adGroupAd", { adGroupAd: { status: "ENABLED", resourceName: "customers/1/adGroupAds/5~6", ad: { id: "6", name: "" } }, campaign: { status: "PAUSED" } });
+  confere("google: anúncio ligado em campanha pausada está parado", gad.id === "6" && gad.status === "ligado" && gad.entrega === "Parado: a campanha está pausada");
+
+  confere("orçamento: abaixo do piso e acima do teto recusam", !conferirOrcamento("meta", camp.orcamento, 2).ok && !conferirOrcamento("meta", camp.orcamento, 6000).ok);
+  confere("orçamento: mais que o triplo de uma vez recusa", !conferirOrcamento("meta", camp.orcamento, 460).ok);
+  const sobe = conferirOrcamento("meta", camp.orcamento, 200);
+  confere("orçamento: subir 33% no Meta avisa do aprendizado", sobe.ok && sobe.avisos.some((a) => a.includes("aprendizado")));
+  const leve = conferirOrcamento("meta", camp.orcamento, 180);
+  confere("orçamento: subir 20% passa sem aviso", leve.ok && leve.avisos.length === 0);
+  confere("orçamento: o mesmo valor não é mudança", !conferirOrcamento("meta", camp.orcamento, 150).ok);
+  confere("orçamento: total recusa com o motivo", !conferirOrcamento("meta", total.orcamento, 100).ok);
+  confere("atalhos: -20%, +20% e +50% em real inteiro", atalhosDeOrcamento(150).map((a) => a.valor).join() === "120,180,225");
+
+  const base = { nivel: "campanha" as const, objetivo: "venda" as const, ativo: true, gasto: 500, resultados: 0, motivo: "Gastou o dobro da média sem compra.", pagosNaLoja: 0, voltaDaLoja: null, empate: 3.3, orcamentoDiario: 100 };
+  confere("sugestão: ruim e ligado, pausar", sugerir({ ...base, veredito: "ruim" })?.acao === "pausar");
+  confere("sugestão: pausado não recebe sugestão", sugerir({ ...base, veredito: "ruim", ativo: false }) === null);
+  const bom = sugerir({ ...base, veredito: "bom", pagosNaLoja: 3, voltaDaLoja: 4 });
+  confere("sugestão: bom e pagando o anúncio, subir 20%", bom?.acao === "orcamento" && bom.valor === 120);
+  confere("sugestão: bom com volta da loja abaixo do empate não sobe", sugerir({ ...base, veredito: "bom", voltaDaLoja: 1.2 }) === null);
+  confere("sugestão: anúncio bom não ganha subir orçamento (ele não tem orçamento)", sugerir({ ...base, nivel: "anuncio", veredito: "bom" }) === null);
+  confere("sugestão: engajamento que gastou sem venda, pausar", sugerir({ ...base, objetivo: "engajamento", veredito: "sem_dado" })?.acao === "pausar");
+  confere("sugestão: sem orçamento lido, sobe sem valor", (() => { const s = sugerir({ ...base, veredito: "bom", orcamentoDiario: null }); return s?.acao === "orcamento" && s.valor === null; })());
+
+  confere("ação: pausar o que já está pausado é recusado", conferirAcao("pausar", ad) !== null && conferirAcao("ligar", ad) === null);
+  confere("conferência: pausado pegou, orçamento confere ao centavo", pegou("pausar", ad) && pegou("orcamento", camp, 150) && !pegou("orcamento", camp, 151));
+  confere("texto: orçamento de cima avisa que vale para tudo", descreverMudanca("orcamento", conj, 100).includes("mora na campanha"));
+  confere("textos sem travessão", ![descreverMudanca("pausar", camp), descreverMudanca("ligar", ad), descreverMudanca("orcamento", conj, 90), ...(sobe.ok ? sobe.avisos : [])].some((t) => /[—–]/.test(t)));
 }
 
 console.log("\nSinais do painel e níveis de acesso");
