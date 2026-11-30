@@ -3,6 +3,16 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { repassarLead } from "@/lib/leads/repassar";
 import { EMAIL_VALIDO, comPais, soDigitos, telefoneValido } from "@/lib/leads/telefone";
 import { esquemaDoEnvio, type Lead } from "@/lib/leads/tipos";
+import { COOKIE_DO_VISITANTE, visitanteDoCookie } from "@/lib/origem/registrar";
+
+/** Um cookie do cabeçalho, sem biblioteca: a rota recebe `Request`, não `NextRequest`. */
+function cookieDoPedido(cabecalho: string | null, nome: string): string | undefined {
+  for (const parte of (cabecalho ?? "").split(";")) {
+    const i = parte.indexOf("=");
+    if (i > 0 && parte.slice(0, i).trim() === nome) return decodeURIComponent(parte.slice(i + 1).trim());
+  }
+  return undefined;
+}
 
 /**
  * Recebe o formulário do grupo de ofertas: a folha da bio, a página /grupo e o
@@ -98,6 +108,9 @@ export async function POST(request: Request) {
     aceite_texto: e.aceite_texto,
     aceite_em: new Date(e.aceite_em).toISOString(),
     event_id: e.event_id,
+    // Cartão 108: o visitante do coletor de origem (cookie `jk_v`, do mesmo domínio). É o que deixa a
+    // lista do dia dizer o que a pessoa olhou. Sem o cookie (primeira página, bloqueador), fica vazio.
+    visitante: visitanteDoCookie(cookieDoPedido(request.headers.get("cookie"), COOKIE_DO_VISITANTE)),
     // Pendente até o primeiro repasse terminar. Se a função morrer antes, o
     // relógio pega o contato e nada se perde.
     envio_pendente: true,
