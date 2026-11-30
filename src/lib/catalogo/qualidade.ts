@@ -46,10 +46,10 @@ export type EntradaDaQualidade = {
 
 export function tarefasDoProduto(e: EntradaDaQualidade): Tarefa[] {
   const t: Tarefa[] = [];
+  // Fora do arquivo, a situação de venda não vira tarefa: ela é o rótulo que o Google recebe, e a peça nem chega lá.
   if (e.foraDoGoogle) {
     t.push({ chave: "fora_do_google", texto: `Fora do arquivo do Google (${e.foraDoGoogle}): a peça não aparece no Google nem nos anúncios. Resolva na loja.` });
-  }
-  if (e.situacao === "nunca vendeu") {
+  } else if (e.situacao === "nunca vendeu") {
     t.push({ chave: "nunca_vendeu", texto: "Nunca vendeu desde 2025: está fora dos anúncios do Shopping (segue na listagem grátis). Reveja título, foto e preço, ou desative na loja." });
   } else if (e.situacao === "parado") {
     t.push({ chave: "parado", texto: "Vendeu antes e nada nos últimos 90 dias: reveja preço e foto." });

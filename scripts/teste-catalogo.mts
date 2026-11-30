@@ -216,6 +216,7 @@ console.log("\nAba Qualidade: as tarefas de cada peça (cartão 111)");
   confere("peça em dia não tem tarefa", tarefasDoProduto(base).length === 0);
   const fora = tarefasDoProduto({ ...base, foraDoGoogle: "sem foto" });
   confere("fora do arquivo do Google vem primeiro, com o motivo", fora[0]?.chave === "fora_do_google" && fora[0].texto.includes("(sem foto)"));
+  confere("fora do arquivo, a situação de venda não vira tarefa (é rótulo do Google)", !tarefasDoProduto({ ...base, situacao: "parado", foraDoGoogle: "sem foto" }).some((t) => t.chave === "parado" || t.chave === "nunca_vendeu"));
   const nunca = tarefasDoProduto({ ...base, situacao: "nunca vendeu" });
   confere("nunca vendeu diz que saiu dos anúncios do Shopping", nunca[0]?.chave === "nunca_vendeu" && nunca[0].texto.includes("fora dos anúncios do Shopping"));
   confere("parado pede rever preço e foto", tarefasDoProduto({ ...base, situacao: "parado" })[0]?.chave === "parado");
