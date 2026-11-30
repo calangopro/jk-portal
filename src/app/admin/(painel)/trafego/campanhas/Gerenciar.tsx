@@ -134,6 +134,10 @@ export function GavetaDeGerenciar({
   const link = linkDoGerenciador(plataforma, linha);
   const ligado = estado?.status === "ligado";
 
+  // A gaveta vai para fora da tabela (portal). Ela entra na raiz do painel, que
+  // carrega a cor do setor; num portal no <body> o botão cheio saía branco no branco.
+  const destino = typeof document === "undefined" ? null : document.querySelector(".painel-app") ?? document.body;
+
   const conteudo = (
     <div className="fixed inset-0 z-[80] flex items-end justify-center sm:items-stretch sm:justify-end" role="presentation">
       <button type="button" aria-label="Fechar" tabIndex={-1} onClick={() => !enviando && aoFechar()} className="absolute inset-0 bg-ink/35" />
@@ -359,5 +363,5 @@ export function GavetaDeGerenciar({
     </div>
   );
 
-  return createPortal(conteudo, document.body);
+  return destino ? createPortal(conteudo, destino) : null;
 }
