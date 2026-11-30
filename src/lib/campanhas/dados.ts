@@ -12,7 +12,7 @@ import {
   type CustoGravado,
   type Material,
 } from "@/lib/margem/calculo";
-import { lerFamilias, lerParametrosEfetivos, lerPedrasDaDescricao } from "@/lib/margem/dados";
+import { lerCravacoes, lerFamilias, lerParametrosEfetivos, lerPedrasDaDescricao } from "@/lib/margem/dados";
 
 /**
  * Campanhas de desconto: a equipe monta, o administrador aprova, e a planilha
@@ -188,13 +188,14 @@ export async function avaliarItens(
 ): Promise<{ porProduto: Record<string, Avaliacao>; margemMinima: number | null }> {
   if (!itens.length) return { porProduto: {}, margemMinima: null };
   const ids = itens.map((i) => i.productId);
-  const [{ efetivos: parametros }, familias, { data: custos }, { data: produtos }, pedras] = await Promise.all([
+  const [{ efetivos: parametros }, familias, { data: custos }, { data: produtos }, pedras, cravacoes] = await Promise.all([
     lerParametrosEfetivos(servico),
     lerFamilias(servico),
     servico.from("produto_custos").select("product_id, material, familia, gramas, resto, custo_fixo").in("product_id", ids),
     // O nome dá a largura da prata 950, que não tem linha de custo; o código da Tray liga às pedras da descrição (cartão 96).
     servico.from("products").select("id, name, tray_id").in("id", ids),
     lerPedrasDaDescricao(servico),
+    lerCravacoes(),
   ]);
   const nomes = new Map((produtos ?? []).map((p) => [p.id as string, p.name as string]));
   const trayDe = new Map((produtos ?? []).map((p) => [p.id as string, String(p.tray_id ?? "")]));
@@ -215,7 +216,7 @@ export async function avaliarItens(
   const porProduto: Record<string, Avaliacao> = {};
   for (const i of itens) {
     // A mesma conta da Margem: com as pedras da descrição (cartão 98, que achou a campanha sem elas).
-    const c = custoDoProduto(porId.get(i.productId) ?? null, mapaFamilias, parametros, nomes.get(i.productId) ?? null, pedras.get(trayDe.get(i.productId) ?? "") ?? null);
+    const c = custoDoProduto(porId.get(i.productId) ?? null, mapaFamilias, parametros, nomes.get(i.productId) ?? null, pedras.get(trayDe.get(i.productId) ?? "") ?? null, null, cravacoes.get(trayDe.get(i.productId) ?? "") ?? null);
     if (c.valor === null || !i.precoCheio) {
       porProduto[i.productId] = { situacao: "sem_custo" };
       continue;

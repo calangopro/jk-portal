@@ -3,6 +3,7 @@
 import { revalidatePath, revalidateTag } from "next/cache";
 import { requireAdmin } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import {
   ErroDeMargem,
   importarCustos,
@@ -90,8 +91,22 @@ export async function salvarCustoDeProduto(
   });
 }
 
+/** A cravação lida da peça (cartão 135), como a gaveta mostra para conferir. */
+export type CravacaoNaGaveta = {
+  pequenas: number;
+  grandes: number;
+  laser: number;
+  manual: number;
+  torcida: boolean;
+  nota: string | null;
+  fonte: "ia" | "pessoa";
+  confirmada: boolean;
+};
+
 export type ProdutoNaMargem = {
   margem: MargemNaLista;
+  /** Nula quando a peça ainda não foi lida; indefinida na demonstração. */
+  cravacao?: CravacaoNaGaveta | null;
   /** A conta aberta no preço cheio: do preço até a margem, linha por linha. Nula sem custo. */
   conta: { linhas: LinhaDaConta[]; margem: { reais: number; fracao: number } } | null;
 };
@@ -112,7 +127,16 @@ export async function abrirProdutoNaMargem(p: { id: string; nome: string; preco:
     const conta = c.custo !== null && hoje ? contaDoPreco(hoje, c.custo, efetivos) : null;
     // Cartão 132: a linha das peças vem aberta, parte por parte (metal, anel, caixinha, fábrica).
     if (conta) conta.linhas = conta.linhas.map((l) => (l.rotulo === "Peças" ? { ...l, ...partesDoDetalhe(c.detalhe) } : l));
-    return { ok: true, margem: paraMargemNaLista(c), conta };
+    const { data: cr } = p.trayId
+      ? await createAdminClient().from("produto_cravacao").select("*").eq("tray_id", p.trayId).maybeSingle()
+      : { data: null };
+    const cravacao: CravacaoNaGaveta | null = cr
+      ? {
+          pequenas: cr.pedras_pequenas, grandes: cr.pedras_grandes, laser: cr.gravacao_laser, manual: cr.gravacao_manual,
+          torcida: cr.torcida === true, nota: cr.nota ?? null, fonte: cr.fonte === "pessoa" ? "pessoa" : "ia", confirmada: Boolean(cr.confirmado_em),
+        }
+      : null;
+    return { ok: true, margem: paraMargemNaLista(c), conta, cravacao };
   } catch (e) {
     return { ok: false, erro: e instanceof Error ? e.message : "Algo deu errado." };
   }
@@ -129,5 +153,38 @@ export async function importarPlanilhaDeCustos(d: ImportacaoDeCustos): Promise<R
       throw new ErroDeMargem("A planilha veio grande demais para ser a de custos da JK.");
     }
     return importarCustos(await createClient(), d, perfil.id);
+  });
+}
+
+/**
+ * Confere a cravação de uma peça (cartão 135): grava os números como a pessoa deixou, marca como
+ * conferido e passa a valer sem o "a confirmar". Só diretoria, como o resto da Margem.
+ */
+export async function confirmarCravacao(
+  trayId: string,
+  v: { pequenas: number; grandes: number; laser: number; manual: number; torcida: boolean },
+): Promise<Resposta> {
+  const perfil = await requireAdmin();
+  return tentar(async () => {
+    const n = (x: unknown, max: number) => {
+      const k = Math.round(Number(x));
+      if (!Number.isFinite(k) || k < 0 || k > max) throw new ErroDeMargem("Número inválido.");
+      return k;
+    };
+    if (!/^[0-9]{1,12}$/.test(trayId)) throw new ErroDeMargem("Produto inválido.");
+    const linha = {
+      tray_id: trayId,
+      pedras_pequenas: n(v.pequenas, 500),
+      pedras_grandes: n(v.grandes, 200),
+      gravacao_laser: n(v.laser, 20),
+      gravacao_manual: n(v.manual, 20),
+      torcida: v.torcida === true,
+      fonte: "pessoa",
+      confirmado_por: perfil.id,
+      confirmado_em: new Date().toISOString(),
+    };
+    const { error } = await (await createClient()).from("produto_cravacao").upsert(linha);
+    if (error) throw new ErroDeMargem(error.message);
+    return {};
   });
 }

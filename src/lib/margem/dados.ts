@@ -1,6 +1,8 @@
 import "server-only";
+import { createAdminClient } from "@/lib/supabase/admin";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ItemDoCatalogo } from "@/lib/catalogo/fotos";
+import type { CravacaoLida } from "./calculo";
 import {
   calcularMargem,
   chaveDaFamilia,
@@ -262,14 +264,43 @@ export type CustoDoItem = {
 /** O mínimo de um item do catálogo para a margem; com `trayId`, a conta usa as pedras da descrição. */
 export type ItemParaMargem = Pick<ItemDoCatalogo, "id" | "nome" | "preco" | "precoAntes"> & { trayId?: string };
 
-/** O que a descrição de cada produto diz das pedras, por código da Tray (só os que dizem algo). Falha vira mapa vazio. */
-export async function lerPedrasDaDescricao(db: SupabaseClient): Promise<Map<string, PedrasLidas>> {
-  const { data, error } = await db.from("catalogo_detalhes").select("tray_id, pedras_lidas").not("pedras_lidas", "is", null).limit(5000);
+/**
+ * O que a descrição de cada produto diz das pedras, por código da Tray (só os que dizem algo). Falha vira mapa vazio.
+ * Lê com a chave de serviço: `catalogo_detalhes` não abre para a sessão, e com ela o mapa voltava vazio e a
+ * Margem perdia as pedras da descrição (visto em 30/11 na Charmy, de volta completa). Quem chama já conferiu o acesso.
+ */
+export async function lerPedrasDaDescricao(_db?: SupabaseClient): Promise<Map<string, PedrasLidas>> {
+  const { data, error } = await createAdminClient().from("catalogo_detalhes").select("tray_id, pedras_lidas").not("pedras_lidas", "is", null).limit(5000);
   if (error) {
     console.error("[margem] pedras da descrição:", error.message);
     return new Map();
   }
   return new Map((data ?? []).map((d) => [String(d.tray_id), d.pedras_lidas as PedrasLidas]));
+}
+
+/** A leitura da cravação de cada peça (cartão 135), por código da Tray. Chave de serviço, como as pedras. Falha vira mapa vazio. */
+export async function lerCravacoes(): Promise<Map<string, CravacaoLida>> {
+  const { data, error } = await createAdminClient()
+    .from("produto_cravacao")
+    .select("tray_id, pedras_pequenas, pedras_grandes, gravacao_laser, gravacao_manual, torcida, confirmado_em")
+    .limit(5000);
+  if (error) {
+    console.error("[margem] cravação:", error.message);
+    return new Map();
+  }
+  return new Map(
+    (data ?? []).map((d) => [
+      String(d.tray_id),
+      {
+        pequenas: Number(d.pedras_pequenas) || 0,
+        grandes: Number(d.pedras_grandes) || 0,
+        laser: Number(d.gravacao_laser) || 0,
+        manual: Number(d.gravacao_manual) || 0,
+        torcida: d.torcida === true,
+        confirmada: Boolean(d.confirmado_em),
+      },
+    ]),
+  );
 }
 
 /**
@@ -282,19 +313,20 @@ export async function margensDoCatalogo(
   // custos ao mesmo tempo, em vez de esperar um para começar o outro.
   itensOuPromessa: ItemParaMargem[] | Promise<ItemParaMargem[]>,
 ): Promise<{ parametros: Parametros; efetivos: Parametros; origens: ParametrosEfetivos["origens"]; daLista: ParametrosEfetivos["daLista"]; porProduto: Record<string, CustoDoItem> }> {
-  const [{ parametros, efetivos, origens, daLista }, familias, linhas, itens, pedras] = await Promise.all([
+  const [{ parametros, efetivos, origens, daLista }, familias, linhas, itens, pedras, cravacoes] = await Promise.all([
     lerParametrosEfetivos(db),
     lerFamilias(db),
     linhasDeCusto(db),
     itensOuPromessa,
     lerPedrasDaDescricao(db),
+    lerCravacoes(),
   ]);
   const mapaFamilias = new Map(familias.map((f) => [f.codigo, f]));
   const porId = new Map(linhas.map((l) => [l.product_id, gravado(l)]));
   const porProduto: Record<string, CustoDoItem> = {};
   for (const p of itens) {
     const g = porId.get(p.id) ?? null;
-    const c = custoDoProduto(g, mapaFamilias, efetivos, p.nome, p.trayId ? (pedras.get(p.trayId) ?? null) : null);
+    const c = custoDoProduto(g, mapaFamilias, efetivos, p.nome, p.trayId ? (pedras.get(p.trayId) ?? null) : null, null, p.trayId ? (cravacoes.get(p.trayId) ?? null) : null);
     const cheio = p.precoAntes ?? p.preco;
     const hoje = p.precoAntes ? p.preco : null;
     porProduto[p.id] = {

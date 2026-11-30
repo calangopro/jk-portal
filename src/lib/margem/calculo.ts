@@ -276,11 +276,12 @@ export const TIPOS_DE_PECA = ["alianca", "anel"] as const;
 export type TipoDePeca = (typeof TIPOS_DE_PECA)[number];
 
 /** Os modelos que mudam o peso. "Reta" é a base: fator 1, sempre. */
-export const MODELOS = ["anatomica", "chanfrada", "abaulada", "fio_de_ouro"] as const;
+export const MODELOS = ["anatomica", "chanfrada", "abaulada", "fio_de_ouro", "torcida"] as const;
 export type Modelo = (typeof MODELOS)[number] | "reta";
 
 export const ROTULO_DO_MODELO: Record<Modelo, string> = {
   reta: "Reta",
+  torcida: "Torcida",
   anatomica: "Anatômica",
   chanfrada: "Chanfrada",
   abaulada: "Abaulada",
@@ -323,6 +324,17 @@ export type RegrasDeCusto = {
    * acompanha o par quanto no solitário de prata vendido sozinho.
    */
   solitarioPorNome: Record<string, number>;
+  /**
+   * Cartão 135: a mão de obra de cravar UMA pedra. A pedra em si custa centavos; o que encarece é cravar.
+   * A fábrica não tem esse custo separado, então o valor saiu do próprio catálogo (pares de prata da
+   * mesma largura com e sem pedra: cerca de R$ 3 a mais no preço por pedra, metade disso de custo).
+   * Pequena é até 1,5 mm; grande, 2 mm ou mais.
+   */
+  cravacaoPequena: number | null;
+  cravacaoGrande: number | null;
+  /** Gravação que faz parte do MODELO (desenho gravado na peça), por posição gravada: laser e manual. */
+  gravacaoLaser: number | null;
+  gravacaoManual: number | null;
   /** A caixinha das alianças, uma por produto de aliança. */
   caixinha: number | null;
   /**
@@ -351,7 +363,7 @@ const doTipo = (): Record<TipoDePeca, number | null> => ({ alianca: null, anel: 
 
 export const REGRAS_VAZIAS: RegrasDeCusto = {
   gramasPorMm: { prata_950: doTipo(), ouro_18k: doTipo(), ouro_10k: doTipo() },
-  fatorDoModelo: { anatomica: null, chanfrada: null, abaulada: null, fio_de_ouro: null },
+  fatorDoModelo: { anatomica: null, chanfrada: null, abaulada: null, fio_de_ouro: null, torcida: null },
   custoDaPedra: { "1,00": null, "1,25": null, "1,50": null },
   pedrasMeiaVolta: null,
   pedrasVoltaCompleta: null,
@@ -359,6 +371,10 @@ export const REGRAS_VAZIAS: RegrasDeCusto = {
   solitarioLarguraMm: null,
   solitarioPedra: null,
   solitarioPorNome: {},
+  cravacaoPequena: null,
+  cravacaoGrande: null,
+  gravacaoLaser: null,
+  gravacaoManual: null,
   caixinha: null,
   caixinhaEspecial: null,
   brindeGratis: null,
@@ -395,6 +411,10 @@ export function lerRegras(cru: unknown): RegrasDeCusto {
         .map(([k, v]) => [chaveDoSolitario(k), num(v, 100000)] as const)
         .filter((x): x is readonly [string, number] => Boolean(x[0]) && x[1] !== null),
     ),
+    cravacaoPequena: num(r.cravacaoPequena, 1000),
+    cravacaoGrande: num(r.cravacaoGrande, 1000),
+    gravacaoLaser: num(r.gravacaoLaser, 10000),
+    gravacaoManual: num(r.gravacaoManual, 10000),
     caixinha: num(r.caixinha, 100000),
     caixinhaEspecial: num(r.caixinhaEspecial, 100000),
     brindeGratis: num(r.brindeGratis, 100000),
@@ -456,6 +476,8 @@ export function lerNome(nome: string): LeituraDoNome {
   const tipo: TipoDePeca | null = /alianc/.test(antes) ? "alianca" : /\banel\b|\baneis\b/.test(antes) ? "anel" : null;
   const modelo: Modelo = /fio de ouro/.test(antes)
     ? "fio_de_ouro"
+    : /torcid/.test(antes)
+      ? "torcida"
     : /anat/.test(antes)
       ? "anatomica"
       : /chanfrad/.test(antes)
@@ -571,8 +593,58 @@ type Extras = { estimado: number; fixo: number; partes: string[]; avisos: string
 /** O que o solitário com nome precisa do resto dos parâmetros (o preço da prata e a fábrica). */
 type ParaSolitario = { cotacaoPrata: number | null; prataGramasPorMm?: number | null; fabricaPorPeca?: number | null };
 
-function extrasDoNome(l: LeituraDoNome, r: RegrasDeCusto, p?: ParaSolitario): Extras {
+/**
+ * O que a leitura da peça (pela IA, ou corrigida por uma pessoa) diz da cravação e da gravação de
+ * modelo (cartão 135). Números do produto inteiro: num par, as pedras das duas peças somadas.
+ */
+export type CravacaoLida = {
+  pequenas: number;
+  grandes: number;
+  /** Posições com gravação a laser e manual que fazem parte do desenho da peça. */
+  laser: number;
+  manual: number;
+  torcida: boolean;
+  /** Uma pessoa conferiu; sem isso, o detalhe diz "lido pela IA, a confirmar". */
+  confirmada: boolean;
+};
+
+/** A mão de obra de cravar, somada ao estimado. Sem valor nas regras, avisa. */
+function somarCravacao(e: Extras, qtd: number, grande: boolean, r: RegrasDeCusto, origem: string) {
+  if (!qtd) return;
+  const v = grande ? r.cravacaoGrande : r.cravacaoPequena;
+  if (v === null) {
+    e.avisos.push(`cravação ${grande ? "de pedra grande" : "de pedra pequena"} sem valor nas regras, não entrou`);
+    return;
+  }
+  e.estimado += qtd * v;
+  e.partes.push(`cravação de ${qtd} ${qtd === 1 ? "pedra" : "pedras"}${grande ? " grandes" : ""} x ${reais(v)}${origem}`);
+}
+
+function extrasDaCravacao(e: Extras, c: CravacaoLida, r: RegrasDeCusto) {
+  const origem = c.confirmada ? "" : " (lido pela IA, a confirmar)";
+  const custo = TAMANHOS_DE_PEDRA.map((k) => r.custoDaPedra[k]).filter((v): v is number => v !== null);
+  const total = c.pequenas + c.grandes;
+  if (total && custo.length) {
+    const unidade = Math.max(...custo);
+    e.estimado += total * unidade;
+    e.partes.push(`${total} ${total === 1 ? "pedra" : "pedras"} x ${reais(unidade)}${origem}`);
+  } else if (total) e.avisos.push("pedras sem custo nas regras, não entraram");
+  somarCravacao(e, c.pequenas, false, r, origem);
+  somarCravacao(e, c.grandes, true, r, origem);
+  for (const [qtd, v, nome] of [[c.laser, r.gravacaoLaser, "a laser"], [c.manual, r.gravacaoManual, "manual"]] as const) {
+    if (!qtd) continue;
+    if (v === null) {
+      e.avisos.push(`gravação ${nome} sem valor nas regras, não entrou`);
+      continue;
+    }
+    e.fixo += qtd * v;
+    e.partes.push(`gravação ${nome} em ${qtd} ${qtd === 1 ? "posição" : "posições"} x ${reais(v)}${origem}`);
+  }
+}
+
+function extrasDoNome(l: LeituraDoNome, r: RegrasDeCusto, p?: ParaSolitario, cravacao?: CravacaoLida | null): Extras {
   const e: Extras = { estimado: 0, fixo: 0, partes: [], avisos: [] };
+  if (cravacao) extrasDaCravacao(e, cravacao, r);
   if (l.pedraUnica) {
     const custo = TAMANHOS_DE_PEDRA.map((k) => r.custoDaPedra[k]).filter((v): v is number => v !== null);
     if (l.pedraCentral && r.solitarioPedra !== null) {
@@ -582,6 +654,7 @@ function extrasDoNome(l: LeituraDoNome, r: RegrasDeCusto, p?: ParaSolitario): Ex
       e.estimado += Math.max(...custo);
       e.partes.push(`1 pedra x ${reais(Math.max(...custo))}${l.pedraCentral ? " (pedra central, sem o valor da pedra do solitário nas regras)" : " (pela descrição)"}`);
     }
+    somarCravacao(e, 1, l.pedraCentral, r, "");
   }
   if (l.pedras) {
     const qtd = l.pedras === "volta_completa" ? r.pedrasVoltaCompleta : r.pedrasMeiaVolta;
@@ -592,6 +665,7 @@ function extrasDoNome(l: LeituraDoNome, r: RegrasDeCusto, p?: ParaSolitario): Ex
       const unidade = Math.max(...custo);
       e.estimado += qtd * unidade;
       e.partes.push(`${qtd} pedras da ${nomeDaVolta} x ${reais(unidade)}${l.pecas === 2 ? " (numa peça do par)" : ""}${l.pedrasDaDescricao ? " (pela descrição)" : ""}`);
+      somarCravacao(e, qtd, false, r, "");
     } else {
       e.avisos.push(`pedras da ${nomeDaVolta} sem ${qtd ? "custo da pedra" : "quantidade"} nas regras, não entraram`);
     }
@@ -750,9 +824,15 @@ export function custoDoProduto(
   pedrasLidas: PedrasLidas = null,
   /** As opções escolhidas no item do pedido (anel, caixinha); só o custo de um pedido passa (cartão 102). */
   opcoes: OpcoesDoItem | null = null,
+  /** A cravação e a gravação lidas da peça (cartão 135); quando existem, valem no lugar das pedras do nome. */
+  cravacao: CravacaoLida | null = null,
 ): Custo {
   if (c?.custoFixo !== null && c?.custoFixo !== undefined) return { valor: c.custoFixo, detalhe: "Custo fixo", falta: null, origem: "fixo" };
-  const l = nome ? comOpcoesDoItem(comPedrasDaDescricao(lerNome(nome), pedrasLidas), opcoes) : null;
+  const lido = nome ? comOpcoesDoItem(comPedrasDaDescricao(lerNome(nome), pedrasLidas), opcoes) : null;
+  // A leitura da peça substitui as pedras que o nome e a descrição sugeriam, e o torcido vira modelo.
+  const l = lido && cravacao
+    ? { ...lido, pedras: null, pedraUnica: false, pedraCentral: false, modelo: cravacao.torcida && lido.modelo === "reta" ? ("torcida" as Modelo) : lido.modelo }
+    : lido;
   // Cartão 130: o solitário de prata vendido sozinho, com o nome na tabela da fábrica, custa o valor da tabela.
   if (nome && l && l.tipo === "anel" && !l.comBrinde && (c?.material ?? l.material) === "prata_950" && /solitari/i.test(nome.normalize("NFD").replace(/[\u0300-\u036f]/g, ""))) {
     const t = solitarioDaTabela(nome, p.regras ?? REGRAS_VAZIAS);
@@ -776,7 +856,7 @@ export function custoDoProduto(
   const gramas = c?.gramas ?? (material === "prata_950" ? null : (familia?.gramas ?? null));
   const restoGravado = c?.resto ?? (material === "prata_950" ? null : (familia?.resto ?? null));
   // Os extras do nome só entram quando ninguém escreveu o "resto" da peça (o resto já cobre o que não é metal).
-  const extras = l && restoGravado === null ? extrasDoNome(l, regras, { cotacaoPrata: p.cotacaoPrata, prataGramasPorMm: p.prataGramasPorMm, fabricaPorPeca: p.fabricaPorPeca }) : null;
+  const extras = l && restoGravado === null ? extrasDoNome(l, regras, { cotacaoPrata: p.cotacaoPrata, prataGramasPorMm: p.prataGramasPorMm, fabricaPorPeca: p.fabricaPorPeca }, cravacao) : null;
   const restoGeral = material === "prata_950" ? (restoGravado ?? p.prataResto) : restoGravado;
 
   if (gramas !== null || (material !== "prata_950" && restoGravado !== null)) {

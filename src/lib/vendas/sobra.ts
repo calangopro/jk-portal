@@ -3,7 +3,7 @@ import { unstable_cache } from "next/cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { calcularCpaIdeal, calcularMedias, type CpaIdeal, type Medias } from "@/lib/custos/medias";
 import { antecipacaoDoGateway, comBrindeGratis, custoDoProduto, lerOpcoesDoItem, type CustoGravado, type Familia, type Material, type Parametros } from "@/lib/margem/calculo";
-import { lerFamilias, lerParametros, lerPedrasDaDescricao } from "@/lib/margem/dados";
+import { lerCravacoes, lerFamilias, lerParametros, lerPedrasDaDescricao } from "@/lib/margem/dados";
 import { gastoComImposto } from "@/lib/painel/premissas";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { lerCustoDeFabrica, linhaDaOperacaoDoSite } from "@/lib/custos/dados";
@@ -53,7 +53,7 @@ async function contextoDeCusto(db: SupabaseClient, itensCrus: Cru[]) {
       });
     }
   }
-  const [lidos, familias, fabrica, pedras] = await Promise.all([lerParametros(db), lerFamilias(db), lerCustoDeFabrica(db, hojeEmSaoPaulo()).catch(() => null), lerPedrasDaDescricao(db)]);
+  const [lidos, familias, fabrica, pedras, cravacoes] = await Promise.all([lerParametros(db), lerFamilias(db), lerCustoDeFabrica(db, hojeEmSaoPaulo()).catch(() => null), lerPedrasDaDescricao(db), lerCravacoes()]);
   // A peça carrega o custo de fábrica por peça, como na Margem (cartão 93). O anúncio NÃO entra aqui: na cascata ele é uma linha à parte.
   const parametros: Parametros = { ...lidos, fabricaPorPeca: fabrica?.porPeca ?? null };
   const mapaFamilias = new Map<string, Familia>(familias.map((f) => [f.codigo, f]));
@@ -61,7 +61,7 @@ async function contextoDeCusto(db: SupabaseClient, itensCrus: Cru[]) {
   const doItem = (i: Cru): ItemComCusto => {
     const produto = doCodigo.get(String(i.produto_tray_id ?? ""));
     const nome = String(i.nome ?? produto?.nome ?? "Peça");
-    const custo = custoDoProduto(produto ? (gravadoDe.get(produto.id) ?? null) : null, mapaFamilias, parametros, produto?.nome ?? nome, pedras.get(String(i.produto_tray_id ?? "")) ?? null, lerOpcoesDoItem(typeof i.info === "string" ? i.info : null));
+    const custo = custoDoProduto(produto ? (gravadoDe.get(produto.id) ?? null) : null, mapaFamilias, parametros, produto?.nome ?? nome, pedras.get(String(i.produto_tray_id ?? "")) ?? null, lerOpcoesDoItem(typeof i.info === "string" ? i.info : null), cravacoes.get(String(i.produto_tray_id ?? "")) ?? null);
     const final = comBrindeGratis(num(i.preco), custo, parametros.regras);
     return { nome, quantidade: Math.max(Math.round(num(i.quantidade) ?? 1), 1), custo: final.valor, falta: final.falta, preco: num(i.preco) };
   };
