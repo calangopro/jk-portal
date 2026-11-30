@@ -473,3 +473,67 @@ export function montarListaDoDia(e: {
 
   return { filas, sobra, porFonte };
 }
+
+// ------------------------------------------- a venda de quem chamou (cartão 107)
+
+/**
+ * Contato da lista do dia seguido de compra paga no site em até tantos dias
+ * SUGERE o vendedor no pedido (`prospeccao_contato_antes`, 0220). Mudou aqui,
+ * muda lá. Ninguém é marcado sozinho: quem confirma é gente.
+ */
+export const PRAZO_DA_ATRIBUICAO = 30;
+
+export type LinhaDoPlacar = {
+  vendedorId: string;
+  vendedor: string;
+  contatos: number;
+  /** Clientes diferentes chamados (o mesmo cliente pode ter "sem resposta" e depois "falei"). */
+  clientes: number;
+  falei: number;
+  semResposta: number;
+  vendeu: number;
+  /** Não quer contato ou número errado. */
+  sairam: number;
+  /** Pedidos pagos no site de cliente que esta pessoa chamou nos 30 dias antes. */
+  compras: number;
+  comprasValor: number;
+  /** Dessas compras, quantas já estão marcadas como venda desta pessoa. */
+  comprasMarcadas: number;
+  /** E quantas ainda estão sem vendedor. */
+  comprasSemVendedor: number;
+};
+
+const n = (v: unknown) => {
+  const x = typeof v === "number" ? v : Number(v);
+  return Number.isFinite(x) ? x : 0;
+};
+
+/** Lê o que `placar_de_prospeccao` devolve. Nulo é sem acesso ou falha de leitura. */
+export function lerPlacar(v: unknown): LinhaDoPlacar[] | null {
+  if (!v || typeof v !== "object") return null;
+  const linhas = (v as { por_vendedor?: unknown }).por_vendedor;
+  if (!Array.isArray(linhas)) return null;
+  return linhas.flatMap((l: Record<string, unknown>) =>
+    typeof l?.vendedor_id === "string"
+      ? [{
+          vendedorId: l.vendedor_id,
+          vendedor: typeof l.vendedor === "string" ? l.vendedor : "Sem nome",
+          contatos: n(l.contatos),
+          clientes: n(l.clientes),
+          falei: n(l.falei),
+          semResposta: n(l.sem_resposta),
+          vendeu: n(l.vendeu),
+          sairam: n(l.sairam),
+          compras: n(l.compras),
+          comprasValor: n(l.compras_valor),
+          comprasMarcadas: n(l.compras_marcadas),
+          comprasSemVendedor: n(l.compras_sem_vendedor),
+        }]
+      : [],
+  );
+}
+
+/** Dos contatos feitos, quantos tiveram conversa (falei ou vendeu). Sem contato, nulo. */
+export function taxaDeConversa(l: Pick<LinhaDoPlacar, "contatos" | "falei" | "vendeu">): number | null {
+  return l.contatos > 0 ? (l.falei + l.vendeu) / l.contatos : null;
+}

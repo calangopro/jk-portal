@@ -10,17 +10,17 @@ const busca: Passo = {
 
 const filtros: Passo = {
   titulo: "Escolha o filtro e o período",
-  texto: "Sem vendedor mostra o que ninguém marcou ainda. Meus mostra os seus, e Todos mostra tudo. Embaixo você troca o período: 30 dias, este mês, mês passado e assim por diante.",
+  texto: "Sem vendedor mostra o que ninguém marcou. Meus mostra os seus. Chamei pela lista mostra quem você chamou pela lista do dia e comprou. Embaixo você troca o período.",
   print: "pedidos-do-site-1.webp",
   regiao: { x: 25.2, y: 38.5, l: 71.5, a: 13.5 },
-  alt: "Botões Sem vendedor, Meus e Todos, e os botões de período.",
+  alt: "Botões Sem vendedor, Meus, Chamei pela lista e Todos, e os botões de período.",
 };
 
 const fui: Passo = {
   titulo: "Toque em Fui eu que vendi",
   texto: "Achou o pedido que você fechou? Toque no botão azul. O pedido entra no seu mês e no ranking. Pedido de outra pessoa não dá para tomar.",
   print: "pedidos-do-site-1.webp",
-  regiao: { x: 25, y: 70.3, l: 13, a: 6.3 },
+  regiao: { x: 25, y: 75, l: 13, a: 6.3 },
   alt: "Botão Fui eu que vendi no cartão do primeiro pedido.",
 };
 
@@ -28,7 +28,7 @@ const historico: Passo = {
   titulo: "Veja o caminho do pedido no Histórico",
   texto: "O botão Histórico abre a vida do pedido: quem vendeu, por onde chegou, o que a fábrica fez e se houve caso de suporte. Serve para tirar dúvida sem perguntar no grupo.",
   print: "pedidos-do-site-1.webp",
-  regiao: { x: 37.8, y: 70.3, l: 9, a: 6.3 },
+  regiao: { x: 37.8, y: 75, l: 9, a: 6.3 },
   alt: "Botão Histórico ao lado do botão Fui eu que vendi.",
 };
 
@@ -44,7 +44,7 @@ const valorVisivel: Passo = {
   titulo: "Você vê o valor de cada pedido",
   texto: "Gerência e diretoria veem o valor de todos os pedidos. O vendedor vê o valor só do pedido que já é dele, para ninguém somar o faturamento da loja.",
   print: "pedidos-do-site-3.webp",
-  regiao: { x: 24.8, y: 13, l: 73, a: 30 },
+  regiao: { x: 24.8, y: 20, l: 73, a: 38 },
   alt: "Pedidos escolhidos mostrando o valor de cada um.",
 };
 
@@ -52,16 +52,32 @@ const paraQuem: Passo = {
   titulo: "Marque para quem vendeu",
   texto: "Com os pedidos escolhidos, abra a lista da barra e escolha a pessoa. Depois confirme: a venda passa a contar no mês e no ranking dela.",
   print: "pedidos-do-site-3.webp",
-  regiao: { x: 24.8, y: 80.5, l: 72, a: 19 },
+  regiao: { x: 24.8, y: 79, l: 72, a: 18 },
   alt: "Barra de marcação com a lista Marcar como venda de.",
+};
+
+const sugestao: Passo = {
+  titulo: "Veja quem chamou o cliente",
+  texto: "Se você chamou o cliente pela lista do dia até 30 dias antes da compra, o pedido diz isso numa faixa azul. É uma sugestão: se a venda foi sua, marque.",
+  print: "pedidos-do-site-1.webp",
+  regiao: { x: 25.2, y: 70.5, l: 71.5, a: 4.5 },
+  alt: "Faixa no cartão do pedido dizendo que você chamou este cliente pela lista do dia.",
+};
+
+const sugestaoDaGerencia: Passo = {
+  titulo: "Marque para quem chamou o cliente",
+  texto: "Quando um vendedor chamou o cliente pela lista do dia antes da compra, o pedido diz quem foi e mostra Marcar para, com o nome da pessoa. Confira e toque.",
+  print: "pedidos-do-site-4.webp",
+  regiao: { x: 25.2, y: 70.5, l: 71.5, a: 11 },
+  alt: "Faixa dizendo quem chamou o cliente e o botão Marcar para com o nome do vendedor.",
 };
 
 export const pedidosDoSite: Tutorial = {
   href: "/admin/pedidos-do-site",
   resumo: "Ache o pedido que você vendeu pelo site e marque como seu, para ele contar no seu mês.",
   versoes: {
-    todos: [busca, filtros, fui, historico, varios],
-    gerente: [busca, filtros, valorVisivel, paraQuem, historico],
-    diretoria: [busca, filtros, valorVisivel, paraQuem, historico],
+    todos: [busca, filtros, sugestao, fui, historico, varios],
+    gerente: [busca, filtros, sugestaoDaGerencia, valorVisivel, paraQuem, historico],
+    diretoria: [busca, filtros, sugestaoDaGerencia, valorVisivel, paraQuem, historico],
   },
 };

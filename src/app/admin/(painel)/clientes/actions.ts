@@ -130,3 +130,24 @@ export async function desfazerContatoDaLista(id: number): Promise<Gravacao> {
   }
   return r;
 }
+
+/**
+ * Cartão 107: "Fui eu que vendi" a partir da lista do dia, para o pedido do
+ * site de um cliente que a pessoa chamou. A porta é a mesma da gaveta e dos
+ * pedidos do site (`pedido_marcar_vendedor`), que confere tudo de novo.
+ */
+export async function marcarPedidoComoMeu(numero: number): Promise<Gravacao> {
+  await requireArea("lancar_venda");
+  if (!Number.isSafeInteger(numero) || numero <= 0) return { ok: false, erro: "Não achei este pedido." };
+  const { data, error } = await (await createClient()).rpc("pedido_marcar_vendedor", { p_numero: numero });
+  if (error) {
+    console.error("[clientes] pedido_marcar_vendedor:", error.message);
+    return { ok: false, erro: "Não deu para marcar agora. Tente de novo em alguns segundos." };
+  }
+  const r = (data ?? {}) as { ok?: boolean; erro?: string };
+  if (!r.ok) return { ok: false, erro: r.erro ?? "Não deu para marcar agora." };
+  revalidatePath("/admin/oportunidades");
+  revalidatePath("/admin/pedidos-do-site");
+  revalidatePath("/admin");
+  return { ok: true };
+}

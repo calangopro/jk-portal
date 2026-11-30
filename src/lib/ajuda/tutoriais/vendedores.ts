@@ -40,6 +40,13 @@ export const vendedores: Tutorial = {
         regiao: { x: 24.4, y: 76.1, l: 73.1, a: 18 },
         alt: "Quadro Para conferir com uma venda lançada que parece repetida.",
       },
+      {
+        titulo: "Acompanhe o placar da lista do dia",
+        texto: "O placar mostra quantos contatos cada pessoa fez pela lista do dia, quantos viraram conversa e quantos clientes compraram no site depois. Já marcadas diz quantas dessas compras estão no nome dela.",
+        print: "vendedores-3.webp",
+        regiao: { x: 24.4, y: 40, l: 73.1, a: 33 },
+        alt: "Placar da lista do dia com contatos, conversas, sem resposta e compras depois do contato de cada vendedor.",
+      },
     ],
   },
 };

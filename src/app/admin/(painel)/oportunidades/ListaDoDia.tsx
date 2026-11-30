@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, ChevronDown, Copy, Loader2, MessageCircle, PhoneOff, Plus, ShoppingBag, Undo2, UserX, X } from "lucide-react";
+import { Check, ChevronDown, Copy, Loader2, MessageCircle, PhoneOff, Plus, ShoppingBag, Undo2, UserCheck, UserX, X } from "lucide-react";
 import { LinkRapido } from "@/components/ui/LinkRapido";
 import { prazoEmPalavra, tomDoPrazo } from "@/lib/clientes/oportunidades";
 import {
@@ -10,6 +10,8 @@ import {
   type ContatoDeHoje, type FilaDoVendedor, type ItemDaLista, type Resultado,
 } from "@/lib/clientes/prospeccao";
 import type { DadosDaListaDoDia, RespostaDoContato } from "@/lib/clientes/prospeccao-dados";
+import { textoDaSugestao, type PedidoDoSite } from "@/lib/pedidos/do-site";
+import { avisarQueOPedidoMudou } from "@/app/admin/(painel)/pedido/abrir";
 import { avisarQueAsContagensMudaram } from "../ContagensDoMenu";
 import { SeloDeTom } from "../Pecas";
 
@@ -32,6 +34,7 @@ export type Registrar = (a: {
   ref: string; fonte: string; tipo: string | null; ocorrencia: string | null; resultado: string; cliente: string | null; motivo: string | null;
 }) => Promise<RespostaDoContato>;
 export type Desfazer = (id: number) => Promise<{ ok: true } | { ok: false; erro: string }>;
+export type MarcarPedido = (numero: number) => Promise<{ ok: true } | { ok: false; erro: string }>;
 
 type FeitoAgora = { item: ItemDaLista; resultado: Resultado; id: number };
 
@@ -46,7 +49,7 @@ function hora(instante: string): string {
 }
 
 export function ListaDoDia({
-  dados, visto, mais, registrar, desfazer,
+  dados, visto, mais, registrar, desfazer, compras = [], marcarPedido,
 }: {
   dados: DadosDaListaDoDia;
   /** A lista aberta: o id de um vendedor ou "todos". */
@@ -54,6 +57,9 @@ export function ListaDoDia({
   mais: number;
   registrar: Registrar;
   desfazer: Desfazer;
+  /** Cartão 107: pedidos pagos sem vendedor de clientes que a pessoa chamou nos 30 dias antes. Só na lista dela. */
+  compras?: PedidoDoSite[];
+  marcarPedido?: MarcarPedido;
 }) {
   const router = useRouter();
   const [agora, setAgora] = useState<FeitoAgora[]>([]);
@@ -127,6 +133,8 @@ export function ListaDoDia({
           })}
         </nav>
       ) : null}
+
+      {compras.length > 0 && marcarPedido ? <ComprasDepois compras={compras} eu={dados.eu} marcarPedido={marcarPedido} /> : null}
 
       {filas.length === 0 ? (
         <p className="glass mt-5 rounded-[18px] p-5 text-sm text-muted">
@@ -355,5 +363,60 @@ function CartaoDaLista({
         {erro?.id === item.id ? <p className="mt-2 text-xs font-semibold text-[#b01919]">{erro.texto}</p> : null}
       </div>
     </li>
+  );
+}
+
+/**
+ * Cartão 107: quem a pessoa chamou e comprou no site depois, sem vendedor
+ * marcado. Um toque e o pedido entra no mês e no ranking dela. Nada é marcado
+ * sozinho: o contato só sugere.
+ */
+function ComprasDepois({ compras, eu, marcarPedido }: { compras: PedidoDoSite[]; eu: string | null; marcarPedido: MarcarPedido }) {
+  const [feitos, setFeitos] = useState<number[]>([]);
+  const [emCurso, setEmCurso] = useState<number | null>(null);
+  const [erro, setErro] = useState<{ numero: number; texto: string } | null>(null);
+  const abertas = compras.filter((p) => !feitos.includes(p.numero));
+  if (abertas.length === 0 && feitos.length === 0) return null;
+
+  const marcar = async (numero: number) => {
+    setEmCurso(numero);
+    setErro(null);
+    const r = await marcarPedido(numero).catch(() => ({ ok: false as const, erro: "Não deu para marcar agora." }));
+    setEmCurso(null);
+    if (!r.ok) return setErro({ numero, texto: r.erro });
+    setFeitos((l) => [...l, numero]);
+    avisarQueOPedidoMudou();
+  };
+
+  return (
+    <section className="glass mt-5 rounded-[18px] p-4 sm:p-5" aria-label="Compraram depois do seu contato">
+      <h2 className="font-display text-xl text-ink">Compraram depois do seu contato</h2>
+      <p className="mt-1 text-xs text-muted">Pedidos pagos no site, sem vendedor, de clientes que você chamou pela lista. Se a venda foi sua, marque.</p>
+      {feitos.length > 0 ? (
+        <p className="mt-2 text-xs font-semibold text-ink">
+          <Check size={13} className="mr-1 inline align-[-2px]" aria-hidden="true" />
+          {feitos.length === 1 ? "Um pedido marcado" : `${feitos.length} pedidos marcados`} como seu. Já conta no mês e no ranking.
+        </p>
+      ) : null}
+      <ul className="mt-3 space-y-2">
+        {abertas.map((p) => (
+          <li key={p.numero} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-[14px] border border-ink/10 bg-white/70 px-3.5 py-2.5">
+            <div className="min-w-0 text-xs text-muted">
+              <p className="text-sm font-semibold text-ink [overflow-wrap:anywhere]">
+                Pedido <span className="numeros">{p.numero}</span>, {p.cliente ?? "cliente sem nome"}
+              </p>
+              {p.sugerido ? <p className="mt-0.5">{textoDaSugestao(p.sugerido, eu)}</p> : null}
+            </div>
+            <button type="button" disabled={emCurso !== null} onClick={() => void marcar(p.numero)} className={`${botao} painel-aba-ativa`}>
+              {emCurso === p.numero ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <UserCheck size={14} aria-hidden="true" />} Fui eu que vendi
+            </button>
+            {erro?.numero === p.numero ? <p className="basis-full text-xs font-semibold text-[#b01919]">{erro.texto}</p> : null}
+          </li>
+        ))}
+      </ul>
+      <LinkRapido href="/admin/pedidos-do-site?filtro=meus_contatos" className="mt-3 inline-block text-xs font-semibold text-ink underline decoration-ink/20 underline-offset-4">
+        Ver todos em Pedidos do site
+      </LinkRapido>
+    </section>
   );
 }

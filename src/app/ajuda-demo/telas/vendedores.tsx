@@ -1,6 +1,7 @@
 import { TelaDeVendedores } from "@/app/admin/(painel)/vendedores/Tela";
 import type { ResumoPorFora } from "@/lib/vendas/por-fora";
 import type { Ranking } from "@/lib/vendas/ranking";
+import type { LinhaDoPlacar } from "@/lib/clientes/prospeccao";
 import type { Demo } from "../tipos";
 
 const atual: ResumoPorFora = {
@@ -25,10 +26,15 @@ const ranking: Ranking = {
   sem_vendedor: { pedidos: 12, valor: 18000 },
 };
 
+const placar: LinhaDoPlacar[] = [
+  { vendedorId: "a", vendedor: "Vendedor Exemplo", contatos: 60, clientes: 52, falei: 24, semResposta: 30, vendeu: 4, sairam: 2, compras: 5, comprasValor: 7500, comprasMarcadas: 3, comprasSemVendedor: 2 },
+  { vendedorId: "b", vendedor: "Vendedora Exemplo", contatos: 45, clientes: 40, falei: 20, semResposta: 22, vendeu: 2, sairam: 1, compras: 3, comprasValor: 4500, comprasMarcadas: 3, comprasSemVendedor: 0 },
+];
+
 const demo: Demo = {
   caminho: "/admin/vendedores",
   desenho: () => (
-    <TelaDeVendedores atual={atual} anterior={anterior} ranking={ranking} chave="mes" de="2026-11-01" ate="2026-11-19" comparacao="contra o mês passado" />
+    <TelaDeVendedores atual={atual} anterior={anterior} ranking={ranking} placar={placar} chave="mes" de="2026-11-01" ate="2026-11-19" comparacao="contra o mês passado" />
   ),
 };
 export default demo;

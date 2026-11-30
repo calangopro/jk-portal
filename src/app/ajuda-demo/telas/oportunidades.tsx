@@ -1,6 +1,7 @@
 import { TelaDeOportunidades } from "@/app/admin/(painel)/oportunidades/Tela";
 import { montarListaDoDia, type Candidato, type ContatoDeHoje, type Vendedor } from "@/lib/clientes/prospeccao";
 import type { DadosDaListaDoDia } from "@/lib/clientes/prospeccao-dados";
+import type { PedidoDoSite } from "@/lib/pedidos/do-site";
 import type { Demo } from "../tipos";
 
 /** A lista do dia (cartão 106) com nomes de exemplo. Dois vendedores; o nível "vendas" é o primeiro. */
@@ -62,6 +63,15 @@ function dados(diretoria: boolean): DadosDaListaDoDia {
   };
 }
 
+/** Cartão 107: quem o vendedor chamou e comprou no site depois, sem vendedor marcado. */
+const compras: PedidoDoSite[] = [
+  {
+    numero: 12079, dia: "2026-11-29", feitoEm: "2026-11-29T15:00:00Z", situacao: "pago", cliente: "Cliente Exemplo Oito", cidade: "Cidade Exemplo", uf: "SP",
+    pecas: ["Par de alianças de prata"], nPecas: 1, vendedor: null, soPorFora: false, meu: false, total: null,
+    sugerido: { id: "a", nome: "Vendedor Exemplo", em: "2026-11-27T20:00:00Z", resultado: "falei" },
+  },
+];
+
 const acao = async () => {
   "use server";
   return { ok: true as const, id: 99 };
@@ -77,6 +87,11 @@ const demo: Demo = {
         lista={dados(diretoria)}
         visto={diretoria ? "todos" : "a"}
         mais={0}
+        compras={diretoria ? [] : compras}
+        marcarPedido={async () => {
+          "use server";
+          return { ok: true as const };
+        }}
         registrar={acao}
         desfazer={async () => {
           "use server";

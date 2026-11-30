@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { HandCoins, RotateCcw, Store, Trophy, TriangleAlert } from "lucide-react";
+import { HandCoins, PhoneCall, RotateCcw, Store, Trophy, TriangleAlert } from "lucide-react";
+import { PRAZO_DA_ATRIBUICAO, taxaDeConversa, type LinhaDoPlacar } from "@/lib/clientes/prospeccao";
 import { NOME_DA_FORMA, type ResumoPorFora } from "@/lib/vendas/por-fora";
 import { diaCurto, type ChaveDePeriodo } from "@/lib/vendas/periodo";
 import type { LinhaDoRanking, Ranking } from "@/lib/vendas/ranking";
@@ -35,11 +36,13 @@ function soPorFora(atual: ResumoPorFora | null): LinhaDoRanking[] {
 const vendasEmPalavra = (n: number, um: string, muitos: string) => `${n} ${n === 1 ? um : muitos}`;
 
 export function TelaDeVendedores({
-  atual, anterior, ranking, chave, de, ate, comparacao,
+  atual, anterior, ranking, placar = null, chave, de, ate, comparacao,
 }: {
   atual: ResumoPorFora | null;
   anterior: ResumoPorFora | null;
   ranking: Ranking | null;
+  /** Cartão 107: contatos da lista do dia e as compras que vieram depois. */
+  placar?: LinhaDoPlacar[] | null;
   chave: ChaveDePeriodo;
   de: string;
   ate: string;
@@ -191,6 +194,8 @@ export function TelaDeVendedores({
             )}
           </section>
 
+          <Placar placar={placar} />
+
           {aConferir.length > 0 ? (
             <section className="glass mt-6 rounded-[18px] border-l-4 p-5" style={{ borderLeftColor: "#b45309" }} aria-label="Vendas para conferir">
               <p className="flex items-center gap-1.5 text-[0.68rem] font-bold uppercase tracking-wider" style={{ color: "#b45309" }}>
@@ -213,5 +218,82 @@ export function TelaDeVendedores({
         </>
       )}
     </div>
+  );
+}
+
+/**
+ * O placar da lista do dia (cartão 107): quantos contatos cada pessoa fez,
+ * quantos viraram conversa e quantos clientes compraram no site depois do
+ * contato. "Compraram depois" é sugestão, não venda marcada: a coluna do lado
+ * diz quantas dessas já estão no nome da pessoa.
+ */
+function Placar({ placar }: { placar: LinhaDoPlacar[] | null }) {
+  const pct = (x: number | null) => (x === null ? "·" : `${Math.round(x * 100)}%`);
+  return (
+    <section className="glass mt-6 rounded-[18px] p-5" aria-label="Placar da lista do dia">
+      <p className="eyebrow flex items-center gap-1.5">
+        <PhoneCall size={13} aria-hidden="true" /> Placar da lista do dia
+      </p>
+      <p className="mt-1 max-w-3xl text-xs text-muted">
+        Contatos registrados em{" "}
+        <Link href="/admin/oportunidades" className="font-semibold text-brand-nav hover:underline">Oportunidades</Link> e os pedidos pagos no site de
+        clientes chamados até {PRAZO_DA_ATRIBUICAO} dias antes. A compra depois do contato é sugestão: quem marca a venda é o vendedor, em Pedidos do
+        site, ou a gerência.
+      </p>
+      {placar === null ? (
+        <p className="mt-3 text-sm text-muted">Não deu para ler o placar agora.</p>
+      ) : placar.length === 0 ? (
+        <p className="mt-3 text-sm text-muted">Nenhum contato registrado pela lista do dia neste período.</p>
+      ) : (
+        <>
+          <ul className="mt-3 grid grid-cols-1 gap-3 sm:hidden">
+            {placar.map((l) => (
+              <li key={l.vendedorId} className="min-w-0 rounded-[14px] border border-border/70 bg-white p-3 text-xs text-muted">
+                <p className="text-sm font-semibold text-ink">{l.vendedor}</p>
+                <p className="mt-1.5">
+                  <span className="numeros text-ink">{l.contatos}</span> contatos, <span className="numeros text-ink">{pct(taxaDeConversa(l))}</span> com conversa,{" "}
+                  <span className="numeros text-ink">{l.semResposta}</span> sem resposta
+                </p>
+                <p className="mt-1">
+                  Compraram depois: <span className="numeros text-ink">{l.compras}</span>
+                  {l.compras > 0 ? ` (${reais(l.comprasValor)}), ${l.comprasMarcadas} já marcadas` : ""}
+                </p>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-3 hidden overflow-x-auto sm:block">
+            <table className="w-full border-collapse">
+              <thead>
+                <tr className="border-b border-border text-left text-[0.68rem] uppercase tracking-wider text-muted">
+                  <th scope="col" className="py-2 pr-4 font-semibold">Vendedor</th>
+                  <th scope="col" className="py-2 pr-4 text-right font-semibold">Contatos</th>
+                  <th scope="col" className="py-2 pr-4 text-right font-semibold">Com conversa</th>
+                  <th scope="col" className="py-2 pr-4 text-right font-semibold">Sem resposta</th>
+                  <th scope="col" className="py-2 pr-4 text-right font-semibold">Compraram depois</th>
+                  <th scope="col" className="py-2 text-right font-semibold">Já marcadas</th>
+                </tr>
+              </thead>
+              <tbody>
+                {placar.map((l) => (
+                  <tr key={l.vendedorId} className="border-b border-border/50 last:border-0 text-sm">
+                    <td className="py-3 pr-4 font-semibold text-ink">{l.vendedor}</td>
+                    <td className="numeros py-3 pr-4 text-right text-ink">{l.contatos}</td>
+                    <td className="numeros py-3 pr-4 text-right text-muted">{pct(taxaDeConversa(l))}</td>
+                    <td className="numeros py-3 pr-4 text-right text-muted">{l.semResposta}</td>
+                    <td className="numeros py-3 pr-4 text-right text-ink">
+                      {l.compras}
+                      {l.compras > 0 ? <span className="block text-xs text-muted">{reais(l.comprasValor)}</span> : null}
+                    </td>
+                    <td className="numeros py-3 text-right text-muted">
+                      {l.compras > 0 ? `${l.comprasMarcadas} de ${l.compras}` : "·"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </section>
   );
 }

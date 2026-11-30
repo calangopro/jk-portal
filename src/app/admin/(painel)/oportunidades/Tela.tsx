@@ -7,7 +7,8 @@ import type { DadosDaListaDoDia } from "@/lib/clientes/prospeccao-dados";
 import { Cartao } from "../Pecas";
 import type { Marcar } from "../clientes/CartaoDaOportunidade";
 import { ListaDeOportunidades } from "./ListaDeOportunidades";
-import { ListaDoDia, type Desfazer, type Registrar } from "./ListaDoDia";
+import type { PedidoDoSite } from "@/lib/pedidos/do-site";
+import { ListaDoDia, type Desfazer, type MarcarPedido, type Registrar } from "./ListaDoDia";
 
 /**
  * As oportunidades de venda, só o desenho. A leitura fica em `page.tsx`, para
@@ -19,7 +20,16 @@ import { ListaDoDia, type Desfazer, type Registrar } from "./ListaDoDia";
  */
 type Props =
   | { aba: "datas"; dados: Dados | null; dias: number; marcar: Marcar }
-  | { aba: "lista"; lista: DadosDaListaDoDia | null; visto: string; mais: number; registrar: Registrar; desfazer: Desfazer };
+  | {
+      aba: "lista";
+      lista: DadosDaListaDoDia | null;
+      visto: string;
+      mais: number;
+      registrar: Registrar;
+      desfazer: Desfazer;
+      compras?: PedidoDoSite[];
+      marcarPedido?: MarcarPedido;
+    };
 
 export function TelaDeOportunidades(props: Props) {
   return (
@@ -55,7 +65,7 @@ export function TelaDeOportunidades(props: Props) {
   );
 }
 
-function AbaDaLista({ lista, visto, mais, registrar, desfazer }: Extract<Props, { aba: "lista" }>) {
+function AbaDaLista({ lista, visto, mais, registrar, desfazer, compras, marcarPedido }: Extract<Props, { aba: "lista" }>) {
   return (
     <>
       {lista === null ? (
@@ -63,7 +73,7 @@ function AbaDaLista({ lista, visto, mais, registrar, desfazer }: Extract<Props, 
           <span className="font-semibold text-ink">Não deu para montar a lista agora.</span> Recarregue a página em alguns segundos.
         </p>
       ) : (
-        <ListaDoDia dados={lista} visto={visto} mais={mais} registrar={registrar} desfazer={desfazer} />
+        <ListaDoDia dados={lista} visto={visto} mais={mais} registrar={registrar} desfazer={desfazer} compras={compras} marcarPedido={marcarPedido} />
       )}
 
       <section className="mt-9 max-w-3xl text-[0.72rem] leading-relaxed text-muted" aria-label="Como a lista do dia é feita">
