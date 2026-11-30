@@ -601,6 +601,23 @@ console.log("\n103. Ouro9k, pedra do solitário, margem no praticado e uma taxa 
   confere("com poucas vendas lidas, vale a taxa gravada", poucas.efetivos.taxa === 0.0232 && poucas.efetivos.tarifaFixa === 0.99 && poucas.origens.taxa === "margem");
 }
 
+console.log("\n130. Custo do anel solitário pelo nome (tabela da fábrica)");
+{
+  const R: RegrasDeCusto = { ...lerRegras({ brinde: 20, caixinha: 17, solitarioLarguraMm: 2, solitarioPedra: 1, gramasPorMm: { prata_950: { alianca: 0.8 } }, solitarioPorNome: { Forever: 35, "Mônaco": 40, roma: 25, munique: 30, lixo: "x" } }) };
+  confere("tabela: chave sem acento e valor inválido fora", R.solitarioPorNome.monaco === 40 && R.solitarioPorNome.forever === 35 && !("lixo" in R.solitarioPorNome), JSON.stringify(R.solitarioPorNome));
+  const Q: Parametros = { ...P, cotacaoPrata: 15, prataGramasPorMm: null, prataResto: null, regras: R, fabricaPorPeca: 30 };
+  const brinde = custoDoProduto(null, new Map(), Q, "Par de Alianças de Namoro Grace em Prata 950 2mm + Anel Solitário Brinde");
+  const forever = custoDoProduto(null, new Map(), Q, "Par de Alianças de Namoro Grace em Prata 950 2mm + Anel Solitário Forever");
+  confere("par com Forever: R$ 35 da tabela no lugar dos R$ 20 do brinde", perto(forever.valor! - brinde.valor!, 15, 0.01) && (forever.detalhe ?? "").includes("custo da fábrica"), `${brinde.valor} ${forever.valor} ${forever.detalhe}`);
+  const escolha = custoDoProduto(null, new Map(), Q, "Par de Alianças de Namoro Grace em Prata 950 2mm + Anel Solitário Brinde", null, lerOpcoesDoItem("Escolha seu Anel: 8. Anel Mônaco<br />"));
+  confere("escolha Mônaco no pedido: R$ 40 da tabela", perto(escolha.valor! - brinde.valor!, 20, 0.01), `${escolha.valor}`);
+  const sozinho = custoDoProduto(null, new Map(), Q, "Anel Solitário de Prata - Modelo Roma");
+  confere("solitário de prata vendido sozinho custa a tabela", sozinho.valor === 25 && sozinho.falta === null, JSON.stringify(sozinho));
+  confere("solitário de ouro não usa a tabela da prata", custoDoProduto(null, new Map(), Q, "Anel Solitário de Ouro 18k - Modelo Roma").valor !== 25);
+  const fora = custoDoProduto(null, new Map(), Q, "Par de Alianças de Namoro Grace em Prata 950 2mm + Anel Solitário Queen");
+  confere("nome fora da tabela segue a conta de antes", (fora.detalhe ?? "").includes("solitário Queen") && !(fora.detalhe ?? "").includes("custo da fábrica"), fora.detalhe ?? "");
+}
+
 if (falhas) {
   console.error(`\n${falhas} falha(s).`);
   process.exit(1);
