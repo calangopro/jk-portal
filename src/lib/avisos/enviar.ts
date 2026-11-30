@@ -7,6 +7,7 @@ import { BASE_PATH } from "@/lib/seo/base-path";
 import { avisosDoSistema, lerParaAvisar } from "@/lib/time/chat";
 import { avisoDoSuporte, lerSuporteParaAvisar } from "@/lib/suporte/casos";
 import { chaveDaManha,
+  AVISAM_COM_O_PAINEL_A_VISTA,
   aplicarTeto,
   avisoDaKommo,
   avisoDoPedidoTravado,
@@ -157,7 +158,7 @@ export async function rodadaDoPush(db: SupabaseClient): Promise<{ pessoas: numbe
       ];
       // Com o painel à vista, a tela já mostra o chat, o suporte e a Kommo, e o push desses fica de fora. O pedido
       // travado avisa mesmo assim (cartão 113): nenhuma tela mostra na hora que ele travou.
-      const valem = p.a_vista === true ? todos.filter((a) => a.categoria === "pedidos") : todos;
+      const valem = p.a_vista === true ? todos.filter((a) => AVISAM_COM_O_PAINEL_A_VISTA.includes(a.categoria)) : todos;
       const noTeto = aplicarTeto(valem, Number(p.no_minuto) || 0);
       if (noTeto.length === 0) return;
       avisados += noTeto.length;

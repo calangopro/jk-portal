@@ -28,6 +28,25 @@ export const NOME_DA_CATEGORIA: Record<Categoria, string> = {
   pedidos: "Pedido alto travado no cartão",
 };
 
+/** Como cada categoria é dita numa frase ("avisam de mensagem do time e de caso de suporte"). */
+const NA_FRASE: Record<Categoria, string> = {
+  chat: "mensagem do time",
+  suporte: "caso de suporte",
+  kommo: "cliente esperando na Kommo",
+  manha: "resumo da manhã",
+  pedidos: "pedido alto travado no cartão",
+};
+
+/** "de mensagem do time, de caso de suporte e de pedido alto travado no cartão": a frase das telas de ligar. */
+export function oQueAvisaEmFrase(categorias: readonly Categoria[]): string {
+  const partes = CATEGORIAS.filter((c) => categorias.includes(c)).map((c) => `de ${NA_FRASE[c]}`);
+  if (partes.length <= 1) return partes[0] ?? `de ${NA_FRASE.chat}`;
+  return `${partes.slice(0, -1).join(", ")} e ${partes[partes.length - 1]}`;
+}
+
+/** As categorias que avisam mesmo com o painel à vista: nenhuma tela mostra na hora o pedido que travou (cartão 113). */
+export const AVISAM_COM_O_PAINEL_A_VISTA: readonly Categoria[] = ["pedidos"];
+
 /** O aviso pronto, antes de ir ao aparelho. `url` é o caminho do painel SEM o prefixo `/guias`, ou um endereço completo (a Kommo). */
 export type Aviso = {
   categoria: Categoria;

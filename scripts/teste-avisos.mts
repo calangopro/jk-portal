@@ -6,7 +6,9 @@
  * As entradas são INVENTADAS, só com a forma das de verdade.
  */
 import {
+  AVISAM_COM_O_PAINEL_A_VISTA,
   NOME_DA_CATEGORIA,
+  oQueAvisaEmFrase,
   TETO_POR_MINUTO,
   URL_DA_RECUPERACAO,
   avisoDoPedidoTravado,
@@ -97,6 +99,12 @@ console.log("\nPedido alto travado (cartão 113)");
   confere("mensagem sem travessão", ![m, mensagemDeRecuperacao({ pedido: 1, cliente: null, pagamento: null, aguardando: false })].some((t) => /[—–]/.test(t)));
   confere("endereço do WhatsApp leva o texto codificado", whatsappComMensagem("5511999999999", "Oi, tudo?") === "https://wa.me/5511999999999?text=Oi%2C%20tudo%3F");
 }
+
+console.log("\nA frase das telas de ligar");
+confere("uma categoria só", oQueAvisaEmFrase(["chat"]) === "de mensagem do time");
+confere("várias, com vírgula e o último com e", oQueAvisaEmFrase(["chat", "suporte", "pedidos"]) === "de mensagem do time, de caso de suporte e de pedido alto travado no cartão");
+confere("a ordem é a das categorias, não a da lista", oQueAvisaEmFrase(["pedidos", "chat"]) === "de mensagem do time e de pedido alto travado no cartão");
+confere("só o pedido travado avisa com o painel à vista", AVISAM_COM_O_PAINEL_A_VISTA.join() === "pedidos");
 
 console.log("\nTeto por minuto");
 const av = (n: number, categoria: Aviso["categoria"] = "chat"): Aviso => ({ categoria, marca: `m${n}`, titulo: `t${n}`, corpo: "c", url: "/admin/chat" });
