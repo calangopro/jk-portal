@@ -84,10 +84,12 @@ export type PedidoDoSite = {
   /** Só no pedido que é da pessoa, ou para quem vê o faturamento. */
   total: number | null;
   /**
-   * Cartões 107 e 121: quem deu a última assistência a este cliente nos 30
-   * dias antes do pedido (conversa pela lista do dia ou atendimento na Kommo;
-   * chamada sem resposta não conta). Só vem em pedido sem vendedor, e é
-   * sugestão: quem marca é gente. A venda é de quem vendeu, não de quem chamou.
+   * Cartões 107, 121 e 124: quem deu a última assistência a este cliente nos
+   * 30 dias antes do pedido: conversa pela lista do dia ou a última mensagem
+   * que a pessoa mandou ao cliente na Kommo (mensagem de robô e chamada sem
+   * resposta não contam; o responsável do negócio não conta, porque quem o
+   * põe são os robôs da Kommo). Só vem em pedido sem vendedor, e é sugestão:
+   * quem marca é gente. A venda é de quem vendeu, não de quem chamou.
    */
   sugerido: { id: string; nome: string | null; em: string; resultado: string } | null;
 };
@@ -145,7 +147,7 @@ function lerSugerido(v: unknown): PedidoDoSite["sugerido"] {
   return { id: s.id, nome: texto(s.nome), em: texto(s.em) as string, resultado: texto(s.resultado) ?? "falei" };
 }
 
-const COMO_FOI: Record<string, string> = { falei: "conversou pela lista do dia", vendeu: "marcou venda na lista do dia", kommo: "atendeu na Kommo" };
+const COMO_FOI: Record<string, string> = { falei: "conversou pela lista do dia", vendeu: "marcou venda na lista do dia", kommo: "mandou a última mensagem na Kommo" };
 
 /**
  * A frase da sugestão: "Você deu a última assistência a este cliente antes da

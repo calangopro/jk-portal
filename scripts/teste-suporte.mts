@@ -243,7 +243,7 @@ console.log("\nOs pedidos do site (0105)");
   confere("lê a sugestão e descarta a sem id", s1?.sugerido?.id === "u1" && s3?.sugerido === null);
   // Cartão 121: a venda é de quem deu a última assistência (conversa pela lista ou atendimento na Kommo), não de quem só chamou.
   confere("a sugestão para a própria pessoa", s1?.sugerido ? textoDaSugestao(s1.sugerido, "u1") === "Você deu a última assistência a este cliente antes da compra, em 27/11 (conversou pela lista do dia)." : false, s1?.sugerido ? textoDaSugestao(s1.sugerido, "u1") : "");
-  confere("a sugestão de outra pessoa diz o primeiro nome e o atendimento na Kommo", s2?.sugerido ? textoDaSugestao(s2.sugerido, "u1") === "Ana deu a última assistência a este cliente antes da compra, em 20/11 (atendeu na Kommo)." : false, s2?.sugerido ? textoDaSugestao(s2.sugerido, "u1") : "");
+  confere("a sugestão de outra pessoa diz o primeiro nome e o atendimento na Kommo", s2?.sugerido ? textoDaSugestao(s2.sugerido, "u1") === "Ana deu a última assistência a este cliente antes da compra, em 20/11 (mandou a última mensagem na Kommo)." : false, s2?.sugerido ? textoDaSugestao(s2.sugerido, "u1") : "");
   confere("o filtro de quem chamou pela lista existe", lerFiltro("meus_contatos") === "meus_contatos");
   const item = SETORES.flatMap((s) => s.itens).find((i) => i.href === "/admin/pedidos-do-site");
   confere("a tela está no menu do vendedor, com a área de quem lança venda", item?.area === "lancar_venda" && setoresDe(["consulta", "lancar_venda", "recuperacao", "time"]).some((s) => s.itens.some((i) => i.href === "/admin/pedidos-do-site")));
