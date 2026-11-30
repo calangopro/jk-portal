@@ -6,7 +6,12 @@
  * As entradas são INVENTADAS, só com a forma das de verdade.
  */
 import {
+  NOME_DA_CATEGORIA,
   TETO_POR_MINUTO,
+  URL_DA_RECUPERACAO,
+  avisoDoPedidoTravado,
+  chaveDoPedido,
+  lerPedidosTravados,
   aparelhoDoNavegador,
   aplicarTeto,
   avisoDaKommo,
@@ -26,6 +31,7 @@ import {
 } from "../src/lib/avisos/push.ts";
 import { avisosDoSistema, lerParaAvisar } from "../src/lib/time/chat.ts";
 import { avisoDoSuporte } from "../src/lib/suporte/casos.ts";
+import { mensagemDeRecuperacao, whatsappComMensagem } from "../src/lib/vendas/recuperacao-texto.ts";
 
 let falhas = 0;
 function confere(nome: string, ok: boolean, detalhe = "") {
@@ -66,6 +72,32 @@ confere("chat: endereço do toque abre a sala e a mensagem", urlDoChat("vendas",
 const sup = avisoDoSuporte({ id: 5, tipo: "novo", assunto: "pedra", urgente: true, quem: "Thiago Souza" });
 confere("suporte: sem dado de cliente, com o caso", sup.corpo.includes("Caso 5") && !/\d{8,}/.test(sup.corpo));
 
+console.log("\nPedido alto travado (cartão 113)");
+{
+  const lidos = lerPedidosTravados([
+    { pedido: 12035, desde: "2026-11-27T21:00:20Z", tentativas: 2 },
+    { pedido: "x", desde: "2026-11-27T21:00:20Z" },
+    { pedido: 12041 },
+    { pedido: 12043, desde: "2026-11-28T00:10:57Z" },
+  ]);
+  confere("lê só o que tem número e data, tentativas no mínimo 1", lidos.length === 2 && lidos[1].tentativas === 1);
+  const agora = Date.parse("2026-11-27T22:15:20Z");
+  const a = avisoDoPedidoTravado(lidos[0], agora);
+  confere("aviso diz o pedido, o tempo e as tentativas", a.corpo === "Pedido 12035 sem pagamento há 1 hora, depois de 2 tentativas. Chame o cliente pela fila de recuperação.");
+  confere("aviso sem valor em reais e sem telefone", !/R\$|\d{8,}/.test(a.titulo + a.corpo));
+  confere("o toque abre a fila de recuperação", a.url === URL_DA_RECUPERACAO && destinoDoToque(a.url).tipo === "caminho");
+  confere("uma chave por pedido", chaveDoPedido(12035) === "pedido:12035");
+  confere("categoria nova tem nome", NOME_DA_CATEGORIA.pedidos === "Pedido alto travado no cartão");
+  const so = aplicarTeto([a, { ...a, marca: "jk-pedido-2" }, { ...a, marca: "jk-pedido-3" }, { ...a, marca: "jk-pedido-4" }, { ...a, marca: "jk-pedido-5" }], 0);
+  confere("resumo só de pedidos leva à fila de recuperação", so[so.length - 1].url === URL_DA_RECUPERACAO);
+  const m = mensagemDeRecuperacao({ pedido: 12035, cliente: "MARIA DA SILVA", pagamento: "Cartão de Crédito - Appmax", aguardando: false });
+  confere("mensagem do cartão oferece Pix ou link", m.startsWith("Oi, Maria! Aqui é da JK Alianças.") && m.includes("Pix ou eu te mando um link de pagamento"));
+  confere("mensagem sem nome legível não inventa nome", mensagemDeRecuperacao({ pedido: 1, cliente: "  ", pagamento: "Pix - Appmax", aguardando: true }).startsWith("Oi! Aqui é da JK Alianças."));
+  confere("mensagem do boleto oferece Pix ou cartão", mensagemDeRecuperacao({ pedido: 1, cliente: "Ana", pagamento: "Boleto - Appmax", aguardando: false }).includes("Pix ou no cartão"));
+  confere("mensagem sem travessão", ![m, mensagemDeRecuperacao({ pedido: 1, cliente: null, pagamento: null, aguardando: false })].some((t) => /[—–]/.test(t)));
+  confere("endereço do WhatsApp leva o texto codificado", whatsappComMensagem("5511999999999", "Oi, tudo?") === "https://wa.me/5511999999999?text=Oi%2C%20tudo%3F");
+}
+
 console.log("\nTeto por minuto");
 const av = (n: number, categoria: Aviso["categoria"] = "chat"): Aviso => ({ categoria, marca: `m${n}`, titulo: `t${n}`, corpo: "c", url: "/admin/chat" });
 const seis = [1, 2, 3, 4, 5, 6].map((n) => av(n));
@@ -83,7 +115,7 @@ const tres = [av(1, "chat"), av(2, "suporte"), av(3, "kommo")];
 confere("só o que escolheu", paraOAparelho(tres, ["chat", "kommo"]).map((a) => a.categoria).join() === "chat,kommo");
 confere("nada escolhido, nada recebe", paraOAparelho(tres, []).length === 0);
 confere("categorias desconhecidas caem fora", lerCategorias(["chat", "spam"]).join() === "chat");
-confere("sem lista, todas (com o resumo da manhã, cartão 110)", lerCategorias(null).length === 4 && lerCategorias(null).includes("manha"));
+confere("sem lista, todas (com o resumo da manhã e o pedido travado, cartões 110 e 113)", lerCategorias(null).length === 5 && lerCategorias(null).includes("manha") && lerCategorias(null).includes("pedidos"));
 
 console.log("\nCarga para o service worker");
 const carga = cargaDoPush({ ...av(1), corpo: "x".repeat(500), url: "/admin/chat?sala=geral&m=1" }, "/guias");

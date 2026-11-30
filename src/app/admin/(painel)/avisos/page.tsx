@@ -10,9 +10,9 @@ export const metadata = { title: "Avisos no celular" };
  * aparelho, escolher o que avisa, mandar um teste e desligar aparelhos
  * esquecidos. Toda pessoa ativa (área `time`).
  *
- * O suporte e a Kommo só aparecem para quem recebe esses avisos: são as
- * mesmas áreas das funções do banco (`suporte_para_avisar` e a régua da
- * Kommo em `push_pendentes`, 0190).
+ * O suporte, a Kommo, o resumo da manhã e o pedido travado só aparecem para
+ * quem recebe esses avisos: são as mesmas áreas das funções do banco
+ * (`suporte_para_avisar` e as réguas de `push_pendentes`, 0190 a 0242).
  */
 export default async function AvisosPage() {
   const perfil = await requireArea("time");
@@ -21,6 +21,8 @@ export default async function AvisosPage() {
   if (a.includes("lancar_venda") || a.includes("suporte")) categorias.push("suporte");
   if (a.includes("lancar_venda") || a.includes("vendas") || ehAdmin(perfil.role)) categorias.push("kommo");
   if (ehAdmin(perfil.role)) categorias.push("manha");
+  // Cartão 113: a mesma área de `push_pendentes().pedidos` (0242).
+  if (a.includes("recuperacao")) categorias.push("pedidos");
 
   return (
     <div className="mx-auto max-w-2xl space-y-5">
@@ -41,6 +43,12 @@ export default async function AvisosPage() {
           <li>Vale para cada aparelho: ligue no celular e no computador que você usa.</li>
           <li>A tela bloqueada é lida por quem estiver perto, então o aviso mostra só quem escreveu e o começo do texto. Nada de telefone, valor ou nome de cliente.</li>
           <li>Conversa animada vira um aviso só: no máximo quatro por minuto.</li>
+          {categorias.includes("pedidos") ? (
+            <li>
+              Pedido alto travado no cartão avisa meia hora depois da última tentativa, das 8h às 22h, mesmo com o painel aberto, e o toque abre a fila de
+              recuperação. Vai a todo mundo que atende a fila: quem chamar primeiro marca Estou falando com a pessoa.
+            </li>
+          ) : null}
         </ul>
       </section>
     </div>

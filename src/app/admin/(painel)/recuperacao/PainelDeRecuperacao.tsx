@@ -11,6 +11,7 @@ import {
   type FilaDeRecuperacao,
   type Janela,
 } from "@/lib/vendas/recuperacao";
+import { mensagemDeRecuperacao, whatsappComMensagem } from "@/lib/vendas/recuperacao-texto";
 import { Cartao, Dinheiro, haQuantoTempo, reais } from "../vendas/PainelDeVendas";
 import { BotaoDeAcao } from "./BotaoDeAcao";
 
@@ -76,8 +77,9 @@ function Contatos({ c, comFicha }: { c: Caso; comFicha: boolean }) {
   return (
     <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
       <span className="numeros text-xs text-ink">{legivel(c.telefone)}</span>
-      <a href={`https://wa.me/${c.telefone}`} target="_blank" rel="noreferrer" className={ligacao}>
-        <MessageCircle size={13} aria-hidden /> Abrir no WhatsApp
+      {/* Cartão 113: abre com a primeira mensagem já escrita, pelo que travou. O vendedor confere e manda. */}
+      <a href={whatsappComMensagem(c.telefone, mensagemDeRecuperacao(c))} target="_blank" rel="noreferrer" className={ligacao}>
+        <MessageCircle size={13} aria-hidden /> Chamar no WhatsApp
       </a>
       <a
         // Os oito últimos dígitos acham o contato em qualquer formato gravado na Kommo.

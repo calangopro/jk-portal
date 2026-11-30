@@ -11,11 +11,12 @@
  * NUNCA DADO DE CLIENTE NO AVISO. A tela bloqueada do celular é lida por quem
  * estiver perto: nada de telefone, valor ou nome de cliente. O chat já vem
  * assim do banco (quem escreveu e o começo do texto do time); o suporte já
- * vinha sem cliente (0102); a Kommo sai só com funil e etapa.
+ * vinha sem cliente (0102); a Kommo sai só com funil e etapa; o pedido travado
+ * (cartão 113) sai só com o número, o tempo e as tentativas.
  */
 
-export type Categoria = "chat" | "suporte" | "kommo" | "manha";
-export const CATEGORIAS: readonly Categoria[] = ["chat", "suporte", "kommo", "manha"];
+export type Categoria = "chat" | "suporte" | "kommo" | "manha" | "pedidos";
+export const CATEGORIAS: readonly Categoria[] = ["chat", "suporte", "kommo", "manha", "pedidos"];
 
 export const NOME_DA_CATEGORIA: Record<Categoria, string> = {
   chat: "Chat do time",
@@ -23,6 +24,8 @@ export const NOME_DA_CATEGORIA: Record<Categoria, string> = {
   kommo: "Cliente esperando na Kommo",
   // Cartão 110: só a diretoria recebe.
   manha: "Resumo da manhã",
+  // Cartão 113: quem tem a área `recuperacao`.
+  pedidos: "Pedido alto travado no cartão",
 };
 
 /** O aviso pronto, antes de ir ao aparelho. `url` é o caminho do painel SEM o prefixo `/guias`, ou um endereço completo (a Kommo). */
@@ -45,6 +48,8 @@ export const chaveDoChat = (mensagem: number) => `chat:${mensagem}`;
 export const chaveDoSuporte = (caso: number, tipo: string) => `suporte:${caso}:${tipo}`;
 /** Cartão 110: um resumo por dia contado. */
 export const chaveDaManha = (dia: string) => `manha:${dia}`;
+/** Cartão 113: um aviso por cliente por dia, com o número da primeira tentativa (o banco agrupa). */
+export const chaveDoPedido = (pedido: number) => `pedido:${pedido}`;
 /** O negócio que volta a esperar outro dia é outro evento: a data em que começou a esperar entra na chave. */
 export const chaveDaKommo = (k: NegocioParaAvisar) => `kommo:${k.id}:${k.motivo}:${Date.parse(k.desde) || 0}`;
 
@@ -102,6 +107,43 @@ export function avisoDaKommo(k: NegocioParaAvisar, agora: number): Aviso {
   };
 }
 
+// ------------------------------------------------------------------ pedido travado (cartão 113)
+
+/** O que o banco devolve em `push_pendentes().pedidos` (0242): só o número, desde quando e quantas tentativas. */
+export type PedidoTravado = { pedido: number; desde: string; tentativas: number };
+
+export function lerPedidosTravados(v: unknown): PedidoTravado[] {
+  return (Array.isArray(v) ? v : [])
+    .map(objeto)
+    .map((p): PedidoTravado | null => {
+      if (!p) return null;
+      const pedido = Number(p.pedido);
+      const desde = textoOuNulo(p.desde);
+      const tentativas = Math.max(1, Math.floor(Number(p.tentativas) || 1));
+      if (!Number.isSafeInteger(pedido) || pedido <= 0 || !desde) return null;
+      return { pedido, desde, tentativas };
+    })
+    .filter((p): p is PedidoTravado => p !== null);
+}
+
+export const URL_DA_RECUPERACAO = "/admin/recuperacao";
+
+/**
+ * O aviso do pedido alto que travou no cartão. Só o número do pedido, há
+ * quanto tempo e quantas tentativas: o valor e o nome do cliente ficam na fila
+ * de recuperação, que é para onde o toque leva.
+ */
+export function avisoDoPedidoTravado(p: PedidoTravado, agora: number): Aviso {
+  const espera = esperaEmPalavras(p.desde, agora);
+  return {
+    categoria: "pedidos",
+    marca: `jk-pedido-${p.pedido}`,
+    titulo: "Pedido alto travado no cartão",
+    corpo: `Pedido ${p.pedido} sem pagamento há ${espera}${p.tentativas > 1 ? `, depois de ${p.tentativas} tentativas` : ""}. Chame o cliente pela fila de recuperação.`,
+    url: URL_DA_RECUPERACAO,
+  };
+}
+
 // ------------------------------------------------------------------ endereços
 
 export const urlDoChat = (sala: string, mensagem: number) => `/admin/chat?sala=${encodeURIComponent(sala)}&m=${mensagem}`;
@@ -155,7 +197,14 @@ export function aplicarTeto(avisos: readonly Aviso[], jaNoMinuto: number, teto =
       marca: "jk-resumo",
       titulo: `Mais ${resto} avisos no painel`,
       corpo: `De ${cats.map((c) => NOME_DA_CATEGORIA[c].toLowerCase()).join(" e ")}. Abra o painel para ver tudo.`,
-      url: cats.length === 1 && cats[0] === "suporte" ? "/admin/suporte" : cats.length === 1 && cats[0] === "chat" ? "/admin/chat" : "/admin/hoje",
+      url:
+        cats.length === 1 && cats[0] === "suporte"
+          ? "/admin/suporte"
+          : cats.length === 1 && cats[0] === "chat"
+            ? "/admin/chat"
+            : cats.length === 1 && cats[0] === "pedidos"
+              ? URL_DA_RECUPERACAO
+              : "/admin/hoje",
     },
   ];
 }

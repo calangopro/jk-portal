@@ -9,6 +9,9 @@ import { avisoDoSuporte, lerSuporteParaAvisar } from "@/lib/suporte/casos";
 import { chaveDaManha,
   aplicarTeto,
   avisoDaKommo,
+  avisoDoPedidoTravado,
+  chaveDoPedido,
+  lerPedidosTravados,
   cargaDoPush,
   chaveDaKommo,
   chaveDoChat,
@@ -97,6 +100,7 @@ async function mandar(db: SupabaseClient, chaves: Chaves, ap: Aparelho, avisos: 
  * aparelho ligado, reserva as chaves (o que outra rodada já reservou não sai
  * de novo), corta no teto do minuto e manda. Quem está com o painel à vista
  * tem os eventos marcados como avisados sem receber push: a tela já mostra.
+ * A exceção é o pedido alto travado (cartão 113), que nenhuma tela mostra na hora.
  */
 export async function rodadaDoPush(db: SupabaseClient): Promise<{ pessoas: number; avisos: number; mortos: number; falhas: number; detalhe: string }> {
   const chaves = await chavesDoPush(db);
@@ -116,6 +120,7 @@ export async function rodadaDoPush(db: SupabaseClient): Promise<{ pessoas: numbe
       const chat = lerParaAvisar(p.chat);
       const suporte = lerSuporteParaAvisar(p.suporte);
       const kommo = lerNegocios(p.kommo);
+      const pedidos = lerPedidosTravados(p.pedidos);
       const agora = typeof p.agora === "string" ? p.agora : new Date().toISOString();
 
       const chavesPropostas = [
@@ -123,6 +128,7 @@ export async function rodadaDoPush(db: SupabaseClient): Promise<{ pessoas: numbe
         ...suporte.casos.map((c) => chaveDoSuporte(c.id, c.tipo)),
         ...kommo.map(chaveDaKommo),
         ...(manha && p.manha === true ? [chaveDaManha(manha.dia)] : []),
+        ...pedidos.map((x) => chaveDoPedido(x.pedido)),
       ];
       const { data: novas, error: e2 } = await db.rpc("push_reservar", {
         p_pessoa: pessoa,
@@ -133,10 +139,10 @@ export async function rodadaDoPush(db: SupabaseClient): Promise<{ pessoas: numbe
       });
       if (e2) throw new Error(`push_reservar: ${e2.message}`);
       const reservadas = new Set(Array.isArray(novas) ? (novas as string[]) : []);
-      if (reservadas.size === 0 || p.a_vista === true) return;
+      if (reservadas.size === 0) return;
 
       const doChat = chat.mensagens.filter((m) => reservadas.has(chaveDoChat(m.id)));
-      const avisos: Aviso[] = [
+      const todos: Aviso[] = [
         ...avisosDoSistema(doChat).map(
           (a): Aviso => ({ categoria: "chat", marca: a.marca, titulo: a.titulo, corpo: a.corpo, url: urlDoChat(a.sala, a.mensagem) }),
         ),
@@ -147,8 +153,12 @@ export async function rodadaDoPush(db: SupabaseClient): Promise<{ pessoas: numbe
         ...(manha && avisoDaManha && reservadas.has(chaveDaManha(manha.dia))
           ? [{ categoria: "manha" as const, marca: `jk-manha-${manha.dia}`, titulo: avisoDaManha.titulo, corpo: avisoDaManha.corpo, url: avisoDaManha.url }]
           : []),
+        ...pedidos.filter((x) => reservadas.has(chaveDoPedido(x.pedido))).map((x) => avisoDoPedidoTravado(x, Date.now())),
       ];
-      const noTeto = aplicarTeto(avisos, Number(p.no_minuto) || 0);
+      // Com o painel à vista, a tela já mostra o chat, o suporte e a Kommo, e o push desses fica de fora. O pedido
+      // travado avisa mesmo assim (cartão 113): nenhuma tela mostra na hora que ele travou.
+      const valem = p.a_vista === true ? todos.filter((a) => a.categoria === "pedidos") : todos;
+      const noTeto = aplicarTeto(valem, Number(p.no_minuto) || 0);
       if (noTeto.length === 0) return;
       avisados += noTeto.length;
       const aparelhos = (Array.isArray(p.aparelhos) ? p.aparelhos : []) as Aparelho[];
