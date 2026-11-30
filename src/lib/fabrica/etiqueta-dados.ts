@@ -56,9 +56,9 @@ export async function lerEtiqueta(ref: string): Promise<DadosDaEtiqueta | null> 
     };
   }
 
-  const venda = /^v(\d{1,12})$/.exec(ref);
+  const venda = /^v([0-9a-f-]{36})$/i.exec(ref);
   if (venda) {
-    const id = Number(venda[1]);
+    const id = venda[1];
     const [{ data: v }, { data: p }, { data: f }] = await Promise.all([
       db.from("vendas_avulsas").select("cliente_nome").eq("id", id).maybeSingle(),
       db.from("vendas_producao").select("entrega, endereco, cidade, uf").eq("venda", id).maybeSingle(),

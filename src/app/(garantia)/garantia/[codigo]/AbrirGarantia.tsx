@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { Check, Loader2, LockKeyhole } from "lucide-react";
 import type { GarantiaAberta } from "@/lib/garantia/dados";
 import { dataParaLer } from "@/lib/garantia/garantia";
 import { lerEspecificacoes } from "@/lib/fabrica/etapas";
+import { chaveDaAbertura } from "../BuscarGarantia";
 
 /**
  * O que é pessoal na garantia: abre com os 4 últimos números do telefone do
@@ -39,12 +40,29 @@ export function AbrirGarantia({ codigo, registrada, travada, abrir, registrar }:
   const [guardado, setGuardado] = useState(false);
   const [f, setF] = useState({ par_nome: "", aniversario: "", aniversario_par: "", data_namoro: "", data_casamento: "", aceite: false });
 
-  const entrar = (e: React.FormEvent) => {
-    e.preventDefault();
+  // Quem veio da busca pelo celular e número (cartão 128) já provou quem é: abre direto.
+  const jaTentou = useRef(false);
+  useEffect(() => {
+    if (jaTentou.current) return;
+    jaTentou.current = true;
+    try {
+      const d = sessionStorage.getItem(chaveDaAbertura(codigo));
+      sessionStorage.removeItem(chaveDaAbertura(codigo));
+      if (d && /^[0-9]{4}$/.test(d)) entrar(null, d);
+    } catch {
+      // Sem armazenamento, a pessoa digita os 4 números.
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [codigo]);
+
+  const entrar = (e: React.FormEvent | null, comEstes?: string) => {
+    e?.preventDefault();
+    const usar = comEstes ?? digitos;
     comecar(async () => {
       setErro(null);
-      const r = await abrir(codigo, digitos);
+      const r = await abrir(codigo, usar);
       if (r.ok) {
+        setDigitos(usar);
         setAberta(r);
         const g = r.registro ?? {};
         setF({
