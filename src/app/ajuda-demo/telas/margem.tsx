@@ -1,4 +1,7 @@
 import { TelaDaMargem } from "@/app/admin/(painel)/margem/TelaDaMargem";
+import type { TestesDePreco } from "@/lib/precos/dados";
+import { propostaDeTeste, ultimaMudancaPorMes, type MesDeVenda } from "@/lib/precos/testes";
+import { terminadoEm90, terminadoEm90ParaCima } from "@/lib/margem/calculo";
 import { REGRAS_VAZIAS, type CoberturaDoCusto, type Parametros } from "@/lib/margem/calculo";
 import type { FamiliaComProdutos } from "@/lib/margem/dados";
 import type { Demo } from "../tipos";
@@ -33,6 +36,31 @@ const familias: FamiliaComProdutos[] = [
   { codigo: "F03", material: "ouro_10k", tipo: "Par de alianças", largura: "4 mm", perfil: "Abaulada", gramas: 6, arosReferencia: "16 e 22", resto: 150, produtos: 10 },
   { codigo: "F04", material: "prata_com_ouro", tipo: "Par de alianças", largura: "5 mm", perfil: "Reta", gramas: null, arosReferencia: null, resto: null, produtos: 5 },
 ];
+
+// Cartão 112: o antes e depois de preço, com três casos (subiu e a conversão caiu, margem no meio, sem custo).
+const HOJE_DO_EXEMPLO = "2026-11-30";
+const MESES_DO_EXEMPLO = ["2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11"];
+const serie = (pecas: number[], precos: (number | null)[], vis: number[]): MesDeVenda[] =>
+  MESES_DO_EXEMPLO.map((mes, i) => ({ mes, pecas: pecas[i], receita: pecas[i] * (precos[i] ?? 0), pedidos: pecas[i], precoMediano: precos[i], praticadoMedio: null, diasComRetrato: 0, visualizacoes: vis[i] }));
+const caso = (id: string, codigo: string, nome: string, precoHoje: number, custo: number | null, margem: number | null, meses: MesDeVenda[], precoDaMinima: number | null) => {
+  const mudanca = ultimaMudancaPorMes(meses, HOJE_DO_EXEMPLO);
+  const p = propostaDeTeste({ precoHoje, custo, margem, minima: 0.15, ideal: 0.25, precoDaMinima, mudanca });
+  const sobe = p.tipo === "subir" || p.tipo === "subir_ate_minima";
+  const arredonda = (v: number) => (sobe ? terminadoEm90ParaCima(v) : terminadoEm90(v));
+  return { id, codigo, nome, vendidos90: meses.slice(-3).reduce((s, m) => s + m.pecas, 0), precoHoje, precoCheio: precoHoje, custo, margem, meses, mudanca, troca: null, resultado: null, proposta: { ...p, preco: p.alvo === null ? null : arredonda(p.alvo) } };
+};
+const testes: TestesDePreco = {
+  meses: MESES_DO_EXEMPLO,
+  ga4: null,
+  retratoDesde: "2026-11-30",
+  minima: 0.15,
+  ideal: 0.25,
+  produtos: [
+    caso("t1", "10", "Par de alianças Exemplo em Prata 950 3mm + Anel Solitário Brinde", 404.9, 110, 0.31, serie([140, 151, 120, 60, 40, 30], [361, 361, 365, 405, 405, 404.9], [6200, 6000, 5500, 5000, 4300, 3900]), 299.9),
+    caso("t2", "11", "Par de alianças Exemplo em Prata 950 2mm + Anel Solitário Brinde", 299.9, 95, 0.2, serie([60, 62, 70, 64, 66, 71], [299.9, 299.9, 299.9, 299.9, 299.9, 299.9], [3000, 3100, 3300, 3200, 3150, 3400]), 259.9),
+    caso("t3", "12", "Anel solitário Exemplo", 189.9, null, null, serie([20, 18, 22, 25, 19, 24], [189.9, 189.9, 189.9, 189.9, 189.9, 189.9], [1500, 1400, 1600, 1700, 1500, 1650]), null),
+  ],
+};
 
 const demo: Demo = {
   caminho: "/admin/margem",
@@ -81,6 +109,8 @@ const demo: Demo = {
           { id: "a13", codigo: "13", nome: "Par de alianças Exemplo em Prata 950 1,5mm + Anel Solitário Brinde", vendidos: 6, precoCheio: 499.9, precoHoje: null, precoPraticado: 499.9, margem: 0.49, margemCheio: null, veredito: "caro", prejuizo: false, abaixoDaMinima: false, precoIdeal: 329.9, diferenca: -170 },
         ],
       }}
+      testes={testes}
+      hoje={HOJE_DO_EXEMPLO}
       semCusto={[
         { codigo: "4", nome: "Par de alianças Exemplo Três", direita: "Falta o custo" },
         { codigo: "5", nome: "Anel solitário Exemplo", direita: "Falta o custo" },

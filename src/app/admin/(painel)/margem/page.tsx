@@ -5,6 +5,7 @@ import { lerFamilias, margensDoCatalogo, periodoDoVeredito, produtosParaAvaliar 
 import { avaliarCatalogo, coberturaDoCusto, gramasPorMmMedidas, porcento, reais, type Custo } from "@/lib/margem/calculo";
 import { lerContaPendente } from "@/lib/painel/conta-pendente-dados";
 import { hojeEmSaoPaulo } from "@/lib/vendas/periodo";
+import { lerTestesDePreco } from "@/lib/precos/dados";
 import { TelaDaMargem, type LinhaDaMargem } from "./TelaDaMargem";
 
 export const metadata = { title: "Margem" };
@@ -30,6 +31,11 @@ export default async function MargemPage() {
     lerContaPendente(db, hojeEmSaoPaulo()).catch(() => null),
   ]);
   const precos = avaliarCatalogo(produtosParaAvaliar(itens, porProduto), efetivos, periodo);
+  // Cartão 112: o antes e depois de preço dos que mais vendem. Falha não derruba a tela.
+  const testes = await lerTestesDePreco(db, { itens, porProduto, efetivos }).catch((e) => {
+    console.error("[margem] testes de preço:", e instanceof Error ? e.message : e);
+    return null;
+  });
 
   const comCusto = itens.filter((p) => porProduto[p.id]?.custo !== null);
   const porVenda = (a: { vendidos: number }, b: { vendidos: number }) => b.vendidos - a.vendidos;
@@ -82,6 +88,8 @@ export default async function MargemPage() {
         })),
       }}
       pendencias={pendencias}
+      testes={testes}
+      hoje={hojeEmSaoPaulo()}
       semCusto={semCustoMaisVendidos.map((p) => linhaDe(p, porProduto[p.id].falta ?? "Sem custo"))}
     />
   );
