@@ -15,7 +15,7 @@ export function TelaDeCampanhas({ campanhas, alertas }: { campanhas: Campanha[];
         <p className="eyebrow">Loja</p>
         <h1 className="font-display mt-2 text-4xl text-ink">Campanhas</h1>
         <p className="mt-3 max-w-2xl text-muted">
-          Monte o desconto de cada produto, mande para aprovação e, depois de aprovada, leve para a loja pela planilha da
+          Monte o desconto de cada produto, mande para aprovação e, depois de aprovada, leve para a loja pela API (produto a produto, conferindo antes) ou pela planilha da
           Tray. O painel avisa quando um desconto passa da margem mínima.
         </p>
       </header>

@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { requireStaff } from "@/lib/auth/session";
+import { requireAdmin, requireStaff } from "@/lib/auth/session";
+import { alterarProdutoNaLoja, preverEdicaoDoProduto, type Previa, type Resultado as ResultadoNaLoja } from "@/lib/loja/alterar";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
@@ -176,4 +177,49 @@ export async function marcarNaPlanilhaDaTray(id: string): Promise<Resposta> {
     await marcarExportada(await createClient(), id);
     return {};
   });
+}
+
+// ------------------------------------------- a campanha pela API (cartão 114)
+
+/**
+ * A campanha aprovada vai para a loja PELA API, produto a produto, pelo mesmo
+ * caminho único de escrita (`src/lib/loja/alterar.ts`): lê na Tray, grava só
+ * preço promocional e datas, lê de novo e registra em `loja_alteracoes`. A
+ * planilha regravava a linha inteira, inclusive o estoque daquele momento.
+ *
+ * Mexe em preço, então só a diretoria. O item precisa ser de uma campanha
+ * APROVADA, e o preço e as datas saem da campanha, nunca do navegador.
+ */
+async function itemAprovado(campanhaId: string, trayId: string) {
+  const lida = await lerCampanha(await createClient(), campanhaId);
+  if (!lida) throw new ErroDeCampanha("Campanha não encontrada.");
+  if (lida.campanha.status !== "aprovada") throw new ErroDeCampanha("Só campanha aprovada vai para a loja.");
+  const item = lida.itens.find((i) => i.trayId === trayId);
+  if (!item || !item.trayId) throw new ErroDeCampanha("Este produto não está na campanha.");
+  return {
+    trayId: item.trayId,
+    edicao: { promocional: item.precoCampanha, promocaoDe: lida.campanha.inicio, promocaoAte: lida.campanha.fim },
+  };
+}
+
+export async function preverItemDaCampanha(campanhaId: string, trayId: string): Promise<Previa | { estado: "erro"; erro: string }> {
+  await requireAdmin();
+  try {
+    const { edicao } = await itemAprovado(String(campanhaId), String(trayId));
+    return await preverEdicaoDoProduto(createAdminClient(), { loja: "jk", trayId: String(trayId), edicao, podePreco: true });
+  } catch (e) {
+    return { estado: "erro", erro: e instanceof Error ? e.message : "Algo deu errado." };
+  }
+}
+
+export async function gravarItemDaCampanha(campanhaId: string, trayId: string): Promise<ResultadoNaLoja> {
+  const perfil = await requireAdmin();
+  try {
+    const { edicao } = await itemAprovado(String(campanhaId), String(trayId));
+    const r = await alterarProdutoNaLoja(createAdminClient(), { loja: "jk", trayId: String(trayId), edicao, podePreco: true, quem: perfil.id });
+    if (r.estado === "ok") revalidatePath("/admin/produtos");
+    return r;
+  } catch (e) {
+    return { estado: "erro", erro: e instanceof Error ? e.message : "Algo deu errado." };
+  }
 }
