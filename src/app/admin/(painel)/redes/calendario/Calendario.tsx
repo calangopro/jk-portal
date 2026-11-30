@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, CircleAlert, Clock, Lightbulb, LoaderCircle, Plus } from "lucide-react";
+import { BaixarPost } from "@/components/redes/BaixarPost";
 import { SeloDaRede } from "@/components/redes/Selo";
 import { horaCurta, nomeDoMes, porDia, type DiaDoCalendario, type ItemDoCalendario } from "@/lib/redes/calendario";
 import { faixaEmPalavra, type HorariosDaRede } from "@/lib/redes/horarios";
@@ -235,6 +236,11 @@ export function Calendario({
                       <span className="mt-0.5 block truncate text-xs text-ink">{i.legenda.trim() || "Sem legenda"}</span>
                     </span>
                   </Link>
+                  {i.postId ? (
+                    <div className="mt-1.5 pl-2.5">
+                      <BaixarPost postId={i.postId} compacto />
+                    </div>
+                  ) : null}
                 </li>
               );
             })}

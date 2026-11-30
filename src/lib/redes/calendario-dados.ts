@@ -58,6 +58,14 @@ export async function lerCalendario(admin: SupabaseClient, de: string, ate: stri
   const lidas = ((publicacoes.data ?? []) as PublicacaoCrua[]).filter((p) => ehRede(p.rede) && p.publicado_em);
   const enviosLidos = new Set(lidas.map((p) => p.envio_id).filter(Boolean));
 
+  // O post do painel de cada publicação lida que saiu pelo painel, para o "Baixar post".
+  const idsDosEnvios = [...new Set(lidas.map((p) => p.envio_id).filter((x): x is string => Boolean(x)))];
+  const postDoEnvio = new Map<string, string>();
+  if (idsDosEnvios.length) {
+    const { data } = await admin.from("redes_envios").select("id, post_id").in("id", idsDosEnvios);
+    for (const e of (data ?? []) as { id: string; post_id: string }[]) postDoEnvio.set(e.id, e.post_id);
+  }
+
   const itens: ItemDoCalendario[] = lidas.map((p) => ({
     chave: `p${p.id}`,
     situacao: "publicado",
@@ -68,6 +76,7 @@ export async function lerCalendario(admin: SupabaseClient, de: string, ate: stri
     miniatura: p.miniatura_url,
     href: `/admin/redes/conteudos/${p.id}`,
     sequencia: null,
+    postId: p.envio_id ? postDoEnvio.get(p.envio_id) ?? null : null,
   }));
 
   const vistos = new Set<string>();
@@ -92,6 +101,7 @@ export async function lerCalendario(admin: SupabaseClient, de: string, ate: stri
       miniatura: imagem?.url ?? null,
       href: `/admin/redes/publicar/${p.id}`,
       sequencia: p.sequencia && p.ordem ? `${p.sequencia}:${p.ordem}` : null,
+      postId: midias.length ? p.id : null,
     });
   }
   for (const i of (ideias.data ?? []) as { id: string; titulo: string; formato: string | null; redes: string[] | null; quando: string }[]) {

@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { useState, useTransition } from "react";
 import { ArrowUpRight, CalendarClock, Eye, Film, ImageOff, LoaderCircle, Pencil, RotateCcw, Send, Trash2, Type, XCircle } from "lucide-react";
+import { BaixarPost } from "@/components/redes/BaixarPost";
 import { SeloDaRede } from "@/components/redes/Selo";
 import { LinkRapido } from "@/components/ui/LinkRapido";
 import { NOME_DO_FORMATO, nomeDaRede, nomeDoFormatoNaRede } from "@/lib/redes/redes";
@@ -294,6 +295,7 @@ export function CartaoDoPost({ post, agora, acoes, semLink = false }: { post: Po
               <Trash2 size={13} aria-hidden="true" /> Apagar
             </button>
           ) : null}
+          {post.midias.length ? <BaixarPost postId={post.id} quantas={post.midias.length} /> : null}
           {!editavel && !semLink ? (
             <LinkRapido href={`/admin/redes/publicar/${post.id}`} className="painel-toque inline-flex items-center gap-1.5 rounded-full border border-ink/15 bg-white px-3.5 py-2 text-xs font-semibold text-ink">
               Ver o post
