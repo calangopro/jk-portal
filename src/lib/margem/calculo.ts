@@ -939,7 +939,24 @@ export function margemDepoisDoAnuncio(preco: number, custo: number, p: Parametro
 }
 
 /** Uma linha da conta aberta de um preço. */
-export type LinhaDaConta = { rotulo: string; reais: number; explica: string };
+export type LinhaDaConta = {
+  rotulo: string;
+  reais: number;
+  explica: string;
+  /** Na linha das peças, o custo aberto, parte por parte (metal, anel, caixinha, fábrica), e o que ficou de fora. */
+  partes?: string[];
+  avisos?: string[];
+};
+
+/** Abre o detalhe do custo ("A + B + C. Atenção: x; y") em partes e avisos, para a conta mostrar em lista. */
+export function partesDoDetalhe(detalhe: string | null | undefined): { partes: string[]; avisos: string[] } {
+  if (!detalhe) return { partes: [], avisos: [] };
+  const [corpo, aviso] = detalhe.split(". Atenção: ");
+  return {
+    partes: corpo.split(" + ").map((x) => x.trim()).filter(Boolean),
+    avisos: (aviso ?? "").split("; ").map((x) => x.trim()).filter(Boolean),
+  };
+}
 
 /**
  * A conta aberta de um preço, do preço até a margem, linha por linha, para a
