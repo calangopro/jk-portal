@@ -3,7 +3,7 @@
 import { Fragment, useMemo, useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
-  ArrowDown, ArrowUp, ChevronDown, ChevronRight, Circle, CircleAlert, CircleCheck, MessageCircle, Minus, Pause, Search, Store,
+  ArrowDown, ArrowUp, ChevronDown, ChevronRight, Circle, CircleAlert, CircleCheck, Lightbulb, MessageCircle, Minus, Search, SlidersHorizontal, Store,
   TriangleAlert, Wrench, X,
 } from "lucide-react";
 import { IMPOSTO_DA_FATURA } from "@/lib/painel/premissas";
@@ -14,6 +14,7 @@ import {
 } from "@/lib/trafego/linhas";
 import Link from "next/link";
 import { ICONE_DO_TOM } from "../../Pecas";
+import { GavetaDeGerenciar, sugestaoDaLinha } from "./Gerenciar";
 
 /**
  * A tabela de campanhas, conjuntos e anúncios, no jeito de gerenciador de
@@ -95,20 +96,40 @@ function SeloDoVeredito({ v }: { v: Veredito }) {
   );
 }
 
-function Estado({ ativo }: { ativo: boolean | null }) {
-  if (ativo === false) {
-    return (
-      <span className="inline-flex shrink-0 items-center text-muted" title="Pausado">
-        <Pause size={12} aria-hidden="true" />
-        <span className="sr-only">Pausado</span>
-      </span>
-    );
-  }
+/**
+ * A chave de ligado e pausado. Ela NÃO muda nada no toque: abre a gaveta de
+ * gerenciar, que lê a plataforma e pede confirmação. Mudar anúncio num toque
+ * acidental gasta dinheiro de verdade.
+ */
+function Chave({ ativo, nome, aoAbrir }: { ativo: boolean | null; nome: string; aoAbrir: () => void }) {
+  const ligado = ativo !== false;
   return (
-    <span className="inline-flex h-3 w-3 shrink-0 items-center justify-center" title={ativo ? "Ligado" : undefined}>
-      <span className="painel-ponto block h-2 w-2 rounded-full" />
-      {ativo ? <span className="sr-only">Ligado</span> : null}
-    </span>
+    <button
+      type="button"
+      onClick={aoAbrir}
+      title={`${ligado ? "Ligado" : "Pausado"}. Gerenciar`}
+      aria-label={`${ligado ? "Ligado" : "Pausado"}. Gerenciar ${nome}`}
+      className="painel-toque relative inline-flex h-[18px] w-[30px] shrink-0 items-center rounded-full transition-colors"
+      style={{ background: ligado ? "var(--setor)" : "rgb(23 21 18 / 0.18)" }}
+    >
+      <span className={`absolute top-[2px] h-[14px] w-[14px] rounded-full bg-white shadow-sm transition-all ${ligado ? "left-[14px]" : "left-[2px]"}`} />
+    </button>
+  );
+}
+
+/** O aviso de sugestão na linha: um toque abre a gaveta com ela em destaque. */
+function ChipDeSugestao({ acao, aoAbrir }: { acao: "pausar" | "orcamento"; aoAbrir: () => void }) {
+  const pausar = acao === "pausar";
+  return (
+    <button
+      type="button"
+      onClick={aoAbrir}
+      className="painel-toque inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-[0.66rem] font-bold"
+      style={pausar ? { color: "#b42318", borderColor: "rgb(180 35 24 / 0.35)", background: "#fff" } : { color: "#1e5b2c", borderColor: "rgb(30 91 44 / 0.35)", background: "#fff" }}
+      title={pausar ? "O painel sugere pausar" : "O painel sugere subir o orçamento"}
+    >
+      <Lightbulb size={11} aria-hidden="true" /> {pausar ? "Pausar?" : "Subir?"}
+    </button>
   );
 }
 
@@ -169,6 +190,8 @@ export function TabelaDeAnuncios({
   const [ordem, setOrdem] = useState<{ coluna: Coluna; sentido: "desc" | "asc" }>({ coluna: "gasto", sentido: "desc" });
   const [aberta, setAberta] = useState<string | null>(null);
   const [limite, setLimite] = useState(60);
+  const [gerindo, setGerindo] = useState<Linha | null>(null);
+  const [comSugestao, setComSugestao] = useState(false);
 
   const colunas = useMemo(() => colunasDa(plataforma), [plataforma]);
   const nomeDaColuna = (c: Coluna) => colunas.find((x) => x.chave === c)?.nome ?? "";
@@ -184,6 +207,10 @@ export function TabelaDeAnuncios({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [linhas, nivel, campanhaId, conjuntoId],
   );
+  // A sugestão de cada linha (pausar ou subir), pela mesma conta da gaveta.
+  const sugestoes = useMemo(() => new Map(linhas.map((l) => [chaveDaLinha(l), sugestaoDaLinha(l, empate)])), [linhas, empate]);
+  const sugestaoDe = (l: Linha) => sugestoes.get(chaveDaLinha(l)) ?? null;
+  const comSugestaoNoNivel = useMemo(() => doNivel.filter((l) => sugestoes.get(chaveDaLinha(l))).length, [doNivel, sugestoes]);
   const porVeredito = useMemo(() => {
     const c = { bom: 0, atencao: 0, ruim: 0 };
     for (const l of doNivel) if (l.veredito === "bom" || l.veredito === "atencao" || l.veredito === "ruim") c[l.veredito]++;
@@ -195,10 +222,11 @@ export function TabelaDeAnuncios({
     return doNivel.filter(
       (l) =>
         (!soLigados || l.ativo !== false) &&
+        (!comSugestao || !!sugestoes.get(chaveDaLinha(l))) &&
         (veredito === "todos" || l.veredito === veredito) &&
         (!termo || `${l.nome} ${l.campanha ?? ""} ${l.conjunto ?? ""}`.toLocaleLowerCase("pt-BR").includes(termo)),
     );
-  }, [doNivel, busca, soLigados, veredito]);
+  }, [doNivel, busca, soLigados, veredito, comSugestao, sugestoes]);
   const ordenadas = useMemo(() => ordenar(filtradas, ordem.coluna, ordem.sentido), [filtradas, ordem]);
   const total = useMemo(() => somar(filtradas), [filtradas]);
   const visiveis = ordenadas.slice(0, limite);
@@ -443,6 +471,22 @@ export function TabelaDeAnuncios({
             <input type="checkbox" checked={soLigados} onChange={(e) => setSoLigados(e.target.checked)} className="h-3.5 w-3.5 accent-[var(--setor)]" />
             Só ligados
           </label>
+          {comSugestaoNoNivel > 0 || comSugestao ? (
+            <button
+              type="button"
+              aria-pressed={comSugestao}
+              onClick={() => {
+                setComSugestao((v) => !v);
+                setLimite(60);
+              }}
+              className={`painel-toque inline-flex h-9 shrink-0 items-center gap-1 rounded-full border px-3 text-xs font-semibold ${
+                comSugestao ? "painel-aba-ativa border-transparent" : "border-ink/12 bg-white text-ink"
+              }`}
+              title="Itens em que o painel sugere pausar ou subir o orçamento"
+            >
+              <Lightbulb size={12} aria-hidden="true" /> Com sugestão <span className="numeros">{comSugestaoNoNivel}</span>
+            </button>
+          ) : null}
         </div>
 
         {/* No celular não há cabeçalho de coluna para clicar: a ordem é uma lista. */}
@@ -517,7 +561,7 @@ export function TabelaDeAnuncios({
                             >
                               {estaAberta ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
                             </button>
-                            <span className="mt-1.5"><Estado ativo={l.ativo} /></span>
+                            <span className="mt-1"><Chave ativo={l.ativo} nome={l.nome} aoAbrir={() => setGerindo(l)} /></span>
                             <span className="min-w-0">
                               {l.filhos > 0 ? (
                                 <button type="button" onClick={() => descer(l)} title={`Ver ${rotuloDeFilhos(l)}`} className="painel-cor line-clamp-2 break-words text-left text-sm font-semibold leading-snug hover:underline">
@@ -532,7 +576,12 @@ export function TabelaDeAnuncios({
                             </span>
                           </div>
                         </th>
-                        <td className="px-2 py-2"><SeloDoVeredito v={l.veredito} /></td>
+                        <td className="px-2 py-2">
+                          <span className="flex flex-wrap items-center gap-1">
+                            <SeloDoVeredito v={l.veredito} />
+                            {sugestaoDe(l) ? <ChipDeSugestao acao={sugestaoDe(l)!.acao} aoAbrir={() => setGerindo(l)} /> : null}
+                          </span>
+                        </td>
                         <td className="whitespace-nowrap px-2 py-2 text-right font-semibold">{reais(l.gasto)}</td>
                         <td className="whitespace-nowrap px-2 py-2 text-right">{resultado(l)}</td>
                         <td className="whitespace-nowrap px-2 py-2 text-right">{resultadoUtm(l)}</td>
@@ -622,8 +671,8 @@ export function TabelaDeAnuncios({
                     <p className="min-w-0 break-words text-sm font-semibold leading-snug">{l.nome}</p>
                     <SeloDoVeredito v={l.veredito} />
                   </div>
-                  <p className="mt-0.5 flex items-center gap-1.5 text-[0.7rem] text-muted">
-                    <Estado ativo={l.ativo} />
+                  <p className="mt-1 flex items-center gap-1.5 text-[0.7rem] text-muted">
+                    <Chave ativo={l.ativo} nome={l.nome} aoAbrir={() => setGerindo(l)} />
                     <span className="min-w-0 truncate">
                       {l.ativo === false ? "Pausado" : "Ligado"}
                       {l.nivel !== "campanha" && ondeEsta(l) ? ` · ${ondeEsta(l)}` : ""}
@@ -645,6 +694,14 @@ export function TabelaDeAnuncios({
                     ) : null}
                   </dl>
                   <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setGerindo(l)}
+                      className="painel-toque inline-flex h-8 items-center gap-1 rounded-full border border-ink/12 bg-white px-3 text-xs font-semibold text-ink"
+                    >
+                      <SlidersHorizontal size={13} aria-hidden="true" /> Gerenciar
+                    </button>
+                    {sugestaoDe(l) ? <ChipDeSugestao acao={sugestaoDe(l)!.acao} aoAbrir={() => setGerindo(l)} /> : null}
                     {l.filhos > 0 ? (
                       <button type="button" onClick={() => descer(l)} className="painel-toque painel-item-ativo inline-flex h-8 items-center gap-1 rounded-full px-3 text-xs font-semibold">
                         Ver {rotuloDeFilhos(l)} <ChevronRight size={13} aria-hidden="true" />
@@ -684,6 +741,7 @@ export function TabelaDeAnuncios({
           ) : null}
         </>
       )}
+      {gerindo ? <GavetaDeGerenciar linha={gerindo} plataforma={plataforma} empate={empate} aoFechar={() => setGerindo(null)} /> : null}
     </section>
   );
 }
