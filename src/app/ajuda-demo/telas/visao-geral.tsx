@@ -9,6 +9,8 @@ import { ResultadoDoMes, type Resultado } from "@/app/admin/(painel)/ResultadoDo
 import { PainelGeral, type DadosDeVendas } from "@/app/admin/(painel)/PainelGeral";
 import { ChatParaMim } from "@/app/admin/(painel)/ChatParaMim";
 import { ContaPendente } from "@/app/admin/(painel)/ContaPendente";
+import { ResumoDaManha } from "@/app/admin/(painel)/ResumoDaManha";
+import type { ResumoDaManha as Resumo } from "@/lib/painel/resumo-da-manha";
 import { contaPendente } from "@/lib/painel/conta-pendente";
 import type { Demo } from "../tipos";
 
@@ -84,6 +86,16 @@ const pendencias = contaPendente({
 const AREAS_DIRETORIA: Area[] = ["time", "consulta", "lancar_venda", "vendas", "suporte", "recuperacao", "trafego", "catalogo", "loja", "campanhas", "fabrica", "metricas", "anuncios", "margem", "custos", "conteudo", "site", "redes"];
 const AREAS_TODOS: Area[] = ["time", "consulta", "lancar_venda", "trafego"];
 
+/** Cartão 110: o resumo da manhã de um sábado com cartão recusado acima do normal. */
+const resumoDaManha: Resumo = {
+  dia: "2026-11-28",
+  frases: [
+    { texto: "Ontem (sábado) a loja vendeu R$ 2.200 em 7 pedidos pagos, perto do normal de sábado (R$ 2.000, a mediana das últimas 8 semanas).", link: { href: "/admin/vendas?periodo=ontem", rotulo: "Ver as vendas de ontem" }, tom: "neutro" },
+    { texto: "7 de 8 pedidos no cartão não foram pagos ontem (88%), contra 40% no normal.", link: { href: "/admin/recuperacao", rotulo: "Abrir a recuperação" }, tom: "ruim" },
+    { texto: "Decisão do dia: chamar 5 clientes que travaram no cartão ontem (R$ 6.200), oferecendo o Pix ou o link de pagamento.", link: { href: "/admin/recuperacao", rotulo: "Abrir a recuperação" }, tom: "atencao" },
+  ],
+};
+
 const demo: Demo = {
   caminho: "/admin",
   desenho: (nivel) => {
@@ -95,6 +107,7 @@ const demo: Demo = {
           <h1 className="font-display mt-2 text-4xl text-ink">Olá, {diretoria ? "Diretoria" : "Equipe"}</h1>
           <p className="mt-3 text-muted">Seu acesso é de {diretoria ? "GM" : "Tráfego"}. Aqui fica o que pede atenção hoje.</p>
         </header>
+        {diretoria ? <ResumoDaManha r={resumoDaManha} /> : null}
         {diretoria ? (
           <MetaDoMes andamento={andamento} hoje={HOJE} porFora={10000} acao={async () => { "use server"; }} />
         ) : null}
