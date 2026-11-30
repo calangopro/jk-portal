@@ -4,6 +4,7 @@ import { cronAutorizado } from "@/lib/cron/autorizar";
 import { registrarPulso } from "@/lib/cron/pulso";
 import { sincronizarCatalogo } from "@/lib/tray/sincronizar";
 import { revalidarPrecos } from "@/lib/tray/revalidar";
+import { gravarRetratoDoDia } from "@/lib/precos/retrato";
 
 /**
  * Sincroniza o catálogo com a Tray e refaz as páginas quando o preço mudou.
@@ -31,6 +32,9 @@ export async function POST(request: Request) {
 
   const r = await sincronizarCatalogo();
   if (r.revalidar) revalidarPrecos();
+  // Cartão 112: o retrato do preço do dia, depois do catálogo gravado. Falha aqui não muda o pulso do catálogo.
+  const retrato = r.ok ? await gravarRetratoDoDia(supabase).catch((e) => ({ erro: e instanceof Error ? e.message : String(e) })) : null;
+  if (retrato && "erro" in retrato) console.error("[sincronizar-tray] retrato do preço:", retrato.erro);
   await registrarPulso(supabase, "catalogo", r.ok, r.ok ? `${r.produtos} produtos, ${r.alterados} alterados` : (r.erro ?? "falhou"));
 
   return NextResponse.json(
@@ -41,6 +45,7 @@ export async function POST(request: Request) {
       desativados: r.desativados,
       falhas: r.falhas,
       revalidou: r.revalidar,
+      retrato,
       aviso: r.aviso ?? null,
       erro: r.erro ?? null,
       duracaoMs: r.duracaoMs,

@@ -2,6 +2,8 @@ import "server-only";
 import { z } from "zod";
 import { listarCatalogo } from "@/lib/catalogo/fotos";
 import { margensDoCatalogo, precosDoCatalogo } from "@/lib/margem/dados";
+import { lerTestesDePreco, QUANTOS_TESTAR } from "@/lib/precos/dados";
+import { conversaoDoMes, precoDoMes } from "@/lib/precos/testes";
 import { limiteDeAnuncio, metaDeAnuncio, precoComDesconto, VEREDITOS } from "@/lib/margem/calculo";
 import { operacao } from "../tipos";
 import { painel } from "./apoio";
@@ -140,6 +142,62 @@ export const OPERACOES_MARGEM = [
           painel: painel(ctx, `/produtos?p=${i.codigo}`),
         })),
         sem_custo: r.semCusto.length,
+      };
+    },
+  }),
+  operacao({
+    nome: "margem.testes_de_preco",
+    resumo: "O antes e depois de preço dos produtos que mais vendem, com a conversão do GA4, e o teste de preço que vale a pena para cada um (cartão 112).",
+    detalhe:
+      "meses: os últimos seis, com o preço PAGO por peça nos pedidos (preco_pago, o mediano; o retrato diário vale no lugar quando cobre 20 dias do mês), peças pagas, visualizações do produto no GA4 e a conversão (peças ÷ visualizações, só com 30 visualizações ou mais). " +
+      "mudanca: a troca de preço mais recente de 5% ou mais entre dois meses seguidos com 3 peças ou mais, com a variação do preço, da venda por dia e da conversão. " +
+      "troca_no_retrato: a troca mais recente no retrato diário de preço (existe de 30/11/2026 em diante), com as peças por dia 14 dias antes e até 14 depois; resultado só com os 14 dias completos, pela sobra por dia (com custo) ou pela receita. " +
+      "proposta: lancar_custo, subir_ate_minima, voltar, baixar ou subir, com o preço em ,90 e o porquê; são regras do painel (passo de 5%, 14 dias), nunca mudam preço sozinhas. " +
+      "O antes e depois não separa o efeito de campanha, anúncio e época do ano. ga4 traz o problema quando a conversão não pôde ser lida.",
+    entrada: z.object({
+      produto: z.string().max(60).optional().describe("Código da Tray ou nome (parte do nome serve), entre os que mais vendem."),
+      quantos: z.number().int().min(1).max(50).default(QUANTOS_TESTAR),
+    }),
+    retorno:
+      "{ minima, ideal, retrato_desde: string|null, ga4: string|null; itens: Array<{ produto, nome, vendidos_90, preco_hoje, margem, meses: Array<{ mes, preco_pago, pecas, visualizacoes, conversao }>, mudanca, troca_no_retrato, resultado, proposta: { tipo, preco, porque }, painel }> }",
+    risco: "leitura",
+    soAdmin: true,
+    async executar(a, ctx) {
+      const itens = (await listarCatalogo(ctx.db)).filter((p) => p.disponivel);
+      const { efetivos, porProduto } = await margensDoCatalogo(ctx.db, itens);
+      const r = await lerTestesDePreco(ctx.db, { itens, porProduto, efetivos, quantos: a.quantos });
+      const termo = a.produto ? semAcento(a.produto.trim()) : "";
+      const fr = (f: number | null) => (f === null ? null : Math.round(f * 1000) / 1000);
+      return {
+        minima: r.minima,
+        ideal: r.ideal,
+        retrato_desde: r.retratoDesde,
+        ga4: r.ga4,
+        itens: r.produtos
+          .filter((p) => !termo || p.codigo === a.produto?.trim() || semAcento(p.nome).includes(termo))
+          .map((p) => ({
+            produto: p.codigo,
+            nome: p.nome,
+            vendidos_90: p.vendidos90,
+            preco_hoje: p.precoHoje,
+            margem: fr(p.margem),
+            meses: p.meses.map((m) => ({
+              mes: m.mes,
+              preco_pago: precoDoMes(m),
+              pecas: m.pecas,
+              visualizacoes: m.visualizacoes,
+              conversao: fr(conversaoDoMes(m)),
+            })),
+            mudanca: p.mudanca
+              ? { de: p.mudanca.de, para: p.mudanca.para, preco_antes: p.mudanca.precoAntes, preco_depois: p.mudanca.precoDepois, variacao_preco: fr(p.mudanca.variacaoPreco), variacao_venda: fr(p.mudanca.variacaoVenda), variacao_conversao: fr(p.mudanca.variacaoConversao) }
+              : null,
+            troca_no_retrato: p.troca
+              ? { dia: p.troca.dia, preco_antes: p.troca.precoAntes, preco_depois: p.troca.precoDepois, pecas_dia_antes: fr(p.troca.pecasPorDiaAntes), pecas_dia_depois: fr(p.troca.pecasPorDiaDepois), completa: p.troca.completa }
+              : null,
+            resultado: p.resultado ? { regua: p.resultado.regua, variacao: fr(p.resultado.variacao), veredito: p.resultado.veredito } : null,
+            proposta: { tipo: p.proposta.tipo, preco: p.proposta.preco, porque: p.proposta.porque },
+            painel: painel(ctx, `/margem#testes-de-preco`),
+          })),
       };
     },
   }),

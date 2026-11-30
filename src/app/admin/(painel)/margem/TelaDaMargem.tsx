@@ -7,13 +7,18 @@ import type { FamiliaComProdutos } from "@/lib/margem/dados";
 import { FormParametros, ImportarPlanilha, TabelaDeFamilias } from "./PainelDeMargem";
 import { FormRegrasDeCusto, type GramasMedidas } from "./RegrasDeCusto";
 import { PrecosDoCatalogo, type AcoesDeExemplo, type PrecosParaTela } from "./PrecosDoCatalogo";
+import { TestesDePreco } from "./TestesDePreco";
+import type { TestesDePreco as DadosDosTestes } from "@/lib/precos/dados";
 
 export type LinhaDaMargem = { codigo: string; nome: string; direita: string };
 
 /** O desenho da tela de Margem. A leitura fica em `page.tsx`, para a tela de exemplo do Como usar poder montar este desenho com dados inventados. */
 export function TelaDaMargem({
-  parametros, daLista, familias, comCusto, total, hojePassa, abaixo, semCusto, cobertura, medidas, precos, exemplo, pendencias,
+  parametros, daLista, familias, comCusto, total, hojePassa, abaixo, semCusto, cobertura, medidas, precos, exemplo, pendencias, testes, hoje,
 }: {
+  /** O antes e depois de preço e o teste proposto dos que mais vendem (cartão 112). */
+  testes?: DadosDosTestes | null;
+  hoje?: string;
   parametros: Parametros;
   /** O que a lista de Custos daria para os parâmetros vazios (imposto em fração, frete e embalagem em reais). */
   daLista?: { imposto: number | null; frete: number | null; embalagem: number | null; taxa?: { fracao: number; pedidos: number } | null };
@@ -57,6 +62,8 @@ export function TelaDaMargem({
       <Cobertura c={cobertura} />
 
       {precos ? <PrecosDoCatalogo dados={precos} exemplo={exemplo} /> : null}
+
+      {testes && hoje ? <TestesDePreco dados={testes} hoje={hoje} /> : null}
 
       {parametros.margemMinima === null ? (
         <p className="mt-4 rounded-[12px] bg-brand/10 px-4 py-3 text-sm text-brand-strong">
