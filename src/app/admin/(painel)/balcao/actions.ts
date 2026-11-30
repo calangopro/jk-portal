@@ -10,7 +10,7 @@ import { createClient } from "@/lib/supabase/server";
 import { lerProducao } from "@/lib/vendas/producao";
 import { guardarELerFoto, type FotoLida } from "@/lib/fabrica/foto-do-pedido";
 import { assinarArquivo, chamar, ehTipoDeArquivo, enderecoParaSubir, erroDoBanco, type Resultado } from "@/lib/balcao/dados";
-import { FORMAS, lerValor, type PedidoDoBalcao, type RascunhoDoBalcao, type TipoDeAnexo } from "@/lib/balcao/regras";
+import { ATENDIMENTOS, FORMAS, lerValor, podeSemValor, type PedidoDoBalcao, type RascunhoDoBalcao, type TipoDeAnexo } from "@/lib/balcao/regras";
 
 /**
  * As ações do balcão da loja (cartão 71). Cada uma confere a área aqui e o
@@ -40,6 +40,7 @@ function pagamentoParaOBanco(p: RascunhoDoBalcao["pagamento"] | null | undefined
     forma: FORMAS.some((f) => f.chave === p.forma) ? p.forma : "outro",
     parcelas: p.forma === "credito" ? Math.min(24, Math.max(1, Math.round(Number(p.parcelas) || 1))) : 1,
     comprovante: typeof p.comprovante === "string" && p.comprovante ? p.comprovante : null,
+    autorizacao: String(p.autorizacao ?? "").toUpperCase().replace(/[^0-9A-Z]/g, "").slice(0, 20) || null,
   };
 }
 
@@ -55,8 +56,9 @@ export async function salvarPedidoDoBalcao(
   if (!r || typeof r !== "object" || !UUID.test(String(r.id))) return { ok: false, erro: "Pedido sem identificação. Recarregue a tela." };
   const lida = lerProducao(r.producao);
   if (!lida.ok) return lida;
+  const tipo = ATENDIMENTOS.some((a) => a.chave === r.tipo) ? r.tipo! : "venda_nova";
   const total = lerValor(r.total);
-  if (!total) return { ok: false, erro: "Diga o valor total do pedido." };
+  if (total === null || total < 0 || (total === 0 && !podeSemValor(tipo))) return { ok: false, erro: "Diga o valor total do pedido." };
   const pag = pagamentoParaOBanco(r.pagamento);
   if (r.pagamento && !pag) return { ok: false, erro: "Diga o valor pago agora, ou tire o pagamento." };
   if (pag && pag.valor > total) return { ok: false, erro: "O pago agora passou do total. Confira os dois valores." };
@@ -84,7 +86,8 @@ export async function salvarPedidoDoBalcao(
       data_especial: /^\d{4}-\d{2}-\d{2}$/.test(r.data_especial ?? "") ? r.data_especial : null,
       pecas: p.pecas,
       // O formulário cru, para reabrir exatamente como ficou (sem o pagamento, que já virou linha própria).
-      formulario: { ...r, pagamento: null, anexos: [] },
+      formulario: { ...r, tipo, pagamento: null, anexos: [] },
+      tipo,
       entrega: r.producao.entrega,
       entrega_texto: p.entrega,
       endereco: p.endereco,

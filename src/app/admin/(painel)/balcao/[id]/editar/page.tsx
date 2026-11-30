@@ -49,7 +49,7 @@ export default async function EditarPedidoPage({ params }: { params: Promise<{ i
   return (
     <FormularioDoBalcao
       inicial={inicial}
-      editando={{ id: p.id, numero: p.numero, naFabrica: Boolean(p.fabrica_em) }}
+      editando={{ id: p.id, numero: p.numero, os: p.os, naFabrica: Boolean(p.fabrica_em) }}
       minhaLoja={p.loja}
       lojas={LOJAS_DO_BALCAO}
       vendedores={vendedores}

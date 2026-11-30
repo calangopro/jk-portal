@@ -2,14 +2,16 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Camera, Check, Factory, FileText, Loader2, Paperclip, Plus, RotateCcw, Trash2, UserRound, X } from "lucide-react";
-import { ProducaoDaVenda, type ProdutoDoFormulario } from "../registrar-venda/ProducaoDaVenda";
+import { Camera, Check, Factory, FileText, Loader2, Paperclip, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import { PECA_VAZIA, PRODUCAO_VAZIA, type PecaDoFormulario, type ProducaoDoFormulario } from "@/lib/vendas/producao";
+import { oQueONomeDiz, valorNaTela, type ProdutoDaBusca } from "@/lib/balcao/pecas";
+import { PecasDoBalcao, pecaVazia } from "./Pecas";
+import { CampoDeValor } from "./CampoDeValor";
 import type { SugestaoDaFoto } from "@/lib/fabrica/foto-do-pedido";
 import { ORIGENS } from "@/lib/kommo/balcao-regra";
 import {
-  FORMAS, MOTIVOS, dinheiro, emPortugues, faltaNoRascunho, lerValor, numeroDoPedido, sinalSugerido, somarDias, telefoneNaTela, telefoneParaLink,
-  type AnexoDoRascunho, type FormaDePagamento, type Motivo, type RascunhoDoBalcao, type VendedorDaLoja,
+  ATENDIMENTOS, FORMAS, MOTIVOS, dinheiro, emPortugues, faltaNoRascunho, lerValor, nomeDoPedido, numeroDoPedido, podeSemValor, sinalSugerido, somarDias, telefoneNaTela, telefoneParaLink,
+  type AnexoDoRascunho, type FormaDePagamento, type Motivo, type RascunhoDoBalcao, type TipoDoAtendimento, type VendedorDaLoja,
 } from "@/lib/balcao/regras";
 import { buscarCliente, lerFotoDoPapel, salvarPedidoDoBalcao, salvarVendedor, type ClienteConhecido } from "./actions";
 import { fotoEmDataUrl, novoId, subirArquivo } from "./arquivos";
@@ -30,9 +32,12 @@ import { fotoEmDataUrl, novoId, subirArquivo } from "./arquivos";
  */
 
 const campo = "w-full rounded-[12px] border border-border bg-white px-3 text-base text-ink min-h-12";
-const rotulo = "block pb-1 text-[0.7rem] font-semibold uppercase tracking-wider text-muted";
+const rotulo = "block pb-1.5 text-sm font-semibold text-ink";
 const chip = (ativo: boolean) =>
-  `painel-toque inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border px-4 text-sm font-semibold ${ativo ? "border-transparent painel-aba-ativa" : "border-ink/12 bg-white text-ink"}`;
+  `painel-toque inline-flex min-h-12 items-center justify-center gap-1.5 rounded-full border-2 px-4 text-base font-semibold ${ativo ? "border-transparent painel-aba-ativa" : "border-ink/10 bg-white text-ink"}`;
+/** Botão grande de escolha (cartão 131): quem atende, o que o cliente quer. */
+const tile = (ativo: boolean) =>
+  `painel-toque flex min-h-16 w-full items-center gap-3 rounded-[16px] border-2 px-3 py-2.5 text-left text-base font-semibold ${ativo ? "border-[var(--setor)] bg-[color-mix(in_srgb,var(--setor)_10%,white)] text-ink" : "border-ink/10 bg-white text-ink"}`;
 
 const CHAVE_ABERTO = "jk:balcao:aberto";
 const chaveDoRascunho = (id: string) => `jk:balcao:r:${id}`;
@@ -57,20 +62,24 @@ function gravar(chave: string, valor: unknown) {
 
 export function rascunhoVazio(id: string, loja: string, producao: ProducaoDoFormulario): RascunhoDoBalcao {
   return {
-    id, loja, vendedor: "", cliente_nome: "", cliente_telefone: "", cliente_email: "", motivo: "", data_especial: "",
+    id, loja, vendedor: "", tipo: "venda_nova", cliente_nome: "", cliente_telefone: "", cliente_email: "", motivo: "", data_especial: "",
     producao, prazo: "", total: "", observacao: "", numero_papel: "", fotos: [], transcricao: "", pagamento: null, anexos: [],
     mexido_em: new Date().toISOString(),
   };
 }
 
 /** Tem alguma coisa escrita? (para não oferecer "continuar" um pedido vazio) */
-const temConteudo = (r: RascunhoDoBalcao) => Boolean(r.cliente_telefone || r.cliente_nome || r.total || r.fotos.length || r.producao.pecas.some((p) => p.nome));
+const temConteudo = (r: RascunhoDoBalcao) => Boolean(r.cliente_telefone || r.cliente_nome || r.total || r.fotos.length || r.producao.pecas.some((p) => !pecaVazia(p)));
+
+/** O rascunho antigo começava com uma peça vazia: ela some, e o botão "Adicionar peça" fica à vista. */
+const semPecaVazia = (r: RascunhoDoBalcao): RascunhoDoBalcao => ({ ...r, producao: { ...r.producao, pecas: r.producao.pecas.filter((p) => !pecaVazia(p)) } });
 
 /** A sugestão da IA vira peças do formulário. Gravação lida do papel fica "a confirmar": a IA não sabe se é laser ou manual. */
 function pecasDaSugestao(s: SugestaoDaFoto, base: ProducaoDoFormulario): ProducaoDoFormulario {
   if (!s.pecas.length) return base;
   const pecas: PecaDoFormulario[] = s.pecas.slice(0, 8).map((x) => ({
     ...PECA_VAZIA,
+    ...oQueONomeDiz(x.nome ?? ""),
     nome: x.nome ?? "",
     aro1: x.aro1 ?? "",
     aro2: x.aro2 ?? "",
@@ -97,17 +106,15 @@ export function FormularioDoBalcao({
 }: {
   /** Reabrir um pedido salvo: o formulário cru que ele guardou. */
   inicial?: RascunhoDoBalcao;
-  editando?: { id: string; numero: number; naFabrica: boolean };
+  editando?: { id: string; numero: number; os?: number | null; naFabrica: boolean };
   minhaLoja: string | null;
   lojas: string[];
   vendedores: VendedorDaLoja[];
-  produtos: ProdutoDoFormulario[];
+  produtos: ProdutoDaBusca[];
   hoje: string;
 }) {
   const router = useRouter();
-  const [r, setR] = useState<RascunhoDoBalcao>(() => inicial ?? rascunhoVazio(novoId(), minhaLoja ?? "", { ...PRODUCAO_VAZIA, loja: minhaLoja ?? "" }));
-  // Trocar a versão remonta o bloco das peças com o que mudou de fora (IA, rascunho recuperado).
-  const [versao, setVersao] = useState(0);
+  const [r, setR] = useState<RascunhoDoBalcao>(() => semPecaVazia(inicial ?? rascunhoVazio(novoId(), minhaLoja ?? "", { ...PRODUCAO_VAZIA, pecas: [], loja: minhaLoja ?? "" })));
   const [pendente, setPendente] = useState<RascunhoDoBalcao | null>(null);
   const [vendedores, setVendedores] = useState(vendedoresIniciais);
   const [prioridade, setPrioridade] = useState<"normal" | "urgente" | "motoboy">("normal");
@@ -152,8 +159,7 @@ export function FormularioDoBalcao({
 
   const continuar = () => {
     if (!pendente) return;
-    setR(pendente);
-    setVersao((v) => v + 1);
+    setR(semPecaVazia(pendente));
     setPendente(null);
   };
   const descartar = () => {
@@ -203,7 +209,8 @@ export function FormularioDoBalcao({
     <div className="mx-auto w-full max-w-2xl pb-6">
       <header className="mb-3">
         <p className="eyebrow">{r.loja || "Balcão da loja"}</p>
-        <h1 className="text-xl font-semibold text-ink">{editando ? `Editar ${numeroDoPedido(editando.numero)}` : "Pedido novo"}</h1>
+        <h1 className="text-2xl font-semibold text-ink">{editando ? `Editar ${nomeDoPedido(editando)}` : "Pedido novo"}</h1>
+        {!editando ? <p className="mt-0.5 text-sm text-muted">O número da OS sai sozinho quando você salvar.</p> : null}
       </header>
 
       {pendente ? (
@@ -251,6 +258,22 @@ export function FormularioDoBalcao({
           )}
         </Secao>
 
+        <Secao titulo="O que o cliente quer?">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="O que o cliente quer">
+            {ATENDIMENTOS.map((a) => {
+              const ativo = (r.tipo ?? "venda_nova") === a.chave;
+              return (
+                <button key={a.chave} type="button" role="radio" aria-checked={ativo} onClick={() => mudar({ tipo: a.chave as TipoDoAtendimento })} className={tile(ativo)}>
+                  <span className="min-w-0 flex-1 leading-tight">
+                    <span className="block [overflow-wrap:anywhere]">{a.nome}</span>
+                    <span className="mt-0.5 block text-xs font-normal text-muted">{a.frase}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </Secao>
+
         <FotoDoPapel
           fotos={r.fotos}
           transcricao={r.transcricao}
@@ -267,26 +290,25 @@ export function FormularioDoBalcao({
               producao: editando?.naFabrica ? x.producao : pecasDaSugestao(s, x.producao),
               mexido_em: new Date().toISOString(),
             }));
-            setVersao((v) => v + 1);
           }}
           tirar={(c) => setR((x) => ({ ...x, fotos: x.fotos.filter((f) => f !== c) }))}
         />
 
         <Cliente r={r} mudar={mudar} hoje={hoje} alertar={tentouSalvar} />
 
-        <Secao titulo="Peças e entrega">
+        <Secao titulo={r.tipo && r.tipo !== "venda_nova" ? "Qual peça e o que fazer" : "Peças"} alerta={tentouSalvar && !r.producao.pecas.length}>
           {editando?.naFabrica ? (
             <p className="rounded-[12px] bg-ink/[0.04] p-3 text-sm leading-relaxed text-ink">
               Este pedido já está na fábrica: as peças e a entrega não mudam por aqui. Para mudar, peça a alteração na tela do pedido, e a fábrica confirma que viu.
             </p>
           ) : (
-            <ProducaoDaVenda
-              key={`p${versao}`}
+            <PecasDoBalcao
+              producao={r.producao}
+              mudar={(producao) => mudar({ producao })}
               produtos={produtos}
               lojas={lojas}
-              sempreLigada
-              inicial={r.producao}
-              aoMudar={(producao) => setR((x) => (x.producao === producao ? x : { ...x, producao, mexido_em: x.mexido_em }))}
+              minhaLoja={r.loja}
+              alertar={tentouSalvar}
             />
           )}
         </Secao>
@@ -317,19 +339,10 @@ export function FormularioDoBalcao({
           ) : null}
         </Secao>
 
-        <Secao titulo="Valor" alerta={tentouSalvar && !total}>
+        <Secao titulo="Valor" alerta={tentouSalvar && total === null}>
           <label className={rotulo} htmlFor="balcao-total">Total do pedido</label>
-          <div className="relative">
-            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-base font-semibold text-muted">R$</span>
-            <input
-              id="balcao-total"
-              value={r.total}
-              onChange={(e) => mudar({ total: e.target.value.replace(/[^\d.,]/g, "").slice(0, 12) })}
-              inputMode="decimal"
-              placeholder="0,00"
-              className={`${campo} numeros pl-10 text-lg font-semibold`}
-            />
-          </div>
+          <CampoDeValor id="balcao-total" rotulo="Total do pedido" valor={r.total} aoMudar={(v) => mudar({ total: v })} grande />
+          {podeSemValor(r.tipo) ? <p className="mt-2 text-xs leading-relaxed text-muted">Serviço sem cobrar (cortesia, garantia): deixe 0,00.</p> : null}
           {editando ? (
             <p className="mt-2 text-xs leading-relaxed text-muted">Pagamentos (parcela, saldo na retirada) ficam na tela do pedido.</p>
           ) : (
@@ -342,8 +355,8 @@ export function FormularioDoBalcao({
         <Secao titulo="Mais detalhes">
           <label className={rotulo} htmlFor="balcao-obs">Observação</label>
           <textarea id="balcao-obs" value={r.observacao} onChange={(e) => mudar({ observacao: e.target.value.slice(0, 1000) })} rows={3} placeholder="O que a fábrica ou a loja precisa saber" className={`${campo} py-2.5`} />
-          <label className={`${rotulo} mt-3`} htmlFor="balcao-papel">Número da OS de papel</label>
-          <input id="balcao-papel" value={r.numero_papel} onChange={(e) => mudar({ numero_papel: e.target.value.slice(0, 30) })} inputMode="numeric" placeholder="Se tiver" className={`${campo} numeros`} />
+          <label className={`${rotulo} mt-3`} htmlFor="balcao-papel">Número de OS de papel (só se ainda usar o talão)</label>
+          <input id="balcao-papel" value={r.numero_papel} onChange={(e) => mudar({ numero_papel: e.target.value.slice(0, 30) })} inputMode="numeric" placeholder="O painel já dá o número sozinho" className={`${campo} numeros`} />
         </Secao>
       </div>
 
@@ -418,15 +431,18 @@ function QuemAtendeu({ vendedores, escolhido, escolher, loja, aoCriar }: {
   };
   return (
     <div>
-      <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Quem atendeu">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Quem atendeu">
         {vendedores.map((v) => (
-          <button key={v.id} type="button" role="radio" aria-checked={escolhido === v.id} onClick={() => escolher(v.id)} className={chip(escolhido === v.id)}>
-            <UserRound size={15} aria-hidden="true" /> {v.nome}
+          <button key={v.id} type="button" role="radio" aria-checked={escolhido === v.id} onClick={() => escolher(v.id)} className={tile(escolhido === v.id)}>
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--setor)] text-lg font-bold text-white" aria-hidden="true">
+              {v.nome.trim().charAt(0).toUpperCase()}
+            </span>
+            <span className="min-w-0 flex-1 leading-tight [overflow-wrap:anywhere]">{v.nome}</span>
           </button>
         ))}
         {novo === null ? (
-          <button type="button" onClick={() => setNovo("")} className={chip(false)}>
-            <Plus size={15} aria-hidden="true" /> Vendedor
+          <button type="button" onClick={() => setNovo("")} className={`${tile(false)} border-dashed`}>
+            <Plus size={20} className="shrink-0 text-[var(--setor)]" aria-hidden="true" /> Outra pessoa
           </button>
         ) : null}
       </div>
@@ -654,10 +670,10 @@ function PagoAgora({ r, mudar, total }: { r: RascunhoDoBalcao; mudar: (m: Partia
             aria-checked={modo === k}
             onClick={() => {
               if (k === "nada") mudar({ pagamento: null });
-              else if (k === "tudo") mudar({ pagamento: base(total ? String(total).replace(".", ",") : "") });
-              else mudar({ pagamento: base(modo === "sinal" && p ? p.valor : sugerido ? String(sugerido) : "") });
+              else if (k === "tudo") mudar({ pagamento: base(total ? valorNaTela(String(total)) : "") });
+              else mudar({ pagamento: base(modo === "sinal" && p ? p.valor : sugerido ? valorNaTela(String(sugerido)) : "") });
             }}
-            className={`min-h-11 rounded-[9px] text-sm font-semibold ${modo === k ? "bg-white text-ink shadow-sm" : "text-ink/60"}`}
+            className={`min-h-12 rounded-[9px] text-base font-semibold ${modo === k ? "bg-white text-ink shadow-sm" : "text-ink/60"}`}
           >
             {nome}
           </button>
@@ -668,10 +684,7 @@ function PagoAgora({ r, mudar, total }: { r: RascunhoDoBalcao; mudar: (m: Partia
         <div className="mt-3 space-y-3">
           <div>
             <label className={rotulo} htmlFor="balcao-pago">Valor pago agora</label>
-            <div className="relative">
-              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-base font-semibold text-muted">R$</span>
-              <input id="balcao-pago" value={p.valor} onChange={(e) => mudar({ pagamento: { ...p, valor: e.target.value.replace(/[^\d.,]/g, "").slice(0, 12) } })} inputMode="decimal" placeholder="0,00" className={`${campo} numeros pl-10 font-semibold`} />
-            </div>
+            <CampoDeValor id="balcao-pago" rotulo="Valor pago agora" valor={p.valor} aoMudar={(v) => mudar({ pagamento: { ...p, valor: v } })} />
             {modo === "sinal" && sugerido ? <p className="mt-1 text-xs text-muted">Metade do total: {dinheiro(sugerido)}.</p> : null}
           </div>
           <div>
@@ -692,6 +705,13 @@ function PagoAgora({ r, mudar, total }: { r: RascunhoDoBalcao; mudar: (m: Partia
                   <option key={n} value={n}>{n === 1 ? "À vista" : `${n}x`}</option>
                 ))}
               </select>
+            </div>
+          ) : null}
+          {p.forma === "credito" || p.forma === "debito" || p.forma === "link" ? (
+            <div>
+              <label className={rotulo} htmlFor="balcao-aut">Código de autorização (AUT) do comprovante <span className="font-normal text-muted">(se tiver)</span></label>
+              <input id="balcao-aut" value={p.autorizacao ?? ""} onChange={(e) => mudar({ pagamento: { ...p, autorizacao: e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, "").slice(0, 20) } })} autoComplete="off" placeholder="Ex.: 123456" className={`${campo} numeros max-w-56`} />
+              <p className="mt-1 text-xs leading-relaxed text-muted">É o que confere este pagamento com o extrato da maquininha.</p>
             </div>
           ) : null}
           <div className="flex flex-wrap items-center gap-2">

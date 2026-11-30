@@ -54,6 +54,7 @@ function Peca({
   onTirar: () => void;
 }) {
   const [aberta, setAberta] = useState(false);
+  const [qtd, setQtd] = useState(String(p.quantidade));
   const palavras = semAcento(p.nome).split(/\s+/).filter(Boolean);
   // Sugestão só enquanto a pessoa digita e ainda não escolheu uma peça do catálogo.
   const sugestoes = aberta && !p.codigo && palavras.length > 0 ? indice.filter((x) => palavras.every((w) => x.texto.includes(w))).slice(0, 6) : [];
@@ -124,7 +125,24 @@ function Peca({
       <div className="mt-3 grid grid-cols-4 gap-2 [&>div]:min-w-0">
         <div>
           <label className={rotulo} htmlFor={id("qtd")}>Qtd.</label>
-          <input id={id("qtd")} type="number" min={1} max={20} value={p.quantidade} onChange={(e) => onMudar({ quantidade: Math.max(1, Math.min(20, Number(e.target.value) || 1)) })} className={`${campo} numeros`} />
+          {/* Campo vazio enquanto a pessoa apaga para digitar outro número: com `|| 1` ele voltava para 1 e travava (cartão 131). */}
+          <input
+            id={id("qtd")}
+            inputMode="numeric"
+            value={qtd}
+            onFocus={(e) => e.target.select()}
+            onChange={(e) => {
+              const t = e.target.value.replace(/\D/g, "").slice(0, 2);
+              setQtd(t);
+              if (t && Number(t) >= 1 && Number(t) <= 20) onMudar({ quantidade: Number(t) });
+            }}
+            onBlur={() => {
+              const n = Math.max(1, Math.min(20, Number(qtd) || p.quantidade));
+              setQtd(String(n));
+              onMudar({ quantidade: n });
+            }}
+            className={`${campo} numeros`}
+          />
         </div>
         <div>
           <label className={rotulo} htmlFor={id("aro1")}>Aro 01</label>

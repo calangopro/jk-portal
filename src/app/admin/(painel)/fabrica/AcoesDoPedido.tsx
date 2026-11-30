@@ -10,6 +10,7 @@ import {
 import { avisarOTime } from "@/lib/time/ao-vivo";
 import { emitirGarantiaNaFabrica } from "./actions";
 import { BotaoDeEtiqueta } from "./BotaoDeEtiqueta";
+import { BotaoDaOs } from "./BotaoDaOs";
 import { BotaoDeGarantia } from "./BotaoDeGarantia";
 
 /**
@@ -214,6 +215,7 @@ export function AcoesDoPedido({
           <button type="button" disabled={ocupado} onClick={() => setAberto("tipo")} className={botaoSecundario}>
             <CalendarClock size={13} aria-hidden="true" /> Tipo e prazo
           </button>
+          <BotaoDaOs referencia={pedido} etapa={etapa} className={botaoSecundario} />
           <BotaoDeEtiqueta referencia={pedido} entrega={entrega} className={botaoSecundario} />
           <BotaoDeGarantia referencia={pedido} emitir={emitirGarantiaNaFabrica} className={botaoSecundario} />
         </div>

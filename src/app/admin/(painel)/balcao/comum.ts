@@ -14,5 +14,6 @@ export function lojaDaTela(minhaLoja: string | null, pedida: string | undefined)
 
 export async function produtosDoFormulario(db: SupabaseClient, hoje: string) {
   const produtos = await lerProdutosDaConsulta(db, hoje);
-  return (produtos ?? []).map((x) => ({ codigo: x.codigo, nome: x.nome, miniatura: x.miniatura }));
+  // O modelo (JK3501) e o preço do site entram na busca do balcão (cartão 131): a loja acha a peça pelo código que conhece.
+  return (produtos ?? []).map((x) => ({ codigo: x.codigo, nome: x.nome, miniatura: x.miniatura, modelo: x.modelo, preco: x.preco }));
 }

@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, ArrowDownUp, Bike, CalendarClock, Check, Clock, Flame, ListChecks, Loader2, Search, Store, Truck, X } from "lucide-react";
+import { AlertTriangle, ArrowDownUp, Bike, CalendarClock, Check, Clock, Flame, ListChecks, Loader2, Printer, Search, Store, Truck, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { PedidoDaFabrica } from "@/lib/fabrica/dados";
 import {
@@ -584,6 +585,18 @@ export function ListaDaFabrica({
           </button>
         ) : null}
       </p>
+        {!buscando && etapa === "separacao" && visiveis.length ? (
+          // A separação imprime a OS de cada trabalho: um papel por página, de uma vez (cartão 131).
+          <Link
+            href={`/admin/fabrica-os/${visiveis.slice(0, 40).map((p) => encodeURIComponent(p.ref)).join(",")}`}
+            target="_blank"
+            rel="noopener"
+            prefetch={false}
+            className="painel-toque painel-aba-ativa inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold"
+          >
+            <Printer size={13} aria-hidden="true" /> Imprimir as OS ({Math.min(visiveis.length, 40)})
+          </Link>
+        ) : null}
         {/* Só a da bancada põe urgente e motoboy em cima: nas outras, a fila é a da data ou da OS, sem nada furando. */}
         <label className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-muted">
           <ArrowDownUp size={14} aria-hidden="true" className="shrink-0" />
