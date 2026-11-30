@@ -88,6 +88,7 @@ import { avaliarSaude, diaEHora, haQuantoTempo, resumoDoErro, sinaisDaSaude, typ
 import { DIAS_DA_RELEITURA_LONGA, ehReleituraLonga } from "../src/lib/trafego/releitura.ts";
 import { REGRAS_DE_PARTIDA, diaPorExtenso, diasDeProducao, diasDesde, lerRegras, proximoMalote, quandoFica, somarDiasUteis } from "../src/lib/vendas/prazos.ts";
 import { codigoEmBlocos, dataDoFormulario, dataParaLer, digitosValidos, lerCodigo } from "../src/lib/garantia/garantia.ts";
+import { cepComTraco, enderecoDaTray, enderecoEscrito, faltaNaEtiqueta, lerCep, lerRemetente } from "../src/lib/fabrica/etiqueta.ts";
 import { DIAS_DE_ATENCAO, DIAS_DE_ATRASO, ETAPAS_DE_FABRICA, SEM_FILTRO, acaoPara, alteracoesAbertas, duracaoCurta, parteDoRetrabalho, atrasado, colunasDoQuadro, fraseParaOCliente, dataInterna, diaEmSaoPaulo, lerEstacao, tempoNaEtapa, diasEntreDatas, esperaEmPalavra, etapaAnterior, filtrarFila, grupoDaEntrega, lerEntrega, lerEspecificacoes, lerEtapa, lerEtapas, lerPrioridade, lerTipo, nomeDaEtapa, ordenarFila, ordenarComo, lerOrdem, lerPeriodoDaFabrica, intervaloDaFabrica, periodoEmFrase, proximaEtapa, situacaoDoPrazo, tomDaEspera } from "../src/lib/fabrica/etapas.ts";
 
 let falhas = 0;
@@ -2053,6 +2054,28 @@ console.log("\nOnde o cliente conheceu a JK (cartão 118)");
   const ano = contraOAnoPassado(mes);
   confere("a Black contra a Black: os mesmos dias do ano passado", ano.de === mes.de && ano.ate === mes.ate && ano.anteriorDe === "2025-11-01" && ano.anteriorAte === "2025-11-29" && ano.comparacao === "sobre o mesmo período de 2025");
   confere("sem pedir, a comparação é a de sempre", JSON.stringify(intervaloComparado("7d", "2026-11-29", "anterior")) === JSON.stringify(intervaloDoPeriodo("7d", "2026-11-29")) && lerContra("x") === "anterior" && lerContra("ano") === "ano");
+}
+
+// Cartão 125: a etiqueta de envio da fábrica.
+{
+  const tray = {
+    Customer: {
+      name: "Cliente Cadastro", address: "Rua do Cadastro", number: "1", zip_code: "00000-000", city: "Cadastro", state: "rj",
+      CustomerAddresses: [
+        { CustomerAddress: { type: "0", active: "1", address: "Rua da Cobrança", number: "9", city: "X", state: "SP", zip_code: "11111111" } },
+        { CustomerAddress: { type: "1", active: "1", recipient: "Quem Recebe", address: "Rua  das   Flores", number: "120", complement: "Apto 3", neighborhood: "Centro", city: "Campinas", state: "sp", zip_code: "13010-001" } },
+      ],
+    },
+  };
+  const e = enderecoDaTray(tray);
+  confere("etiqueta: a Tray usa o endereço de ENTREGA (type 1) e o destinatário dele", e?.destinatario === "Quem Recebe" && e.linhas.join("|") === "Rua das Flores, 120|Apto 3|Centro" && e.uf === "SP" && e.cep === "13010001", JSON.stringify(e));
+  const semEntrega = enderecoDaTray({ Customer: { name: "Ana", address: "Rua A", number: "2", zip_code: "1234567", city: "Osasco", state: "SP", CustomerAddresses: [] } });
+  confere("etiqueta: sem endereço de entrega vale o do cadastro, e CEP de 7 números não é CEP", semEntrega?.destinatario === "Ana" && semEntrega.cep === null && faltaNaEtiqueta(semEntrega).join() === "CEP");
+  confere("etiqueta: pedido sem endereço nenhum não inventa", enderecoDaTray({ Customer: { name: "Ana" } }) === null && enderecoDaTray({}) === null);
+  const escrito = enderecoEscrito("Bruno", "Av. Paulista, 1000, ap 52\nBela Vista CEP: 01310-100", "São Paulo", "sp");
+  confere("etiqueta: endereço escrito à mão tira o CEP do texto", escrito?.cep === "01310100" && escrito.linhas.join("|") === "Av. Paulista, 1000, ap 52|Bela Vista" && escrito.uf === "SP", JSON.stringify(escrito));
+  confere("etiqueta: sem texto não há etiqueta", enderecoEscrito("Bruno", "  ", null, null) === null && enderecoEscrito(null, "Rua", null, null) === null);
+  confere("etiqueta: CEP com traço e remetente padrão", cepComTraco("01310100") === "01310-100" && lerCep("01.310-100") === "01310100" && lerRemetente(null).nome === "JK Alianças" && lerRemetente({ nome: "", linhas: "Rua X" }).linhas === "Rua X");
 }
 
 if (falhas > 0) {
