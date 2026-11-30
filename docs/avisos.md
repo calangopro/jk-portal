@@ -29,13 +29,15 @@ tela, com um som curto.
    cliente sem resposta, depois da última rodada. Mudou a régua de um lado,
    muda a do outro.
 5. **Um aviso por evento por pessoa.** Cada evento tem uma chave
-   (`chat:<id>`, `suporte:<caso>:<estado>`, `kommo:<id>:<motivo>:<desde>`),
+   (`chat:<id>`, `suporte:<caso>:<estado>`, `kommo:<id>:<motivo>:<desde>`,
+   `manha:<dia>`, `pedido:<número>`),
    e `push_reservar` só devolve a que entrou agora em `push_enviados`. Duas
    rodadas ao mesmo tempo não avisam em dobro.
 6. **Quem está com o painel à vista não recebe push.** A moldura chama
    `push_estou_aqui` de minuto em minuto enquanto a tela está na frente (90
    segundos de folga) e com falso ao sair. O evento é marcado como avisado,
-   e a tela toca o som.
+   e a tela toca o som. A exceção é o pedido alto travado (logo abaixo):
+   nenhuma tela mostra na hora que ele travou, então ele avisa mesmo assim.
 7. **Teto de 4 avisos por pessoa por minuto.** Passou disso, o último vira
    "Mais N avisos no painel" (`aplicarTeto`).
 8. **Inscrição morta sai sozinha.** O serviço de push respondeu 404 ou 410
@@ -46,6 +48,35 @@ carga, a leitura da inscrição e o que a tela oferece) mora em
 `src/lib/avisos/push.ts`, com teste em `npm run verificar:avisos` (no
 `verificar:tudo` e no `build`). O envio é `src/lib/avisos/enviar.ts`; o lado
 do navegador, `src/lib/avisos/cliente.ts`.
+
+## Pedido alto travado no cartão (cartão 113, 0242)
+
+O cartão paga 56% dos pedidos e o Pix, 83%, e o pedido alto é o que mais trava.
+`push_pendentes()` devolve em `pedidos`, a quem tem a área `recuperacao`
+(vendas, gerente e diretoria), um caso por cliente:
+
+- as tentativas de cartão sem pagamento das últimas **24 horas** viram um caso
+  só, com o número da primeira (a chave `pedido:<número>` não muda quando a
+  pessoa tenta de novo);
+- avisa quando a última tentativa tem **30 minutos** (o cartão que demora
+  costuma entrar em meia hora: 12 de 13 em 30 dias) e no máximo 12 horas;
+- só se algum pedido do caso passa de **R$ 800**;
+- só se ninguém pegou: o cliente não pagou depois (duas horas antes da
+  primeira tentativa, a régua da fila), a fila não tem caso aberto e não há
+  venda por fora ligada;
+- só das **8h às 22h** de São Paulo: o pedido da madrugada avisa às 8h.
+
+Os números são premissa nossa. Refeita sobre os 30 dias até 29/11, a régua
+daria 18 avisos de 15 clientes. O aviso diz "Pedido N sem pagamento há X" e
+as tentativas; o toque abre a fila de recuperação, onde a pessoa vê o valor,
+marca "Estou falando com a pessoa" (para ninguém chamar o mesmo cliente duas
+vezes) e chama no WhatsApp com a primeira mensagem já escrita pelo que travou
+(`mensagemDeRecuperacao`, `src/lib/vendas/recuperacao-texto.ts`).
+
+**O motivo da recusa não chega ao painel.** A Tray devolve o pedido cancelado
+sem `Payment` e com `PaymentMethodMessage` vazio, e a API da Appmax só traz o
+líquido das vendas pagas. O que existe é a nota da loja (`store_note`) com as
+tentativas de cartão, e ela não diz por que o banco recusou.
 
 ## O que o aviso mostra
 

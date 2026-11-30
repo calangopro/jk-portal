@@ -21,7 +21,7 @@ export const recuperacao: Tutorial = {
       },
       {
         titulo: "Chame o cliente pelo WhatsApp",
-        texto: "A lista vai do maior valor para o menor. Em cada cartão você vê o que travou, como Cartão não aprovado ou Pix não pago. Toque em Abrir no WhatsApp para falar, ou em Procurar na Kommo para achar a conversa.",
+        texto: "A lista vai do maior valor para o menor. Em cada cartão você vê o que travou, como Cartão não aprovado ou Pix não pago. Chamar no WhatsApp abre com a primeira mensagem já escrita pelo que travou. Confira antes de mandar.",
         print: "recuperacao-2.webp",
         regiao: { x: 24.4, y: 22.4, l: 73.1, a: 25.9 },
         alt: "Cartão de um cliente com valor, o que travou, telefone e os links do WhatsApp e da Kommo.",
