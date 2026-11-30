@@ -168,6 +168,13 @@ export type Margem = {
   hojePassa: boolean;
   /** Quanto a venda aguenta de anúncio, no preço de HOJE (com a promoção, se houver). */
   anuncio: LimiteDeAnuncio;
+  /**
+   * Cartão 103: a margem depois do anúncio no preço PRATICADO (o da promoção
+   * quando há; sem promoção, o cheio). É a que toda tela mostra primeiro, com
+   * a do cheio ao lado, para "abaixo da mínima" sair igual em toda parte.
+   */
+  praticado: { preco: number; reais: number; fracao: number };
+  abaixoNoPraticado: boolean;
 };
 
 export type LimiteDeAnuncio = {
@@ -205,6 +212,24 @@ export function taxaEfetiva(t: TaxasDoGateway | null | undefined): number | null
   const noCartao = t.proporcaoCartao ?? (t.cartao !== null ? 1 : 0);
   return noCartao * cartao + (1 - noCartao) * n(t.pix);
 }
+
+/**
+ * A antecipação, em fração do preço: a parte das vendas no cartão que se
+ * antecipa, vezes a taxa ao mês, vezes o prazo. Zero quando falta alguma parte.
+ * É a única parte da taxa que a API da Appmax não devolve por pedido.
+ */
+export function antecipacaoDoGateway(t: TaxasDoGateway | null | undefined): number {
+  if (!t) return 0;
+  const noCartao = t.proporcaoCartao ?? (t.cartao !== null ? 1 : 0);
+  return noCartao * n(t.fracaoAntecipada) * n(t.antecipacaoAoMes) * n(t.prazoMeses);
+}
+
+/**
+ * Cartão 103: com pelo menos tantas vendas lidas na Appmax em 30 dias, a taxa
+ * que a conta usa é a MEDIDA (que já inclui a tarifa fixa) mais a antecipação.
+ * Abaixo disso, a taxa gravada na Margem. PREMISSA.
+ */
+export const VENDAS_PARA_A_TAXA_MEDIDA = 20;
 
 export function cotacaoDo(material: Material, p: Parametros): number | null {
   if (material === "prata_950") return p.cotacaoPrata;
@@ -371,6 +396,8 @@ export type LeituraDoNome = {
   comBrinde: boolean;
   /** Uma pedra só na aliança (lida da descrição: "uma pedra de zircônia"). */
   pedraUnica: boolean;
+  /** A pedra única é a central de um anel solitário (cartão 103): custa a pedra do solitário, não a da meia volta. */
+  pedraCentral: boolean;
   /** As pedras vieram da descrição da loja, e não do nome (cartão 96). */
   pedrasDaDescricao: boolean;
   /** O nome do solitário que vai junto ("roma", "diamond"); nulo quando é o de brinde ou não há. */
@@ -402,11 +429,18 @@ export function lerNome(nome: string): LeituraDoNome {
         : /abaulad/.test(antes)
           ? "abaulada"
           : "reta";
-  const pedras = /volta completa|volta inteira|eternity/.test(antes)
-    ? "volta_completa"
-    : /meia volta|meia-volta|cravejad|zirconia/.test(antes)
-      ? "meia_volta"
-      : null;
+  // Anel solitário com zircônia é UMA pedra, a central (cartão 103): "cravejado com zircônia" num solitário
+  // não é meia volta. Só vira volta quando o nome diz a volta por extenso.
+  const solitario = tipo === "anel" && /solitari/.test(antes);
+  const voltaPorExtenso = /volta completa|volta inteira|eternity|meia volta|meia-volta/.test(antes);
+  const pedraCentral = solitario && !voltaPorExtenso && /zirconia|cravejad|pedra/.test(antes);
+  const pedras = pedraCentral
+    ? null
+    : /volta completa|volta inteira|eternity/.test(antes)
+      ? "volta_completa"
+      : /meia volta|meia-volta|cravejad|zirconia/.test(antes)
+        ? "meia_volta"
+        : null;
   return {
     material: materialPeloNome(nome),
     semijoia,
@@ -417,7 +451,8 @@ export function lerNome(nome: string): LeituraDoNome {
     modeloNoNome: modelo !== "reta" || /\breta\b/.test(antes),
     pedras,
     comBrinde: /\banel\b|\baneis\b/.test(depois),
-    pedraUnica: false,
+    pedraUnica: pedraCentral,
+    pedraCentral,
     pedrasDaDescricao: false,
     ...solitarioDoNome(depois),
     anelEscolhido: null,
@@ -506,9 +541,12 @@ function extrasDoNome(l: LeituraDoNome, r: RegrasDeCusto, p?: ParaSolitario): Ex
   const e: Extras = { estimado: 0, fixo: 0, partes: [], avisos: [] };
   if (l.pedraUnica) {
     const custo = TAMANHOS_DE_PEDRA.map((k) => r.custoDaPedra[k]).filter((v): v is number => v !== null);
-    if (custo.length) {
+    if (l.pedraCentral && r.solitarioPedra !== null) {
+      e.estimado += r.solitarioPedra;
+      e.partes.push(`pedra central do solitário ${reais(r.solitarioPedra)}`);
+    } else if (custo.length) {
       e.estimado += Math.max(...custo);
-      e.partes.push(`1 pedra x ${reais(Math.max(...custo))} (pela descrição)`);
+      e.partes.push(`1 pedra x ${reais(Math.max(...custo))}${l.pedraCentral ? " (pedra central, sem o valor da pedra do solitário nas regras)" : " (pela descrição)"}`);
     }
   }
   if (l.pedras) {
@@ -796,8 +834,8 @@ export function gramasPorMmMedidas(
     .sort((a, b) => a.material.localeCompare(b.material) || a.modelo.localeCompare(b.modelo));
 }
 
-/** De onde veio o valor que a conta usa: o que a diretoria preencheu na Margem, ou a média da lista de Custos. */
-export type OrigemDoParametro = "margem" | "custos" | null;
+/** De onde veio o valor que a conta usa: o que a diretoria preencheu na Margem, a média da lista de Custos, ou a medida na Appmax (a taxa). */
+export type OrigemDoParametro = "margem" | "custos" | "appmax" | null;
 
 /**
  * Os parâmetros que a conta USA: o que a Margem tem preenchido vence, e o vazio
@@ -810,8 +848,16 @@ export type OrigemDoParametro = "margem" | "custos" | null;
  */
 export function parametrosComMedias(
   p: Parametros,
-  m: { imposto: number | null; frete: number | null; embalagem: number | null; anuncio?: number | null; fabricaPorPeca?: number | null } | null,
-): { efetivos: Parametros; origens: Record<"imposto" | "frete" | "embalagem", OrigemDoParametro> } {
+  m: {
+    imposto: number | null;
+    frete: number | null;
+    embalagem: number | null;
+    anuncio?: number | null;
+    fabricaPorPeca?: number | null;
+    /** A taxa medida na Appmax nos últimos 30 dias (cartão 103). */
+    taxaMedida?: { fracao: number; pedidos: number } | null;
+  } | null,
+): { efetivos: Parametros; origens: Record<"imposto" | "frete" | "embalagem" | "taxa", OrigemDoParametro> } {
   const escolhe = (propria: number | null, media: number | null | undefined): [number | null, OrigemDoParametro] =>
     propria !== null ? [propria, "margem"] : media !== null && media !== undefined ? [media, "custos"] : [null, null];
   const [imposto, oImposto] = escolhe(p.imposto, m?.imposto);
@@ -822,7 +868,15 @@ export function parametrosComMedias(
   const anuncio = p.anuncioMeta ?? anuncioMedido ?? p.anuncio ?? null;
   // A fábrica também é sempre a medida (custo do setor ÷ peças produzidas).
   const fabricaPorPeca = m?.fabricaPorPeca ?? p.fabricaPorPeca ?? null;
-  return { efetivos: { ...p, imposto, frete, embalagem, anuncio, anuncioMedido, fabricaPorPeca }, origens: { imposto: oImposto, frete: oFrete, embalagem: oEmbalagem } };
+  // Uma taxa só (cartão 103): a medida na Appmax, que já tem a tarifa fixa dentro, mais a antecipação, que a API não traz.
+  const medida = m?.taxaMedida && m.taxaMedida.pedidos >= VENDAS_PARA_A_TAXA_MEDIDA && Number.isFinite(m.taxaMedida.fracao) ? m.taxaMedida : null;
+  const taxa = medida ? medida.fracao + antecipacaoDoGateway(p.gateway) : p.taxa;
+  const tarifaFixa = medida ? null : p.tarifaFixa;
+  const oTaxa: OrigemDoParametro = medida ? "appmax" : p.taxa !== null ? "margem" : null;
+  return {
+    efetivos: { ...p, imposto, frete, embalagem, anuncio, anuncioMedido, fabricaPorPeca, taxa, tarifaFixa },
+    origens: { imposto: oImposto, frete: oFrete, embalagem: oEmbalagem, taxa: oTaxa },
+  };
 }
 
 /**
@@ -942,6 +996,8 @@ export function calcularMargem(
     fracaoHoje: hoje?.fracao ?? null,
     hojePassa: depoisHoje !== null && abaixoDoMinimo(depoisHoje.fracao, p),
     anuncio: limiteDeAnuncio(temPromo ? precoHoje! : precoCheio, custo, p),
+    praticado: { preco: temPromo ? precoHoje! : precoCheio, ...(depoisHoje ?? depois) },
+    abaixoNoPraticado: abaixoDoMinimo((depoisHoje ?? depois).fracao, p),
   };
 }
 
@@ -975,6 +1031,8 @@ export function materialPeloNome(nome: string): Material | null {
   const t = nome.toLowerCase();
   if (t.includes("banhad") || t.includes("semijoia")) return null;
   if (t.includes("prata") && t.includes("ouro")) return "prata_com_ouro";
+  // "Par de Alianças com Filete de Ouro9k" é prata com um filete de ouro 9k, e o nome não diz prata (cartão 103).
+  if (/filete|ouro\s*9k|\b9k\b/.test(t)) return "prata_com_ouro";
   if (t.includes("prata")) return "prata_950";
   if (t.includes("10k")) return "ouro_10k";
   if (t.includes("ouro") || t.includes("18k")) return "ouro_18k";

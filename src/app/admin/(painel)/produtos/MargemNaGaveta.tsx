@@ -57,9 +57,10 @@ export function MargemNaGaveta({ productId, margem }: { productId: string; marge
             <dd className="font-semibold text-ink">{reais(margem.custo)}</dd>
           </div>
           <div>
-            <dt className="text-xs text-muted">Margem no preço cheio</dt>
+            <dt className="text-xs text-muted">{margem.descontoHoje ? "Margem no preço de hoje" : "Margem"}</dt>
             <dd className={`font-semibold ${margem.abaixo ? "text-wine" : "text-emerald-800"}`}>
-              {pct(margem.fracao, 1)} <span className="text-xs font-normal text-muted">({reais(margem.reais)})</span>
+              {pct(margem.fracao, 1)} <span className="text-xs font-normal text-muted">({reais(margem.reais ?? 0)})</span>
+              {margem.descontoHoje ? <span className="block text-xs font-normal text-muted">no cheio, {pct(margem.fracaoCheio, 1)}</span> : null}
             </dd>
           </div>
           <div>

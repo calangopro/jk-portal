@@ -85,9 +85,9 @@ export type ParametrosEfetivos = {
   parametros: Parametros;
   /** O que a conta usa: o gravado, e onde está vazio a média da lista de Custos. */
   efetivos: Parametros;
-  origens: Record<"imposto" | "frete" | "embalagem", OrigemDoParametro>;
-  /** Os valores que a lista de Custos daria, para a tela dizer "vazio: a lista dá tanto". */
-  daLista: { imposto: number | null; frete: number | null; embalagem: number | null; anuncio: number | null };
+  origens: Record<"imposto" | "frete" | "embalagem" | "taxa", OrigemDoParametro>;
+  /** Os valores que a lista de Custos daria, para a tela dizer "vazio: a lista dá tanto". `taxa` é a medida na Appmax (cartão 103). */
+  daLista: { imposto: number | null; frete: number | null; embalagem: number | null; anuncio: number | null; taxa?: { fracao: number; pedidos: number } | null };
   /** O custo de fábrica por peça que entrou na conta (cartão 93), com de onde veio. Nulo se a leitura falhou. */
   fabrica: CustoDeFabrica | null;
 };
@@ -100,7 +100,7 @@ export type ParametrosEfetivos = {
  */
 export async function lerParametrosEfetivos(db: SupabaseClient): Promise<ParametrosEfetivos> {
   const [parametros, fabrica] = await Promise.all([lerParametros(db), lerCustoDeFabrica(db, hojeEmSaoPaulo()).catch(() => null)]);
-  let daLista = { imposto: null as number | null, frete: null as number | null, embalagem: null as number | null, anuncio: null as number | null };
+  let daLista: ParametrosEfetivos["daLista"] = { imposto: null, frete: null, embalagem: null, anuncio: null, taxa: null };
   try {
     const { mediasDeHoje } = await import("@/lib/vendas/sobra");
     const { medias } = await mediasDeHoje();
@@ -110,11 +110,12 @@ export async function lerParametrosEfetivos(db: SupabaseClient): Promise<Paramet
       embalagem: medias.embalagem?.porVenda ?? null,
       // A parte do faturamento que foi para anúncio: entra na margem como custo da venda.
       anuncio: medias.anuncio && medias.faturamentoTotal > 0 ? medias.anuncio.gasto / medias.faturamentoTotal : null,
+      taxa: medias.taxa ? { fracao: medias.taxa.fracao, pedidos: medias.taxa.pedidos } : null,
     };
   } catch (e) {
     console.error("[margem] médias da lista de Custos:", e instanceof Error ? e.message : e);
   }
-  const { efetivos, origens } = parametrosComMedias(parametros, { ...daLista, fabricaPorPeca: fabrica?.porPeca ?? null });
+  const { efetivos, origens } = parametrosComMedias(parametros, { ...daLista, taxaMedida: daLista.taxa ?? null, fabricaPorPeca: fabrica?.porPeca ?? null });
   return { parametros, efetivos, origens, daLista, fabrica };
 }
 

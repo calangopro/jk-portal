@@ -1793,6 +1793,13 @@ console.log("\nPadrão de UTM (Links e UTMs)");
   const semLeitura = montarCascata({ ...base, taxaReal: null });
   confere("cascata: sem leitura, a taxa é a da Margem (estimada) e diz isso", semLeitura.linhas[0].origem === "estimado" && semLeitura.linhas[0].valor === Math.round((500.27 * 0.0232 + 0.99) * 100) / 100, JSON.stringify(semLeitura.linhas[0]));
 
+  // Cartão 103: a antecipação entra por cima da taxa lida e da média, porque a Appmax não a devolve.
+  const medias = { taxaFracao: 0.0252, impostoFracao: null, freteGratis: null, embalagem: null, pecasFracao: null, antecipacao: 0.01 };
+  const comAntec = montarCascata({ ...base, medias });
+  confere("cascata: a antecipação soma à taxa lida (18,45 + 1% de 500,27)", comAntec.linhas[0].valor === Math.round((18.45 + 5.0027) * 100) / 100 && /antecipação/.test(comAntec.linhas[0].detalhe), JSON.stringify(comAntec.linhas[0]));
+  const mediaAntec = montarCascata({ ...base, taxaReal: null, medias });
+  confere("cascata: e soma à média medida (2,52% + 1%)", mediaAntec.linhas[0].valor === Math.round(500.27 * 0.0352 * 100) / 100 && mediaAntec.linhas[0].origem === "media", JSON.stringify(mediaAntec.linhas[0]));
+
   // Frete grátis usa o médio; o que não tem número vira "falta", e a sobra deixa de ser completa.
   const vazia = montarCascata({ ...base, freteCobrado: 0, parametros: { taxa: null, tarifaFixa: null, imposto: null, frete: null, embalagem: null }, taxaReal: null, anuncioPorVenda: null,
     itens: [{ nome: "Anel", quantidade: 2, custo: null, falta: "Falta o preço do grama do ouro 18k" }] });

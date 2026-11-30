@@ -2,7 +2,7 @@ import "server-only";
 import { unstable_cache } from "next/cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { calcularCpaIdeal, calcularMedias, type CpaIdeal, type Medias } from "@/lib/custos/medias";
-import { comBrindeGratis, custoDoProduto, lerOpcoesDoItem, type CustoGravado, type Familia, type Material, type Parametros } from "@/lib/margem/calculo";
+import { antecipacaoDoGateway, comBrindeGratis, custoDoProduto, lerOpcoesDoItem, type CustoGravado, type Familia, type Material, type Parametros } from "@/lib/margem/calculo";
 import { lerFamilias, lerParametros, lerPedrasDaDescricao } from "@/lib/margem/dados";
 import { gastoComImposto } from "@/lib/painel/premissas";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -225,6 +225,7 @@ async function carregarPeriodo(db: SupabaseClient, de: string, ate: string): Pro
     freteGratis: medias.frete?.porVendaGratis ?? null,
     embalagem: medias.embalagem?.porVenda ?? null,
     pecasFracao: medias.pecas?.confiavel ? medias.pecas.fracaoDaReceita : null,
+    antecipacao: antecipacaoDoGateway(parametros.gateway),
   };
   return { de, ate, pedidos, itensDe, taxas, parametros, medias, paraCascata, cortado, lacunas };
 }

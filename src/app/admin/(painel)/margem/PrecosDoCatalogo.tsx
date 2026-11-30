@@ -215,7 +215,7 @@ export function PrecosDoCatalogo({ dados, exemplo }: { dados: PrecosParaTela; ex
                   valor={i.precoIdeal !== null ? reais(i.precoIdeal) : "nenhum preço chega"}
                   extra={i.diferenca !== null && i.veredito !== "ideal" ? (i.diferenca > 0 ? `subir ${reais(i.diferenca)}` : `dá para baixar ${reais(-i.diferenca)}`) : null}
                 />
-                <Dado rotulo="Vendidos na loja" valor={i.vendidos.toLocaleString("pt-BR")} />
+                <Dado rotulo="Vendidos em 90 dias" valor={i.vendidos.toLocaleString("pt-BR")} />
               </span>
             </button>
             {aberto === i.id ? <ProdutoAberto linha={i} alvo={alvo.alvo!} exemplo={exemplo} /> : null}

@@ -269,7 +269,7 @@ export function Gaveta({
         {/* Produto */}
         <p className="text-xs text-muted">
           {produto.categoria} · Cód. {produto.trayId}
-          {produto.vendidos ? ` · ${produto.vendidos.toLocaleString("pt-BR")} vendidos` : ""}
+          {produto.vendidos ? ` · ${produto.vendidos.toLocaleString("pt-BR")} vendidos em 90 dias` : ""}
         </p>
         <h2 id="gaveta-titulo" className="font-display mt-1 text-2xl leading-tight text-ink">
           {produto.nome}
@@ -331,7 +331,7 @@ export function Gaveta({
                 {reais(produto.preco)}
               </Dado>
               <Dado rotulo="Situação">{produto.disponivel ? "Disponível" : "Indisponível"}</Dado>
-              <Dado rotulo="Vendidos">{produto.vendidos.toLocaleString("pt-BR")}</Dado>
+              <Dado rotulo="Vendidos em 90 dias">{produto.vendidos.toLocaleString("pt-BR")}</Dado>
               <Dado rotulo="Código">{produto.trayId}</Dado>
               <div className="col-span-2 min-w-0">
                 <dt className="text-[0.68rem] font-semibold uppercase tracking-wider text-muted">Categoria</dt>

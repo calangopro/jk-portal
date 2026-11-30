@@ -16,7 +16,7 @@ export function TelaDaMargem({
 }: {
   parametros: Parametros;
   /** O que a lista de Custos daria para os parâmetros vazios (imposto em fração, frete e embalagem em reais). */
-  daLista?: { imposto: number | null; frete: number | null; embalagem: number | null };
+  daLista?: { imposto: number | null; frete: number | null; embalagem: number | null; taxa?: { fracao: number; pedidos: number } | null };
   familias: FamiliaComProdutos[];
   comCusto: number;
   total: number;
@@ -224,7 +224,7 @@ function Cobertura({ c }: { c: CoberturaDoCusto }) {
       </p>
       <p className="mt-1 text-sm text-muted">
         Dos {qtd(c.total)} produtos à venda, quantos o painel calcula sozinho e por que os outros ficam de fora. As peças vendidas são
-        a contagem da própria loja, para mostrar o que pesa no faturamento.
+        as pagas nos últimos 90 dias, para mostrar o que pesa no faturamento hoje.
       </p>
       <dl className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
         {grupos.map((g) => (

@@ -1,5 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { lerVendidos } from "@/lib/catalogo/vendidos";
 import { miniaturaDaTray } from "@/lib/catalogo/fotos";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { precoVigente } from "@/lib/tray/preco";
@@ -76,7 +77,8 @@ export async function lerProdutosDaConsulta(db: SupabaseClient, hoje: string): P
   // O Supabase entrega no máximo mil linhas por pedido. As duas primeiras páginas saem juntas, que é o tamanho do catálogo hoje.
   const pagina = (n: number) => db.from("products").select(COLUNAS).eq("is_active", true).order("id").range(n * PAGINA, n * PAGINA + PAGINA - 1);
   const linhas: Record<string, unknown>[] = [];
-  const primeiras = await Promise.all([pagina(0), pagina(1)]);
+  // Cartão 103: "mais vendido" é o que foi pago em 90 dias, não o contador da Tray.
+  const [primeiras, vendidos] = await Promise.all([Promise.all([pagina(0), pagina(1)]), lerVendidos(db)]);
   for (const r of primeiras) {
     if (r.error) {
       console.error("[consulta] produtos:", r.error.message);
@@ -112,7 +114,7 @@ export async function lerProdutosDaConsulta(db: SupabaseClient, hoje: string): P
         disponivel: p.status === "available",
         disponibilidade,
         diasUteis: diasDeProducao(disponibilidade),
-        vendidos: Number(p.vendidos) || 0,
+        vendidos: vendidos ? (vendidos.get(String(p.tray_id ?? "")) ?? 0) : Number(p.vendidos) || 0,
       };
     })
     .sort((a, b) => Number(b.disponivel) - Number(a.disponivel) || b.vendidos - a.vendidos || a.nome.localeCompare(b.nome, "pt-BR"));
