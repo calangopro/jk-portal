@@ -311,6 +311,7 @@ function CartaoDoPedido({
             tipo={p.tipo}
             prioridade={p.prioridade}
             prazo={p.prazo}
+            entrega={p.entrega}
             mover={mover}
             marcar={marcar}
           />

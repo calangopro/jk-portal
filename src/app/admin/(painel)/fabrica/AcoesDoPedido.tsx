@@ -9,6 +9,7 @@ import {
 } from "@/lib/fabrica/etapas";
 import { avisarOTime } from "@/lib/time/ao-vivo";
 import { emitirGarantiaNaFabrica } from "./actions";
+import { BotaoDeEtiqueta } from "./BotaoDeEtiqueta";
 import { BotaoDeGarantia } from "./BotaoDeGarantia";
 
 /**
@@ -33,7 +34,7 @@ type Mover = (ref: string, etapa: string, extras?: { rastreio?: string; nota?: s
 type Marcar = (ref: string, a: { tipo: string; prioridade: string; prazo: string }) => Promise<{ ok: true } | { ok: false; erro: string }>;
 
 export function AcoesDoPedido({
-  pedido, etapas, etapa, nota, rastreio, tipo, prioridade, prazo, mover, marcar,
+  pedido, etapas, etapa, nota, rastreio, tipo, prioridade, prazo, entrega = null, mover, marcar,
 }: {
   /** A referência do trabalho: número do pedido da loja ou "v" mais o código da venda por fora. */
   pedido: string;
@@ -44,6 +45,8 @@ export function AcoesDoPedido({
   tipo: TipoDeTrabalho;
   prioridade: Prioridade;
   prazo: string | null;
+  /** Como sai (o texto da loja ou da venda): retirada em loja não ganha botão de etiqueta. */
+  entrega?: string | null;
   mover: Mover;
   marcar: Marcar;
 }) {
@@ -211,6 +214,7 @@ export function AcoesDoPedido({
           <button type="button" disabled={ocupado} onClick={() => setAberto("tipo")} className={botaoSecundario}>
             <CalendarClock size={13} aria-hidden="true" /> Tipo e prazo
           </button>
+          <BotaoDeEtiqueta referencia={pedido} entrega={entrega} className={botaoSecundario} />
           <BotaoDeGarantia referencia={pedido} emitir={emitirGarantiaNaFabrica} className={botaoSecundario} />
         </div>
       )}

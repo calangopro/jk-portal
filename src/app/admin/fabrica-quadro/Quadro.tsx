@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, Flame, Loader2, Maximize, Minimize, Moon, MoreHorizontal, NotebookPen, Sun, Undo2, Wifi, WifiOff, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, FileText, Flame, Loader2, Maximize, Minimize, Moon, MoreHorizontal, NotebookPen, Sun, Undo2, Wifi, WifiOff, X } from "lucide-react";
 import type { FilaDaFabrica, PedidoDaFabrica } from "@/lib/fabrica/dados";
 import {
   NOME_DO_TIPO, colunasDoQuadro, ehFinal, etapasAtivas, lerEntrega, lerEspecificacoes, nomeDaEtapa,
@@ -14,6 +14,7 @@ import { AlteracoesDoTrabalho, type DarCiencia } from "../(painel)/fabrica/Alter
 import { verFotoNaFabrica } from "../(painel)/fabrica/actions";
 import { DaOs } from "../(painel)/fabrica/DaOs";
 import { nomeLimpo } from "@/lib/vendas/origem";
+import { PedidoInteiro } from "./PedidoInteiro";
 
 /**
  * O quadro da fábrica em tela cheia, no jeito de painel de cozinha.
@@ -22,6 +23,8 @@ import { nomeLimpo } from "@/lib/vendas/origem";
  * mão: o número da OS é ENORME, o botão de avançar ocupa a largura do cartão e
  * leva para a etapa seguinte num toque. Os três pontos abrem a lista para
  * pular etapa. Depois de mover, "Desfazer" fica dez segundos na tela.
+ * "Ver pedido inteiro" abre tudo do trabalho para a conferência, com a
+ * etiqueta de envio e a garantia (cartão 125).
  *
  * O cartão não mostra nome nem telefone de cliente, nem valor: a TV fica à
  * vista de quem passa. Mostra o que a bancada precisa: peça, numeração, o
@@ -67,6 +70,7 @@ export function QuadroDaFabrica({
   const [, comecar] = useTransition();
   const [pedidos, setPedidos] = useState<PedidoDaFabrica[]>(fila?.pedidos ?? []);
   const [aberto, setAberto] = useState<string | null>(null);
+  const [vendo, setVendo] = useState<string | null>(null);
   const [desfazer, setDesfazer] = useState<Desfeito | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [movendo, setMovendo] = useState<Set<string>>(() => new Set());
@@ -172,6 +176,7 @@ export function QuadroDaFabrica({
   const escuro = tema === "escuro";
   const naBancada = pedidos.filter((p) => !ehFinal(p.etapa)).length;
   const pedidoAberto = aberto ? pedidos.find((p) => p.ref === aberto) ?? null : null;
+  const pedidoVisto = vendo ? pedidos.find((p) => p.ref === vendo) ?? null : null;
 
   const cor = escuro
     ? { fundo: "#14161a", coluna: "#1d2026", cartao: "#262a31", texto: "#f3f1ec", apagado: "#a9adb5", borda: "#353a43" }
@@ -247,6 +252,7 @@ export function QuadroDaFabrica({
                       ciente={ciente}
                       onAvancar={(para) => levar(p, para)}
                       onAbrir={() => setAberto(p.ref)}
+                      onVer={() => setVendo(p.ref)}
                     />
                   ))
                 )}
@@ -283,6 +289,9 @@ export function QuadroDaFabrica({
       {pedidoAberto ? (
         <Mudar p={pedidoAberto} etapas={etapas} cor={cor} onLevar={(para) => levar(pedidoAberto, para)} onFechar={() => setAberto(null)} />
       ) : null}
+      {pedidoVisto ? (
+        <PedidoInteiro p={pedidoVisto} etapas={etapas} hoje={hoje} cor={cor} ciente={ciente} onFechar={() => setVendo(null)} />
+      ) : null}
     </div>
   );
 }
@@ -293,7 +302,7 @@ const COR_DA_PRIORIDADE = { urgente: { fundo: "#fde8e8", texto: "#9b1c1c" }, mot
 const COR_DO_TOM = { ruim: { fundo: "#fde8e8", texto: "#9b1c1c" }, atencao: { fundo: "#fcefd9", texto: "#7a3d06" } } as const;
 
 function Cartao({
-  p, etapas, hoje, agora, cor, ocupado, ciente, onAvancar, onAbrir,
+  p, etapas, hoje, agora, cor, ocupado, ciente, onAvancar, onAbrir, onVer,
 }: {
   p: PedidoDaFabrica;
   etapas: EtapaDaFabrica[];
@@ -304,6 +313,7 @@ function Cartao({
   ciente: DarCiencia;
   onAvancar: (para: Etapa) => void;
   onAbrir: () => void;
+  onVer: () => void;
 }) {
   const proximaChave = proximaEtapa(etapas, p.etapa);
   const proxima = proximaChave ? etapas.find((e) => e.chave === proximaChave) ?? null : null;
@@ -382,8 +392,17 @@ function Cartao({
           </p>
         ) : null}
 
+        <button
+          type="button"
+          onClick={onVer}
+          className="painel-toque mt-3 inline-flex h-11 w-full items-center justify-center gap-2 rounded-[12px] px-3 text-sm font-bold"
+          style={{ border: `1px solid ${cor.borda}` }}
+        >
+          <FileText size={16} aria-hidden="true" /> Ver pedido inteiro
+        </button>
+
         {ehFinal(p.etapa) ? null : (
-          <div className="mt-3 flex gap-2">
+          <div className="mt-2 flex gap-2">
             {proxima ? (
               <button
                 type="button"
