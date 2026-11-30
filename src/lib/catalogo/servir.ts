@@ -2,14 +2,21 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { hojeEmSaoPaulo, precoVigente } from "@/lib/tray/preco";
+import { materialPeloNome, ROTULO_DO_MATERIAL } from "@/lib/margem/calculo";
+import { diasDeProducao } from "@/lib/vendas/prazos";
 import {
+  diasDesdeOComeco,
+  faixaDaMargem,
   montarItens,
+  situacoesDeVenda,
   xmlDoArquivo,
   type Categoria,
   type DetalheDaLoja,
   type Destino,
+  type ExtrasDoGoogle,
   type ProdutoDoArquivo,
 } from "./arquivo";
+import { lerVendidos } from "./vendidos";
 
 /**
  * Serve o arquivo de catálogo (`/api/catalogo/meta.xml` e `/google.xml`).
@@ -27,6 +34,9 @@ const PAGINA = 1000;
 const LOTE_DE_CODIGOS = 150;
 
 type LinhaDoProduto = {
+  id: string;
+  created_at: string | null;
+  disponibilidade: string | null;
   tray_id: string;
   url: string | null;
   status: string | null;
@@ -109,7 +119,7 @@ export async function montarArquivo(destino: Destino, db: SupabaseClient = creat
       db
         .from("products")
         .select(
-          "tray_id, url, status, is_active, main_image_url, price, promotional_price, " +
+          "id, created_at, disponibilidade:raw->>availability, tray_id, url, status, is_active, main_image_url, price, promotional_price, " +
             "nome:raw->>name, marca:raw->>brand, categoria:raw->>category_id, curta:raw->>description_small, " +
             "inicio:raw->>start_promotion, fim:raw->>end_promotion",
         )
@@ -165,12 +175,56 @@ export async function montarArquivo(destino: Destino, db: SupabaseClient = creat
       };
     });
 
+  if (destino === "google") await juntarExtrasDoGoogle(db, lista, produtos);
+
   const r = montarItens(lista, arvore, destino, hoje);
   if (r.itens.length === 0) throw new Error("Nenhum produto entrou no arquivo.");
   return { xml: xmlDoArquivo(r.itens), itens: r.itens.length, semDetalhe: r.semDetalhe.length, fora: r.fora.length };
 }
 
 /**
+ * Cartão 111: a faixa de margem, a situação de venda, o material e o prazo de
+ * preparo de cada produto, só para o arquivo do Google. Cada leitura falha
+ * sozinha e o item sai sem aquele campo: o arquivo nunca deixa de sair por
+ * causa de um rótulo, e sem a leitura de vendas nenhum produto sai do
+ * Shopping.
+ */
+async function juntarExtrasDoGoogle(db: SupabaseClient, lista: ProdutoDoArquivo[], linhas: LinhaDoProduto[]): Promise<void> {
+  const porTray = new Map(linhas.map((l) => [l.tray_id, l]));
+  const agora = Date.now();
+  const { margensDoCatalogo } = await import("@/lib/margem/dados");
+  const [v90, vDesde, margens] = await Promise.all([
+    lerVendidos(db, 90).catch(() => null),
+    lerVendidos(db, diasDesdeOComeco(agora)).catch(() => null),
+    margensDoCatalogo(
+      db,
+      lista.map((p) => ({ id: porTray.get(p.trayId)?.id ?? p.trayId, trayId: p.trayId, nome: p.nome, preco: p.preco.atual ?? 0, precoAntes: p.preco.anterior })),
+    ).catch((e) => {
+      console.error("[catalogo:google] margem:", e instanceof Error ? e.message : e);
+      return null;
+    }),
+  ]);
+  const situacoes = situacoesDeVenda(lista.map((p) => ({ trayId: p.trayId, vistoEm: porTray.get(p.trayId)?.created_at ?? null })), v90, vDesde, agora);
+  if (!situacoes) console.error("[catalogo:google] leitura de vendas falhou ou veio curta: o arquivo sai sem o rótulo de venda e ninguém sai do Shopping.");
+  const minima = margens?.efetivos.margemMinima ?? null;
+  const ideal = margens?.efetivos.margemIdeal ?? null;
+
+  for (const p of lista) {
+    const l = porTray.get(p.trayId);
+    const c = l && margens ? margens.porProduto[l.id] : undefined;
+    const material = c?.material ?? materialPeloNome(p.nome);
+    const extras: ExtrasDoGoogle = {
+      faixa: margens ? faixaDaMargem(c?.margem ? c.margem.praticado.fracao : null, minima, ideal) : null,
+      venda: situacoes?.get(p.trayId) ?? null,
+      material: material ? ROTULO_DO_MATERIAL[material].toLocaleLowerCase("pt-BR") : null,
+      diasDePreparo: diasDeProducao(l?.disponibilidade),
+    };
+    p.google = extras;
+  }
+}
+
+/**
+ * A resposta da rota./**
  * A resposta da rota. Quinze minutos na CDN da Vercel: o Commerce Manager lê
  * de hora em hora, e o preço no espelho muda de quinze em quinze.
  */

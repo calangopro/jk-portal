@@ -17,7 +17,24 @@ const itens: ItemDoCatalogo[] = [
   item(4, "Par de alianças de prata", "Alianças de prata", 500, 60),
   item(5, "Par de alianças de prata lisas", "Alianças de prata", 600, 30, "aprovada"),
   item(6, "Anel solitário de prata", "Anéis", 400, 20),
+  item(7, "Anel de formatura de prata", "Anéis", 450, 0, "aprovada"),
+  item(8, "Anel de noivado de prata com zircônias", "Anéis", 380, 0),
 ];
+
+/** A aba Qualidade (cartão 111): a situação de venda e o prazo de produção de cada peça. */
+const qualidade = {
+  vendasLidas: true,
+  extras: {
+    "exemplo-1": { situacao: "mais vendido" as const, preparo: 2 },
+    "exemplo-2": { situacao: "mais vendido" as const, preparo: 2 },
+    "exemplo-3": { situacao: "vende" as const, preparo: 3 },
+    "exemplo-4": { situacao: "mais vendido" as const, preparo: null },
+    "exemplo-5": { situacao: "vende" as const, preparo: 2 },
+    "exemplo-6": { situacao: "vende" as const, preparo: 2 },
+    "exemplo-7": { situacao: "parado" as const, preparo: 6 },
+    "exemplo-8": { situacao: "nunca vendeu" as const, preparo: 2 },
+  },
+};
 const padroes: Padroes = { geral: "", porCategoria: {} };
 
 const atual: EstadoNaLoja = {
@@ -77,6 +94,7 @@ const demo: Demo = {
         padroes={padroes}
         margens={nivel === "gm" ? margens : null}
         loja={{ podePreco: nivel === "gm" }}
+        qualidade={qualidade}
         exemplo={exemplo}
       />
     </div>

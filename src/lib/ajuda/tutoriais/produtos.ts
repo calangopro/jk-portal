@@ -2,21 +2,21 @@ import type { Tutorial } from "../tipos.ts";
 
 export const produtos: Tutorial = {
   href: "/admin/produtos",
-  resumo: "Ache uma peça da loja, abra os dados dela, mude o que precisa na Tray e acompanhe as fotos novas.",
+  resumo: "Ache uma peça da loja, abra os dados dela, mude o que precisa na Tray, acompanhe as fotos novas e veja o que cada peça precisa.",
   versoes: {
     todos: [
       {
         titulo: "Procure a peça",
         texto: "Digite o nome, o código ou a categoria no campo de busca. A lista já vem por categoria, da que mais vende para a que menos. Marque Só disponíveis para esconder o que está fora de estoque.",
         print: "produtos-1.webp",
-        regiao: { x: 24.4, y: 50.3, l: 73.1, a: 5.5 },
+        regiao: { x: 24.4, y: 52, l: 73.1, a: 5.5 },
         alt: "Campo de busca, caixa Só disponíveis e ordem da lista de produtos.",
       },
       {
         titulo: "Toque na peça para abrir",
         texto: "Abra a categoria e toque na linha da peça. Uma gaveta se abre ao lado com os dados dela. As setas de cima, ou as teclas J e K, passam para a peça seguinte sem fechar.",
         print: "produtos-1.webp",
-        regiao: { x: 24.5, y: 65.6, l: 73, a: 8.2 },
+        regiao: { x: 24.5, y: 67.4, l: 73, a: 8.2 },
         alt: "Linha de um produto dentro da categoria Alianças de ouro 18k.",
       },
       {
@@ -40,21 +40,28 @@ export const produtos: Tutorial = {
         regiao: { x: 24.4, y: 31.5, l: 73.1, a: 33 },
         alt: "Aba Fotos novas com a barra de progresso e os filtros por estado da foto.",
       },
+      {
+        titulo: "Veja o que cada peça precisa na aba Qualidade",
+        texto: "A aba Qualidade lista as peças da que mais vende para a que menos, com o que cada uma precisa: foto nova ou prazo de produção. Quem nunca vendeu desde 2025 sai dos anúncios do Shopping. Toque num filtro para ver uma tarefa só.",
+        print: "produtos-8.webp",
+        regiao: { x: 24.4, y: 44.6, l: 73.1, a: 22.4 },
+        alt: "Aba Qualidade com o resumo das peças que vendem, pararam e nunca venderam, e os filtros por tarefa.",
+      },
     ],
     diretoria: [
       {
         titulo: "Procure a peça",
         texto: "Digite o nome, o código ou a categoria no campo de busca. Para a diretoria também aparece o filtro Margem, que acha peças sem custo ou com promoção acima do limite.",
         print: "produtos-1.webp",
-        regiao: { x: 24.4, y: 50.3, l: 73.1, a: 5.5 },
+        regiao: { x: 24.4, y: 52, l: 73.1, a: 5.5 },
         alt: "Campo de busca, caixa Só disponíveis e ordem da lista de produtos.",
       },
       {
-        titulo: "Toque na peça para abrir",
-        texto: "Abra a categoria e toque na linha da peça. A gaveta se abre ao lado, com as abas Dados, Fotos e Custo. As setas de cima, ou as teclas J e K, passam para a peça seguinte.",
-        print: "produtos-1.webp",
-        regiao: { x: 24.5, y: 65.6, l: 73, a: 8.2 },
-        alt: "Linha de um produto dentro da categoria Alianças de ouro 18k.",
+        titulo: "Veja o que cada peça precisa na aba Qualidade",
+        texto: "A aba Qualidade lista as peças da que mais vende para a que menos, com o que cada uma precisa: foto, custo, margem ou prazo. Quem nunca vendeu desde 2025 sai dos anúncios do Shopping. Toque num filtro para ver uma tarefa só.",
+        print: "produtos-8.webp",
+        regiao: { x: 24.4, y: 44.6, l: 73.1, a: 22.4 },
+        alt: "Aba Qualidade com o resumo das peças que vendem, pararam e nunca venderam, e os filtros por tarefa.",
       },
       {
         titulo: "Mude o preço e a promoção",

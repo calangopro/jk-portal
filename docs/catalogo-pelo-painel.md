@@ -67,6 +67,39 @@ usa e que está homologada (`docs/tray-api-de-pedidos.md`).
   Meta aceita até vinte. Ficar em três deixa a troca sem mudança nas fotos;
   subir é mudar `LIMITE_DE_FOTOS_EXTRAS`.
 
+## O que só o arquivo do Google leva (cartão 111)
+
+O arquivo do Meta continua igual ao da Tray, campo por campo (a conferência
+compara os dois). O do Google, desde 29/11/2026, leva também:
+
+| Campo | O que é |
+|---|---|
+| `google_product_category` | o número da taxonomia do Google, pelo nome da peça (a palavra que aparece antes: "Colar com pingente" é colar) e, sem palavra conhecida, pela árvore da loja: anéis e alianças 200, colares 196, brincos 194, pulseiras 191, pingentes 192, tornozeleiras 189, conjuntos 6463, caixinha 5974, e Joias (188) no resto |
+| `material` | Prata 950, Ouro 18k, Ouro 10k ou Prata com ouro, o mesmo material da Margem (o gravado no produto ou o lido do nome); semijoia sai sem |
+| `min_handling_time`, `max_handling_time` | os dias úteis de produção que a loja declara no produto ("Disponível em 2 dias úteis") |
+| `custom_label_0` | a faixa de margem depois do anúncio, no preço praticado: "faixa 1" (margem ideal ou mais), "faixa 2" (entre a mínima e a ideal), "faixa 3" (abaixo da mínima) ou "sem custo" |
+| `custom_label_1` | a situação de venda: "mais vendido" (os 25 primeiros em peças pagas de 90 dias), "vende", "parado" (vendeu desde 2025 e não em 90 dias), "nunca vendeu" (nada pago desde 01/01/2025 e o painel conhece há 60 dias ou mais) ou "novo" |
+| `custom_label_2` | o material em minúsculas, para agrupar no anúncio |
+| `excluded_destination` | `Shopping_ads` em quem nunca vendeu: sai dos anúncios do Shopping e continua na listagem grátis do Google |
+
+**Os nomes das faixas são neutros de propósito**: o arquivo é público, e
+"abaixo da mínima" contaria a qualquer um onde a casa ganha menos. A legenda
+fica aqui e na aba Qualidade de Produtos.
+
+Cada leitura falha sozinha: sem a margem, o item sai sem `custom_label_0`;
+**sem a leitura de vendas (ou com menos de 100 produtos com venda), ninguém
+sai do Shopping** e o item sai sem `custom_label_1`. O arquivo nunca deixa de
+sair por causa de um rótulo. As réguas moram em `src/lib/catalogo/arquivo.ts`
+(`faixaDaMargem`, `situacoesDeVenda`, `categoriaDoGoogle`,
+`NUNCA_VENDEU_FORA_DOS_ANUNCIOS`), e a aba Qualidade usa a mesma
+`situacoesDeVenda`, para as duas nunca discordarem.
+
+Medido no arquivo de 29/11: 953 itens; 651 nunca venderam desde 2025, 170
+pararam, 101 vendem e 25 são os mais vendidos; 478 sem custo, 367 na faixa 1,
+56 na faixa 2 e 52 na faixa 3. **Para usar no Google Ads** é criar grupos de
+produtos por `custom_label_0` e `custom_label_1` na campanha (decisão de
+tráfego); o arquivo só entrega os rótulos.
+
 ## Quem entra no arquivo
 
 A Tray põe 711 produtos no arquivo e o painel tinha 953 ativos e disponíveis

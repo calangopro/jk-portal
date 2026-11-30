@@ -38,6 +38,7 @@ const prints: Print[] = [
   { arquivo: "produtos-4", demo: "produtos", nivel: "diretoria", consulta: "p=1001", antes: mudarPreco, alvos: { preco: "text=Preço >> nth=0", promo: "text=Preço promocional", datas: "text=Promoção de", conferir: 'button:has-text("Conferir mudanças")' } },
   { arquivo: "produtos-5", demo: "produtos", nivel: "diretoria", consulta: "p=1001", antes: abaCusto, alvos: { custo: "text=Custo e margem", abas: 'div[role="tablist"] >> nth=1' } },
   { arquivo: "produtos-7", demo: "produtos", nivel: "diretoria", consulta: "p=1001", antes: conferirPromocao, alvos: { conferir: 'div[role="group"][aria-label="Conferir antes de gravar"]' } },
+  { arquivo: "produtos-8", demo: "produtos", nivel: "gerente", consulta: "aba=qualidade", alvos: { resumo: "text=Qualidade do catálogo", filtros: 'div[aria-label="Filtrar por tarefa"]', linha: "text=Par de alianças de ouro 18k >> nth=0", modos: 'div[role="tablist"] >> nth=0' } },
   { arquivo: "produtos-6", demo: "produtos", nivel: "gerente", consulta: "aba=fotos", alvos: { resumo: "text=resolvidos", filtros: 'div[aria-label="Filtrar por estado da foto"]', modos: 'div[role="tablist"] >> nth=0' } },
 ];
 export default prints;

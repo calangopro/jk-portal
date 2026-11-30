@@ -28,6 +28,7 @@ import {
   CATEGORIAS_QUE_ENTRAM_SOZINHAS, LIMITE_DE_FOTOS_EXTRAS, MOTIVO_EM_PALAVRAS, PARCEIRO, RAMOS_QUE_ENTRAM, SEPARADOR_DO_TIPO,
   caminhoDaCategoria, categoriaEntra, categoriasDaArvore, cortar, descricaoEmTexto, detalheDaApi, porQueADescricaoDifere,
   itemDoArquivo, linkComParceiro, montarItens, motivoDeFora, quemLer, xmlDoArquivo,
+  CATEGORIA_DO_GOOGLE, MAIS_VENDIDOS, categoriaDoGoogle, faixaDaMargem, situacaoDeVenda,
   type Categoria, type DetalheDaLoja, type ProdutoDoArquivo,
 } from "../src/lib/catalogo/arquivo.ts";
 import { CAMPOS_CONFERIDOS, CAMPOS_CRITICOS, codificacaoDoXml, compararArquivos, lerArquivo, ondeDifere } from "../src/lib/catalogo/conferencia.ts";
@@ -167,6 +168,46 @@ function produto(a: Partial<ProdutoDoArquivo> = {}): ProdutoDoArquivo {
 }
 const campos = (p: ProdutoDoArquivo, destino: "meta" | "google" = "meta") => itemDoArquivo(p, caminho(p.categoriaId as string), destino, HOJE).campos;
 const valor = (cs: [string, string][], nome: string) => cs.filter(([n]) => n === nome).map(([, v]) => v);
+
+console.log("\nSó no arquivo do Google (cartão 111)");
+{
+  confere("faixa 1 da margem ideal para cima", faixaDaMargem(0.3, 0.15, 0.25) === "faixa 1" && faixaDaMargem(0.25, 0.15, 0.25) === "faixa 1");
+  confere("faixa 2 entre a mínima e a ideal", faixaDaMargem(0.2, 0.15, 0.25) === "faixa 2" && faixaDaMargem(0.15, 0.15, 0.25) === "faixa 2");
+  confere("faixa 3 abaixo da mínima", faixaDaMargem(0.1, 0.15, 0.25) === "faixa 3" && faixaDaMargem(-0.2, 0.15, 0.25) === "faixa 3");
+  confere("sem custo quando a margem não existe", faixaDaMargem(null, 0.15, 0.25) === "sem custo");
+  confere("sem ideal, a mínima é o alvo", faixaDaMargem(0.16, 0.15, null) === "faixa 1");
+
+  const sv = (v90: number, desde: number, pos: number | null, dias: number | null) => situacaoDeVenda({ vendidos90: v90, vendidosDesde2025: desde, posicao90: pos, diasNoPainel: dias });
+  confere(`os ${MAIS_VENDIDOS} primeiros em 90 dias são mais vendidos`, sv(10, 40, 1, 100) === "mais vendido" && sv(3, 3, MAIS_VENDIDOS, 100) === "mais vendido" && sv(3, 3, MAIS_VENDIDOS + 1, 100) === "vende");
+  confere("vendeu antes e não em 90 dias: parado", sv(0, 5, null, 300) === "parado");
+  confere("nunca vendeu e o painel conhece há 60 dias: nunca vendeu", sv(0, 0, null, 60) === "nunca vendeu");
+  confere("nunca vendeu e chegou há pouco: novo, não sai do Shopping", sv(0, 0, null, 10) === "novo" && sv(0, 0, null, null) === "novo");
+
+  const cat = (nome: string, ...caminho: string[]) => categoriaDoGoogle(nome, caminho.map((n, i) => ({ id: String(i + 1), nome: n, pai: i ? String(i) : null })));
+  confere("aliança com solitário é anel", cat("Par de Alianças de Namoro em Prata 950 3mm + Anel Solitário Brinde", "Alianças de Namoro") === CATEGORIA_DO_GOOGLE.aneis);
+  confere("vale a palavra que vem antes: colar com pingente é colar", cat("Colar com Pingente de Coração", "Semijoia") === CATEGORIA_DO_GOOGLE.colares);
+  confere("pingente com corrente é pingente", cat("Pingente Coração com Corrente", "Semijoia") === CATEGORIA_DO_GOOGLE.pingentes);
+  confere("conjunto vence o que vem dentro", cat("Conjunto Colar e Brinco Banhado", "Semijoia") === CATEGORIA_DO_GOOGLE.conjuntos);
+  confere("caixinha de alianças é porta-joias, não anel", cat("Caixinha para Alianças", "Joias", "Caixinha de Joia") === CATEGORIA_DO_GOOGLE.porta_joias);
+  confere("escapulário é colar e relicário é pingente", cat("Escapulário Semijoia Sagrado Coração", "Semijoia") === CATEGORIA_DO_GOOGLE.colares && cat("Relicário Semijoia Banhado a Ouro 18k", "Semijoia") === CATEGORIA_DO_GOOGLE.pingentes);
+  confere("sem palavra no nome, pela árvore", cat("Modelo Lua", "Joias de Prata", "Tornozeleiras") === CATEGORIA_DO_GOOGLE.tornozeleiras);
+  confere("sem nada, Joias", cat("Modelo Lua", "Semijoia") === CATEGORIA_DO_GOOGLE.joias);
+
+  const extras = { faixa: "faixa 2" as const, venda: "nunca vendeu" as const, material: "prata 950", diasDePreparo: 2 };
+  const g = campos(produto({ google: extras }), "google");
+  confere("Google leva categoria, material, preparo e os três rótulos",
+    valor(g, "google_product_category")[0] === "200" && valor(g, "material")[0] === "Prata 950" &&
+    valor(g, "min_handling_time")[0] === "2" && valor(g, "max_handling_time")[0] === "2" &&
+    valor(g, "custom_label_0")[0] === "faixa 2" && valor(g, "custom_label_1")[0] === "nunca vendeu" && valor(g, "custom_label_2")[0] === "prata 950");
+  confere("nunca vendeu sai só dos anúncios do Shopping", valor(g, "excluded_destination").join() === "Shopping_ads");
+  confere("o que vende continua nos anúncios", valor(campos(produto({ google: { ...extras, venda: "vende" } }), "google"), "excluded_destination").length === 0);
+  const semExtras = campos(produto(), "google");
+  confere("sem as leituras, o Google só ganha a categoria e ninguém sai dos anúncios",
+    valor(semExtras, "google_product_category").length === 1 && valor(semExtras, "custom_label_1").length === 0 && valor(semExtras, "excluded_destination").length === 0);
+  const meta = campos(produto({ google: extras }), "meta");
+  confere("o arquivo do Meta continua sem nenhum campo novo", !meta.some(([n]) => /custom_label|google_product_category|material|handling|excluded/.test(n)));
+  confere("prazo fora do razoável não vai", valor(campos(produto({ google: { ...extras, diasDePreparo: 45 } }), "google"), "max_handling_time").length === 0);
+}
 
 console.log("\nO item");
 {
