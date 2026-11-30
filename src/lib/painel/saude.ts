@@ -63,6 +63,10 @@ export type SaudeCrua = {
   desligados?: string[];
   /** O que espera por uma rotina que só roda quando há o que fazer. */
   pendencias?: { leads_esperando: number; agendados_vencidos: number; redes_vencidos?: number };
+  /** Cartão 105: o coletor de origem. */
+  coletor?: { chegadas_24h: number; ultima_chegada_em: string | null; pagos_7d: number; pagos_ligados_7d: number } | null;
+  /** Cartão 105: gasto e compras informadas por plataforma nos dois últimos dias fechados. */
+  anuncios?: { plataforma: string; gasto: number; compras: number }[];
 };
 
 type Rotina = {
@@ -102,6 +106,17 @@ export const ROTINAS: Rotina[] = [
   },
   { chave: "gasto-meta", origem: "leitura", id: "anuncios_meta", nome: "Gasto do Meta", paraQue: "Lê quanto foi gasto em anúncio no Meta, de hora em hora.", tolerancia: 4 * HORA, seParar: "Confira o token do Meta em Integrações." },
   { chave: "gasto-google", origem: "leitura", id: "anuncios_google", nome: "Gasto do Google Ads", paraQue: "Lê quanto foi gasto em anúncio no Google, de hora em hora.", tolerancia: 4 * HORA, seParar: AVISAR },
+  // Cartão 105: os itens de campanha (campanha, conjunto e anúncio) já gravavam em `sync_logs` e ninguém olhava.
+  {
+    chave: "itens-meta", origem: "leitura", id: "anuncios_itens_meta", nome: "Campanhas do Meta",
+    paraQue: "Lê gasto, cliques e compras de cada campanha, conjunto e anúncio do Meta, de hora em hora. É o que alimenta Campanhas e o veredito de cada anúncio.",
+    tolerancia: 4 * HORA, seParar: "Confira o token do Meta em Integrações. Com aviso de leitura incompleta, a tela de Campanhas pode estar com anúncios faltando.",
+  },
+  {
+    chave: "itens-google", origem: "leitura", id: "anuncios_itens_google", nome: "Campanhas do Google Ads",
+    paraQue: "Lê gasto, cliques e conversões de cada campanha, grupo e anúncio do Google, de hora em hora, e relê 35 dias toda segunda.",
+    tolerancia: 4 * HORA, seParar: AVISAR,
+  },
   {
     chave: "meta-loja", origem: "pulso", id: "meta-loja", nome: "Compras para o Meta",
     paraQue: "Manda ao Meta, pelo servidor, a compra da loja e a compra paga, de 10 em 10 minutos. Desligada até ligar em Integrações.",
@@ -283,6 +298,81 @@ function avaliarDestino(d: SaudeCrua["destinos"][number], temChave: boolean): Li
   return { ...base, estado: "ok", frase: `Funcionando. ${contatos(d.ok)} ${d.ok === 1 ? "entregue" : "entregues"}.${fora}`, oQueFazer: null };
 }
 
+/**
+ * Cartão 105: o coletor de origem. Sem chegada nenhuma em 24 horas, o script
+ * da loja parou (etiqueta do GTM, tema ou rota). Com chegadas, mas menos da
+ * metade dos pedidos pagos de 7 dias ligados a uma chegada, o elo da sessão ou
+ * da página de confirmação quebrou. PREMISSAS.
+ */
+export const PEDIDOS_PARA_JULGAR_O_COLETOR = 10;
+export const PARTE_LIGADA_MINIMA = 0.5;
+
+function avaliarColetor(c: NonNullable<SaudeCrua["coletor"]>, agora: number): Ligacao {
+  const base = {
+    chave: "coletor", grupo: "rotina" as const, nome: "Coletor de origem",
+    paraQue: "Anota de onde veio cada visita da loja e liga ao pedido. É o que diz qual anúncio vendeu.",
+  };
+  if (c.chegadas_24h === 0) {
+    return {
+      ...base,
+      estado: "ruim",
+      frase: `Nenhuma chegada anotada em 24 horas${c.ultima_chegada_em ? `; a última foi ${haQuantoTempo(minutosEntre(c.ultima_chegada_em, agora))}` : ""}.`,
+      oQueFazer: "Confira a etiqueta do coletor no GTM da loja e a linha do o.js no tema (passo a passo em docs/origem-do-pedido.md).",
+    };
+  }
+  const parte = c.pagos_7d > 0 ? c.pagos_ligados_7d / c.pagos_7d : null;
+  const pct = parte === null ? "" : `${Math.round(parte * 100)}%`;
+  if (parte !== null && c.pagos_7d >= PEDIDOS_PARA_JULGAR_O_COLETOR && parte < PARTE_LIGADA_MINIMA) {
+    return {
+      ...base,
+      estado: "atencao",
+      frase: `${c.chegadas_24h.toLocaleString("pt-BR")} chegadas em 24 horas, mas só ${pct} dos ${c.pagos_7d} pedidos pagos de 7 dias estão ligados a uma chegada.`,
+      oQueFazer: "O elo entre a visita e o pedido quebrou: confira se a loja ainda expõe a sessão e se a leitura de pedidos pela API traz a sessão.",
+    };
+  }
+  return {
+    ...base,
+    estado: "ok",
+    frase: `Funcionando. ${c.chegadas_24h.toLocaleString("pt-BR")} chegadas em 24 horas${parte !== null ? `; ${pct} dos pedidos pagos de 7 dias ligados a uma chegada` : ""}.`,
+    oQueFazer: null,
+  };
+}
+
+/**
+ * Cartão 105: gasto alto com zero compra informada pela plataforma, nos dois
+ * últimos dias fechados, é pixel, API de conversões ou etiqueta parada: a
+ * campanha passa a aprender no escuro. PREMISSA: R$ 300 em dois dias.
+ */
+export const GASTO_PARA_ALERTA_DE_COMPRA = 300;
+const NOME_DA_PLATAFORMA: Record<string, string> = { meta: "Meta", google: "Google Ads" };
+
+function avaliarCompras(a: { plataforma: string; gasto: number; compras: number }): Ligacao {
+  const nome = NOME_DA_PLATAFORMA[a.plataforma] ?? a.plataforma;
+  const base = {
+    chave: `compras-${a.plataforma}`, grupo: "rotina" as const, nome: `Compras informadas pelo ${nome}`,
+    paraQue: `Confere se o ${nome} está recebendo as compras da loja: sem isso, a campanha otimiza sem saber o que vendeu.`,
+  };
+  const gasto = a.gasto.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  const compras = Math.round(a.compras * 10) / 10;
+  if (a.gasto >= GASTO_PARA_ALERTA_DE_COMPRA && a.compras <= 0) {
+    return {
+      ...base,
+      estado: "ruim",
+      frase: `Gastou ${gasto} nos dois últimos dias e o ${nome} não informou nenhuma compra.`,
+      oQueFazer:
+        a.plataforma === "meta"
+          ? "Confira no Gerenciador de Eventos se o pixel e a API de conversões estão recebendo a compra (a integração da Tray e o envio pelo servidor, em Integrações)."
+          : "Confira no Google Ads se a ação de compra está recebendo conversão (a etiqueta de compra do GTM e a compra paga pelo servidor).",
+    };
+  }
+  return {
+    ...base,
+    estado: "ok",
+    frase: a.gasto > 0 ? `${compras.toLocaleString("pt-BR")} ${compras === 1 ? "compra informada" : "compras informadas"} com ${gasto} de gasto nos dois últimos dias.` : "Sem gasto nos dois últimos dias.",
+    oQueFazer: null,
+  };
+}
+
 const ORDEM: Record<EstadoDaLigacao, number> = { ruim: 0, desligada: 1, atencao: 2, sem_registro: 3, ok: 4 };
 
 /** Todas as ligações, das que pedem ação para as que estão bem. */
@@ -291,7 +381,11 @@ export function avaliarSaude(cru: SaudeCrua): Ligacao[] {
   const desligados = new Set(cru.desligados ?? []);
   const comChave = new Set(cru.comChave ?? []);
   const destinos = cru.destinos.filter((d) => !desligados.has(d.destino)).map((d) => avaliarDestino(d, comChave.has(d.destino)));
-  const lista = [...ROTINAS.map((r) => avaliarRotina(r, cru, agora)), ...destinos];
+  const dados = [
+    ...(cru.coletor ? [avaliarColetor(cru.coletor, agora)] : []),
+    ...(cru.anuncios ?? []).map(avaliarCompras),
+  ];
+  const lista = [...ROTINAS.map((r) => avaliarRotina(r, cru, agora)), ...dados, ...destinos];
   return lista.sort((a, b) => ORDEM[a.estado] - ORDEM[b.estado]);
 }
 

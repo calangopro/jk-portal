@@ -24,11 +24,13 @@ export const ETAPA_GANHO = 142;
 export const ETAPA_PERDIDO = 143;
 
 /**
- * Funil de venda pelo nome: tem WHATS ou RECUPERAÇÃO e não é pós-venda, SAC
- * nem PDV. A MESMA expressão está em `kommo_vendas_candidatos` (0165): mudou
- * uma, muda a outra (o teste confere o texto).
+ * Funil de venda do E-COMMERCE pelo nome: começa por ECOMM, tem WHATS ou
+ * RECUPERAÇÃO e não é pós-venda, SAC nem PDV. Os funis das lojas ("INTERLAGOS
+ * | WHATS") ficam de fora desde o cartão 104: venda de loja não é venda online.
+ * A MESMA expressão está em `kommo_vendas_candidatos` (0222): mudou uma, muda a
+ * outra (o teste confere o texto). Sem `\b`, que no Postgres não é borda de palavra.
  */
-export const FUNIL_DE_VENDA = /(whats|recupera)/i;
+export const FUNIL_DE_VENDA = /^\s*ecomm.*(whats|recupera)/i;
 export const FUNIL_DE_POS_VENDA = /(p[oó]s|sac|pdv)/i;
 
 export function funilDeVenda(nome: string | null | undefined): boolean {

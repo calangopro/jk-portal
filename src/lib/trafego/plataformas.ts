@@ -65,8 +65,18 @@ export function mensagemDoMeta(corpo: ErroDoMeta, status: number): string {
  * Uma lista da conta de anúncios do Meta, página por página. `caminho` é o que
  * vem depois de `act_<conta>/` ("insights", "ads"). O teto de páginas existe
  * para um erro de paginação não virar laço.
+ *
+ * Cartão 105: bater no teto NÃO é sucesso calado. Sem `aoCortar`, a leitura
+ * lança erro (a rotina registra a falha e a Saúde mostra); com `aoCortar`, quem
+ * chama anota um aviso e grava o que veio, marcado como parcial.
  */
-export async function listarNoMeta(token: string, caminho: string, parametros: Record<string, string>, paginas = 10): Promise<unknown[]> {
+export async function listarNoMeta(
+  token: string,
+  caminho: string,
+  parametros: Record<string, string>,
+  paginas = 10,
+  aoCortar?: (paginas: number) => void,
+): Promise<unknown[]> {
   const url = new URL(`https://graph.facebook.com/${VERSAO_GRAPH}/act_${CONTA_DO_META}/${caminho}`);
   for (const [k, v] of Object.entries(parametros)) url.searchParams.set(k, v);
 
@@ -82,6 +92,10 @@ export async function listarNoMeta(token: string, caminho: string, parametros: R
     if (!r.ok || corpo.error) throw new Error(mensagemDoMeta(corpo, r.status));
     linhas.push(...(corpo.data ?? []));
     proxima = corpo.paging?.next ?? null;
+  }
+  if (proxima) {
+    if (aoCortar) aoCortar(paginas);
+    else throw new Error(`A leitura do Meta passou de ${paginas} páginas e ficou incompleta. Avise quem cuida do painel.`);
   }
   return linhas;
 }

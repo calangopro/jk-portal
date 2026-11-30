@@ -84,6 +84,7 @@ import { SEM_RESPOSTA, conferirSaida, montarPergunta, produtosDoTexto, type Font
 import { SETORES, abasDaBarra, nomeDoSetor, ondeEstou, setoresDe } from "../src/lib/painel/setores.ts";
 import { PECA_VAZIA, lerProducao, montarInfo } from "../src/lib/vendas/producao.ts";
 import { avaliarSaude, diaEHora, haQuantoTempo, resumoDoErro, sinaisDaSaude, type SaudeCrua } from "../src/lib/painel/saude.ts";
+import { DIAS_DA_RELEITURA_LONGA, ehReleituraLonga } from "../src/lib/trafego/releitura.ts";
 import { REGRAS_DE_PARTIDA, diaPorExtenso, diasDeProducao, diasDesde, lerRegras, proximoMalote, quandoFica, somarDiasUteis } from "../src/lib/vendas/prazos.ts";
 import { codigoEmBlocos, dataDoFormulario, dataParaLer, digitosValidos, lerCodigo } from "../src/lib/garantia/garantia.ts";
 import { DIAS_DE_ATENCAO, DIAS_DE_ATRASO, ETAPAS_DE_FABRICA, SEM_FILTRO, acaoPara, alteracoesAbertas, duracaoCurta, parteDoRetrabalho, atrasado, colunasDoQuadro, fraseParaOCliente, dataInterna, diaEmSaoPaulo, lerEstacao, tempoNaEtapa, diasEntreDatas, esperaEmPalavra, etapaAnterior, filtrarFila, grupoDaEntrega, lerEntrega, lerEspecificacoes, lerEtapa, lerEtapas, lerPrioridade, lerTipo, nomeDaEtapa, ordenarFila, proximaEtapa, situacaoDoPrazo, tomDaEspera } from "../src/lib/fabrica/etapas.ts";
@@ -1419,6 +1420,25 @@ console.log("\nSaúde das ligações");
   const semRd = avaliarSaude({ ...cru, desligados: ["rd"] });
   confere("destino que a JK deixou de usar some da Saúde e dos avisos", !semRd.some((l) => l.chave === "destino-rd") && !sinaisDaSaude(semRd).some((s) => /RD/.test(s.titulo + s.texto)));
   confere("frases novas da Saúde sem travessão", ![comChave.frase, comChave.oQueFazer ?? ""].some((f) => /[—–]/.test(f)));
+
+  // Cartão 105: itens de campanha, coletor de origem e compras informadas.
+  confere("os itens de campanha têm linha própria na Saúde", de("itens-meta").estado === "sem_registro" && de("itens-google").nome === "Campanhas do Google Ads");
+  const itensParciais = avaliarSaude({ ...cru, leituras: [{ fonte: "anuncios_itens_meta", ultima_em: ha(20), ultima_boa_em: ha(80), ultimo_status: "partial", ultimo_erro: "Os números por anúncio do Meta passaram de 20 páginas e a leitura ficou incompleta" }] }).find((l) => l.chave === "itens-meta")!;
+  confere("leitura de itens incompleta é atenção, com o motivo", itensParciais.estado === "atencao" && itensParciais.frase.includes("incompleta"));
+  const coletor = (c: NonNullable<SaudeCrua["coletor"]>) => avaliarSaude({ ...cru, coletor: c }).find((l) => l.chave === "coletor")!;
+  confere("coletor sem chegada em 24 horas está parado", coletor({ chegadas_24h: 0, ultima_chegada_em: ha(30 * 60), pagos_7d: 50, pagos_ligados_7d: 40 }).estado === "ruim");
+  confere("coletor com chegadas e menos da metade dos pedidos ligados pede atenção", coletor({ chegadas_24h: 3000, ultima_chegada_em: ha(1), pagos_7d: 40, pagos_ligados_7d: 12 }).estado === "atencao");
+  confere("coletor com poucos pedidos não é julgado pela parte ligada", coletor({ chegadas_24h: 3000, ultima_chegada_em: ha(1), pagos_7d: 5, pagos_ligados_7d: 0 }).estado === "ok");
+  const sadio = coletor({ chegadas_24h: 3754, ultima_chegada_em: ha(1), pagos_7d: 55, pagos_ligados_7d: 54 });
+  confere("coletor sadio diz as chegadas e a parte ligada", sadio.estado === "ok" && sadio.frase.includes("3.754 chegadas") && sadio.frase.includes("98%"), sadio.frase);
+  const compras = (a: { plataforma: string; gasto: number; compras: number }) => avaliarSaude({ ...cru, anuncios: [a] }).find((l) => l.chave === `compras-${a.plataforma}`)!;
+  const parado = compras({ plataforma: "meta", gasto: 887.51, compras: 0 });
+  confere("gasto alto com zero compra informada é pixel parado", parado.estado === "ruim" && parado.frase.includes("não informou nenhuma compra") && (parado.oQueFazer ?? "").includes("Gerenciador de Eventos"));
+  confere("gasto baixo sem compra não vira alarme", compras({ plataforma: "google", gasto: 105, compras: 0 }).estado === "ok");
+  confere("com compra informada está tudo certo", compras({ plataforma: "meta", gasto: 887.51, compras: 11 }).frase.startsWith("11 compras informadas"));
+  confere("o pixel parado vira aviso na Visão geral", sinaisDaSaude(avaliarSaude({ ...cru, anuncios: [{ plataforma: "meta", gasto: 900, compras: 0 }] })).some((x) => x.chave === "saude-compras-meta"));
+  confere("frases do 105 sem travessão", ![parado.frase, parado.oQueFazer ?? "", sadio.frase, itensParciais.frase].some((f) => /[—–]/.test(f)));
+  confere("a releitura longa do Google é segunda às 5h de São Paulo", ehReleituraLonga(new Date("2026-11-30T08:20:00Z")) && !ehReleituraLonga(new Date("2026-11-30T09:20:00Z")) && !ehReleituraLonga(new Date("2026-12-01T08:20:00Z")) && DIAS_DA_RELEITURA_LONGA === 35);
   const avisos = sinaisDaSaude(saude);
   confere("cada ligação quebrada vira um aviso, e as sem chave viram um só", avisos.filter((a) => a.gravidade === "problema").length === 2 && avisos.filter((a) => a.chave === "saude-sem-chave").length === 1);
   confere("o aviso das sem chave diz quais são", avisos.find((a) => a.chave === "saude-sem-chave")?.titulo === "2 destinos de contato estão sem chave: Kommo e Meta, API de Conversões");
