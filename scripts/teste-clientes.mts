@@ -20,7 +20,7 @@ import {
 import { ITENS_POR_VEZ, cortar, instanteDoEvento, lerLinhaDoTempo, montarLinhaDoTempo, negociosDoBloco, type FichaParaALinha } from "../src/lib/clientes/linha-do-tempo.ts";
 import { lerEvento } from "../src/lib/pedidos/historico.ts";
 import {
-  ESPERA, JANELAS as JANELAS_DA_LISTA, POR_DIA, TETO_POR_FONTE, arosDoPedido, donoDe, espalhar, linkDoWhatsapp, mesesDesde, montarListaDoDia,
+  ESPERA, JANELAS as JANELAS_DA_LISTA, POR_DIA, RESERVA_MINUTOS, TETO_POR_FONTE, arosDoPedido, linkDoWhatsapp, mesesDesde, montarListaDoDia, quemCuida,
   pecaCurta, pesoDe, textos, type Candidato, type ContatoDeHoje, PESO_DO_TOQUE,
   PRAZO_DA_ATRIBUICAO, lerPlacar, taxaDeConversa,
 } from "../src/lib/clientes/prospeccao.ts";
@@ -354,12 +354,7 @@ console.log("\nLista do dia (cartão 106)");
   confere("meses inteiros, como se conta de cabeça", mesesDesde("2026-05-01", HOJE) === 6 && mesesDesde("2026-05-30", HOJE) === 5 && mesesDesde("2025-11-29", HOJE) === 12);
   confere("nome curto da peça", pecaCurta("Par de Alianças de Prata Eternal Love + Anel Solitário Modelo Diamond para Namoro - 3mm (Disponibilidade: 2 dias)") === "o par de alianças Eternal Love", pecaCurta("Par de Alianças de Prata Eternal Love + Anel"));
   confere("pedido feito à mão não vira nome de modelo", pecaCurta("PEDIDO PERSONALIZADO SITE") === "a peça personalizada");
-  confere("o dono que é vendedor manda; o que não é, não", donoDe("x", { ficha: "b", kommo: "a" }, ["a", "b"]) === "b" && donoDe("x", { ficha: "gm", kommo: "a" }, ["a", "b"]) === "a");
-  confere("sem dono, a divisão é fixa pela chave", donoDe("5511999990000", {}, ["b", "a"]) === donoDe("5511999990000", {}, ["a", "b"]));
-  const contagem = [0, 0, 0];
-  for (let i = 0; i < 3000; i++) contagem[espalhar(`55119${String(i).padStart(8, "0")}`, 3)]++;
-  confere("a divisão espalha por igual", contagem.every((n) => n > 900 && n < 1100), contagem.join(", "));
-  confere("sem vendedor ativo, ninguém recebe", donoDe("x", { ficha: "a" }, []) === null);
+  confere("quem cuida é só o vendedor ativo, na ordem ficha, pedido, venda por fora, Kommo", quemCuida({ ficha: "b", kommo: "a" }, ["a", "b"]) === "b" && quemCuida({ ficha: "gm", kommo: "a" }, ["a", "b"]) === "a" && quemCuida({}, ["a"]) === null);
 
   const op = (chave: string, tipo: "casamento_chegando" | "aniversario_cliente" | "um_ano_da_compra", emDias: number, dono = "a"): Candidato => ({
     fonte: "oportunidade", chave, ref: `p${chave.slice(-4)}`, cliente: "Ana Souza", telefone: chave, donos: { ficha: dono }, tipo,
@@ -385,10 +380,11 @@ console.log("\nLista do dia (cartão 106)");
   confere("contato novo vem antes da escada, a escada antes da Kommo, a Kommo antes da prata",
     pesoDe(contato("1", "a", 3), HOJE) > pesoDe(escada("2"), HOJE) && pesoDe(escada("2"), HOJE) > pesoDe(kommo("3"), HOJE) && pesoDe(kommo("3"), HOJE) > pesoDe(prata("4"), HOJE));
 
+  // Cartão 121: a lista é UMA para o time; qualquer vendedor atende qualquer cliente.
   const vendedores = [{ id: "a", nome: "Ana" }, { id: "b", nome: "Beto" }];
   const hojeFeito: ContatoDeHoje = { id: 1, chave: "5511900000099", fonte: "escada", tipo: null, ref: "p1", ocorrencia: null, resultado: "falei", cliente: "X", motivo: null, vendedor: "a", em: "2026-11-29T12:00:00Z" };
   const l = montarListaDoDia({
-    hoje: HOJE, eu: "Ana", vendedores,
+    hoje: HOJE, eu: "Ana", euId: "a", vendedores,
     candidatos: [
       escada("5511900000001"), op("5511900000001", "casamento_chegando", 3),
       contato("5511900000002"), escada("5511900000003", "b"), prata("5511900000004"), kommo("5511900000005"),
@@ -396,30 +392,58 @@ console.log("\nLista do dia (cartão 106)");
     ],
     fora: ["5511900000006"],
     contatosDeHoje: [hojeFeito],
-    porDia: 4,
+    porDia: 2,
   });
-  const fa = l.filas.find((f) => f.vendedor.id === "a")!;
-  const fb = l.filas.find((f) => f.vendedor.id === "b")!;
-  confere("um nome por cliente, com a base de maior peso", fa.pendentes.filter((i) => i.chave === "5511900000001").length === 1 && fa.pendentes[0].fonte === "oportunidade");
-  confere("quem está esperando não entra", !fa.pendentes.some((i) => i.chave === "5511900000006"));
-  confere("quem já foi chamado hoje não entra de novo", !fa.pendentes.some((i) => i.chave === "5511900000099"));
-  confere("o que foi feito hoje conta na meta", fa.meta === 4 && fa.feitos.length === 1 && fa.pendentes.length === 3, `${fa.pendentes.length}`);
-  confere("cada nome vai para o dono", fb.pendentes.length === 1 && fb.pendentes[0].chave === "5511900000003");
-  confere("o que não coube fica como sobra", l.sobra.a === 2, JSON.stringify(l.sobra));
-  confere("a ordem é a do peso", fa.pendentes.every((i, k) => k === 0 || fa.pendentes[k - 1].peso >= i.peso));
+  confere("um nome por cliente, com a base de maior peso", l.pendentes.filter((i) => i.chave === "5511900000001").length === 1 && l.pendentes[0].fonte === "oportunidade");
+  confere("quem está esperando não entra", !l.pendentes.some((i) => i.chave === "5511900000006"));
+  confere("quem já foi chamado hoje não entra de novo", !l.pendentes.some((i) => i.chave === "5511900000099"));
+  confere("o tamanho é o padrão por vendedor vezes os vendedores, e o feito hoje conta", l.tamanho === 4 && l.pendentes.length === 3, `${l.pendentes.length}`);
+  const grande = montarListaDoDia({ hoje: HOJE, eu: "Ana", euId: "a", vendedores, candidatos: [escada("5511900000003", "b"), escada("5511900000008")], fora: [], contatosDeHoje: [], porDia: 5 });
+  confere("a lista é uma só: o cliente que o Beto já atendeu aparece para a Ana, com a informação de quem cuida", grande.pendentes.some((i) => i.chave === "5511900000003" && i.cuida === "b") && grande.pendentes.length === 2);
+  confere("o que não coube fica como sobra", l.sobra === 3, String(l.sobra));
+  confere("a ordem é a do peso", l.pendentes.every((i, k) => k === 0 || l.pendentes[k - 1].peso >= i.peso));
+  confere("o que cada um fez hoje é contado", l.feitosPor.a === 1 && !l.feitosPor.b);
+
+  const AGORA = Date.parse("2026-11-29T15:00:00Z");
+  const comReserva = (vendedor: string, minutos: number, euId = "a") => montarListaDoDia({
+    hoje: HOJE, eu: "Ana", euId, vendedores, candidatos: [escada("5511900000201"), escada("5511900000202")], fora: [], contatosDeHoje: [], porDia: 5, agora: AGORA,
+    reservas: [{ chave: "5511900000201", vendedor, em: new Date(AGORA - minutos * 60_000).toISOString() }],
+  });
+  const r1 = comReserva("b", 5);
+  confere("cliente que outro vendedor está chamando sai da lista e vai para em atendimento", !r1.pendentes.some((i) => i.chave === "5511900000201") && r1.emAtendimento[0]?.vendedor === "b");
+  confere("a reserva da própria pessoa não tira o nome da lista dela", comReserva("a", 5).pendentes.some((i) => i.chave === "5511900000201") && comReserva("a", 5).emAtendimento.length === 0);
+  confere(`reserva com mais de ${RESERVA_MINUTOS} minutos não segura mais`, comReserva("b", RESERVA_MINUTOS + 1).pendentes.some((i) => i.chave === "5511900000201"));
 
   const so = montarListaDoDia({
     hoje: HOJE, eu: "Ana", vendedores: [{ id: "a", nome: "Ana" }],
     candidatos: Array.from({ length: 12 }, (_, k) => escada(`55119000001${String(k).padStart(2, "0")}`)).concat([prata("5511900000300")]),
     fora: [], contatosDeHoje: [], porDia: 8,
-  }).filas[0];
-  confere(`no máximo ${TETO_POR_FONTE} da mesma base, e a base cheia não deixa a lista curta`,
+  });
+  confere(`no máximo ${TETO_POR_FONTE} da mesma base por vendedor, e a base cheia não deixa a lista curta`,
     so.pendentes.length === 8 && so.pendentes.filter((i) => i.fonte === "prata_para_ouro").length === 1);
 
   const todos = [op("5511900000001", "aniversario_cliente", 0), op("5511900000001", "um_ano_da_compra", 2), escada("5511900000003"), contato("5511900000002"), kommo("5511900000005"), prata("5511900000004")];
   const t = todos.map((c) => textos(c, HOJE, "Ana"));
   confere("nenhum texto tem travessão", t.every((x) => !/[—–]/.test(x.frase + x.motivo + x.oferecer + x.titulo)));
   confere("a frase se apresenta com o nome de quem manda", t.every((x) => /Aqui é Ana da JK Alianças\./.test(x.frase)));
+  // Cartão 121: a frase sai com o nome de quem abriu a tela (é quem vai mandar), seja qual for o vendedor que já cuida do cliente.
+  const lista121 = montarListaDoDia({
+    hoje: HOJE, eu: "Kevyn", euId: "k", vendedores: [{ id: "t", nome: "Thiago Souza" }, { id: "k", nome: "Kevyn" }],
+    candidatos: [escada("5511900000401", "t")], fora: [], contatosDeHoje: [],
+  });
+  confere("a frase sai com o nome de quem abriu a tela, mesmo em cliente que outro vendedor já atendeu",
+    /Aqui é Kevyn da JK Alianças\./.test(lista121.pendentes[0]?.frase ?? "") && lista121.pendentes[0]?.cuida === "t");
+  const namoro = (emDias: number, ocorrencia: string): Candidato => ({ ...op("5511900000500", "aniversario_cliente", emDias), tipo: "aniversario_namoro", ocorrencia } as Candidato);
+  const passou = textos(namoro(-7, "2026-11-22"), HOJE, "Thiago").frase;
+  confere("data que já passou fala no passado, com o dia", /foi dia 22\/11/.test(passou) && /mesmo que atrasado/.test(passou) && !/chegando/.test(passou), passou);
+  confere("data de hoje diz hoje", /Hoje é a data de vocês/.test(textos(namoro(0, "2026-11-29"), HOJE, "Thiago").frase));
+  confere("data que vem continua no futuro", /está chegando/.test(textos(namoro(5, "2026-12-04"), HOJE, "Thiago").frase));
+  const casou = textos(op("5511900000501", "casamento_chegando", -3), HOJE, "Thiago").frase;
+  confere("casamento que já foi dá os parabéns, sem dizer que está chegando", /Parabéns pelo casamento/.test(casou) && !/chegando/.test(casou), casou);
+  confere("aniversário do cliente que passou deseja feliz aniversário atrasado", /mesmo que atrasado/.test(textos(op("5511900000502", "aniversario_cliente", -2), HOJE, "Thiago").frase));
+  const todasAsDatas = (["aniversario_par", "aniversario_namoro", "aniversario_casamento", "casamento_chegando", "aniversario_cliente"] as const)
+    .flatMap((tipo) => [-5, 0, 5].map((d) => textos({ ...op("5511900000503", "aniversario_cliente", d), tipo } as Candidato, HOJE, "Thiago").frase));
+  confere("nenhuma frase de data tem travessão nem fica vazia", todasAsDatas.every((f) => f.length > 40 && !/[—–]/.test(f)));
   confere("a escada diz os aros e quanto tempo faz", /há 6 meses/.test(t[2].motivo) && /Aros 17 e 20/.test(t[2].motivo) && /maio de 2026/.test(t[2].frase));
   confere("o contato diz de onde veio, quando e a campanha pelo nome", /pop-up da loja há 2 dias/.test(t[3].motivo) && /campanha Black Friday/.test(t[3].motivo) && /na Black Friday, procurando alianças de casamento/.test(t[3].frase), t[3].frase);
   confere("a Kommo diz o mês e o assunto", /outubro de 2026 sobre alianças de namoro/.test(t[4].motivo) && /Oi! Aqui é/.test(t[4].frase));
@@ -460,7 +484,7 @@ console.log("\nCadência do contato sem compra (cartão 108)");
   confere("o primeiro toque vem antes do segundo, o segundo antes do terceiro", pesoDe(contato(1), HOJE) > pesoDe(contato(2), HOJE) && pesoDe(contato(2), HOJE) > pesoDe(contato(3), HOJE) && PESO_DO_TOQUE[3] > 60);
   const vend = [{ id: "a", nome: "Ana" }];
   const l = montarListaDoDia({ hoje: HOJE, eu: "Ana", vendedores: vend, candidatos: [contato(2), contato(3)], fora: [contato(2).chave, contato(3).chave], bloqueados: [contato(3).chave], contatosDeHoje: [] });
-  confere("a cadência não para na espera geral, só no não quer contato", l.filas[0].pendentes.length === 1 && l.filas[0].pendentes[0].chave === contato(2).chave);
+  confere("a cadência não para na espera geral, só no não quer contato", l.pendentes.length === 1 && l.pendentes[0].chave === contato(2).chave);
   confere("os toques estão nas janelas que vão ao banco", JANELAS_DA_LISTA.contato_de === 1 && JANELAS_DA_LISTA.toque_2 === 7 && JANELAS_DA_LISTA.toque_3 === 21);
 }
 

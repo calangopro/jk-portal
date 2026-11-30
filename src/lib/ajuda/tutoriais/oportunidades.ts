@@ -2,26 +2,26 @@ import type { Passo, Tutorial } from "../tipos.ts";
 
 const lista: Passo = {
   titulo: "Comece pela lista do dia",
-  texto: "Todo dia o painel monta a sua lista: datas dos clientes, contatos que não compraram, casais que levaram aliança de namoro e conversas da Kommo que pararam. São 15 nomes, e a barra mostra quantos você já fez.",
+  texto: "Todo dia o painel monta a lista do time, a mesma para todos os vendedores: datas dos clientes, contatos que não compraram, casais da aliança de namoro e conversas da Kommo que pararam. Qualquer um atende qualquer cliente.",
   print: "oportunidades-1.webp",
-  regiao: { x: 24.4, y: 27, l: 73.1, a: 11 },
-  alt: "Título Sua lista de hoje com a barra de quantos contatos foram feitos.",
+  regiao: { x: 24.4, y: 27, l: 73.1, a: 21.4 },
+  alt: "Título Lista de hoje do time com a barra de quantos contatos o time fez.",
 };
 
 const motivo: Passo = {
   titulo: "Cada nome diz por que chamar",
   texto: "No alto do cartão está de onde o nome veio. Embaixo, o motivo e o que oferecer. Na escada do casal o cartão já traz a numeração dos dois aros. O nome do cliente abre a ficha dele.",
   print: "oportunidades-1.webp",
-  regiao: { x: 24.4, y: 39.6, l: 36, a: 60 },
+  regiao: { x: 24.4, y: 50.2, l: 36, a: 49.8 },
   alt: "Cartão de um cliente com a base, o motivo e o que oferecer.",
 };
 
 const frase: Passo = {
   titulo: "Abra o WhatsApp com a frase pronta",
-  texto: "Toque em Abrir no WhatsApp com a frase. A conversa abre com o começo da mensagem já escrito, com o seu nome. Ajuste do seu jeito antes de mandar. Se preferir, copie a frase.",
+  texto: "Toque em Chamar no WhatsApp com a frase. A conversa abre com o começo da mensagem já escrito, com o seu nome, e o cliente fica segurado para você por 30 minutos. Ajuste o texto antes de mandar.",
   print: "oportunidades-2.webp",
   regiao: { x: 25.7, y: 53.4, l: 33.4, a: 31 },
-  alt: "Quadro Para começar a conversa e o botão Abrir no WhatsApp com a frase.",
+  alt: "Quadro Para começar a conversa e o botão Chamar no WhatsApp com a frase.",
 };
 
 const comoFoi: Passo = {
@@ -42,10 +42,10 @@ const desfazer: Passo = {
 
 const compras: Passo = {
   titulo: "Comprou depois? Marque a venda",
-  texto: "Quem você chamou e comprou no site em até 30 dias aparece no alto, se o pedido ainda está sem vendedor. Se a venda foi sua, toque em Fui eu que vendi: ela entra no seu mês e no ranking.",
+  texto: "Quem comprou no site até 30 dias depois da sua última assistência aparece no alto, se o pedido está sem vendedor. A venda é de quem vendeu, não de quem só chamou: se foi sua, toque em Fui eu que vendi.",
   print: "oportunidades-6.webp",
-  regiao: { x: 24.4, y: 40, l: 73.1, a: 23.8 },
-  alt: "Quadro Compraram depois do seu contato com um pedido e o botão Fui eu que vendi.",
+  regiao: { x: 24.4, y: 40, l: 73.1, a: 25.8 },
+  alt: "Quadro Compraram depois do seu atendimento com um pedido e o botão Fui eu que vendi.",
 };
 
 const porData: Passo = {
@@ -57,18 +57,18 @@ const porData: Passo = {
 };
 
 const deCadaUm: Passo = {
-  titulo: "Veja a lista de cada vendedor",
-  texto: "Em cima ficam os vendedores, com quantos contatos cada um fez de quantos tinha. Toque em um nome para abrir a lista dele. O contato que você registrar ali fica no seu nome.",
+  titulo: "Veja quanto cada vendedor fez",
+  texto: "A lista é uma só para o time. Embaixo da barra fica quanto cada vendedor fez hoje, e quem alguém está chamando agora aparece em Em atendimento. O contato que você registrar fica no seu nome.",
   print: "oportunidades-4.webp",
-  regiao: { x: 24.4, y: 40, l: 26, a: 4.5 },
-  alt: "Botões Todos e o nome de cada vendedor com os contatos feitos.",
+  regiao: { x: 25.8, y: 36.2, l: 19.5, a: 5 },
+  alt: "Contatos de hoje de cada vendedor embaixo da barra da lista do time.",
 };
 
 const daGerencia = [lista, deCadaUm, motivo, frase, comoFoi, desfazer];
 
 export const oportunidades: Tutorial = {
   href: "/admin/oportunidades",
-  resumo: "A lista do dia de cada vendedor: quem chamar hoje, por quê, o que dizer e como foi.",
+  resumo: "A lista do dia do time: quem chamar hoje, por quê, o que dizer e como foi. Qualquer vendedor atende qualquer cliente.",
   versoes: {
     todos: [lista, motivo, frase, comoFoi, compras, porData],
     diretoria: daGerencia,

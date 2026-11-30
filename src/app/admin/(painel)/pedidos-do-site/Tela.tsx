@@ -156,7 +156,7 @@ export function TelaDosPedidos({
   const contagem = lista
     ? lista.encontrados === 0
       ? null
-      : `${lista.encontrados} ${lista.encontrados === 1 ? "pedido pago" : "pedidos pagos"}${filtro === "sem_vendedor" ? " sem vendedor" : filtro === "meus" ? " seus" : filtro === "meus_contatos" ? " de clientes que você chamou pela lista do dia" : ""}${
+      : `${lista.encontrados} ${lista.encontrados === 1 ? "pedido pago" : "pedidos pagos"}${filtro === "sem_vendedor" ? " sem vendedor" : filtro === "meus" ? " seus" : filtro === "meus_contatos" ? " de clientes a quem você deu a última assistência" : ""}${
           lista.encontrados > TETO_DA_LISTA ? `. Mostrando os ${TETO_DA_LISTA} mais recentes: busque pelo nome, telefone ou número` : ""
         }.`
     : null;
@@ -249,7 +249,7 @@ export function TelaDosPedidos({
               : filtro === "meus"
                 ? "Nenhum pedido marcado como seu neste período."
                 : filtro === "meus_contatos"
-                  ? "Nenhum cliente que você chamou pela lista do dia comprou sem vendedor marcado neste período."
+                  ? "Nenhum cliente a quem você deu a última assistência comprou sem vendedor marcado neste período."
                 : "Nenhum pedido pago neste período."}
         </div>
       ) : (
@@ -409,7 +409,7 @@ function Linha({
         ) : null}
         {sugestao && atribuir && sugestao.id !== eu && !escolhendo ? (
           <button type="button" disabled={ocupado} onClick={() => onMarcarPara({ id: sugestao.id, nome: sugestao.nome })} className={botaoClaro}>
-            <UserCheck size={14} aria-hidden="true" /> Marcar para {(sugestao.nome ?? "quem chamou").split(/\s+/)[0]}
+            <UserCheck size={14} aria-hidden="true" /> Marcar para {(sugestao.nome ?? "quem atendeu").split(/\s+/)[0]}
           </button>
         ) : null}
         {!escolhendo ? <BotaoDoHistorico numero={p.numero} rotulo="Histórico" className={botaoClaro} /> : null}

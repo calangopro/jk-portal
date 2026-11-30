@@ -10,10 +10,10 @@ const busca: Passo = {
 
 const filtros: Passo = {
   titulo: "Escolha o filtro e o período",
-  texto: "Sem vendedor mostra o que ninguém marcou. Meus mostra os seus. Chamei pela lista mostra quem você chamou pela lista do dia e comprou. Embaixo você troca o período.",
+  texto: "Sem vendedor mostra o que ninguém marcou. Meus mostra os seus. Atendi por último mostra quem comprou depois da sua última assistência, pela lista do dia ou na Kommo. Embaixo você troca o período.",
   print: "pedidos-do-site-1.webp",
   regiao: { x: 25.2, y: 38.5, l: 71.5, a: 13.5 },
-  alt: "Botões Sem vendedor, Meus, Chamei pela lista e Todos, e os botões de período.",
+  alt: "Botões Sem vendedor, Meus, Atendi por último e Todos, e os botões de período.",
 };
 
 const fui: Passo = {
@@ -57,19 +57,19 @@ const paraQuem: Passo = {
 };
 
 const sugestao: Passo = {
-  titulo: "Veja quem chamou o cliente",
-  texto: "Se você chamou o cliente pela lista do dia até 30 dias antes da compra, o pedido diz isso numa faixa azul. É uma sugestão: se a venda foi sua, marque.",
+  titulo: "Veja quem deu a última assistência",
+  texto: "Se a última assistência antes da compra foi sua (conversa pela lista do dia ou atendimento na Kommo, até 30 dias antes), o pedido diz isso numa faixa azul. É sugestão: se a venda foi sua, marque.",
   print: "pedidos-do-site-1.webp",
   regiao: { x: 25.2, y: 70.5, l: 71.5, a: 4.5 },
-  alt: "Faixa no cartão do pedido dizendo que você chamou este cliente pela lista do dia.",
+  alt: "Faixa no cartão do pedido dizendo que você deu a última assistência a este cliente.",
 };
 
 const sugestaoDaGerencia: Passo = {
-  titulo: "Marque para quem chamou o cliente",
-  texto: "Quando um vendedor chamou o cliente pela lista do dia antes da compra, o pedido diz quem foi e mostra Marcar para, com o nome da pessoa. Confira e toque.",
+  titulo: "Marque para quem vendeu",
+  texto: "Quando um vendedor deu a última assistência antes da compra, o pedido diz quem foi e mostra Marcar para, com o nome. A venda é de quem vendeu, não de quem só chamou: confira e toque.",
   print: "pedidos-do-site-4.webp",
   regiao: { x: 25.2, y: 70.5, l: 71.5, a: 11 },
-  alt: "Faixa dizendo quem chamou o cliente e o botão Marcar para com o nome do vendedor.",
+  alt: "Faixa dizendo quem deu a última assistência e o botão Marcar para com o nome do vendedor.",
 };
 
 export const pedidosDoSite: Tutorial = {

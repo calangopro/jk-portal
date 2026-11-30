@@ -266,28 +266,16 @@ export function pesoDe(c: Candidato, hoje: string): number {
   }
 }
 
-/** FNV-1a de 32 bits: o mesmo cliente cai sempre com o mesmo vendedor. */
-export function espalhar(chave: string, n: number): number {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < chave.length; i++) {
-    h ^= chave.charCodeAt(i);
-    h = Math.imul(h, 0x01000193) >>> 0;
-  }
-  return n > 0 ? h % n : 0;
-}
-
 /**
- * O vendedor do nome: quem já cuida do cliente, se for um vendedor ativo;
- * senão, a divisão fixa pela chave, para o mesmo cliente não pular de mão em
- * mão a cada dia. Sem vendedor ativo, ninguém.
+ * Quem já cuida do cliente, se for um vendedor ativo: a ficha, o último pedido
+ * marcado, a última venda por fora, a Kommo. É SÓ INFORMAÇÃO (cartão 121): a
+ * lista é uma só e qualquer vendedor atende qualquer cliente.
  */
-export function donoDe(chave: string, donos: Donos | undefined, vendedores: string[]): string | null {
-  if (vendedores.length === 0) return null;
+export function quemCuida(donos: Donos | undefined, vendedores: string[]): string | null {
   for (const id of [donos?.ficha, donos?.pedido, donos?.por_fora, donos?.kommo]) {
     if (id && vendedores.includes(id)) return id;
   }
-  const ordem = [...vendedores].sort();
-  return ordem[espalhar(chave, ordem.length)];
+  return null;
 }
 
 export type ItemDaLista = {
@@ -308,9 +296,10 @@ export type ItemDaLista = {
   titulo: string;
   motivo: string;
   oferecer: string;
-  /** O começo da conversa, com o nome de quem vai mandar. O vendedor ajusta antes de enviar. */
+  /** O começo da conversa, com o nome de quem abriu a tela (é quem vai mandar). O vendedor ajusta antes de enviar. */
   frase: string;
-  dono: string | null;
+  /** Quem já cuida do cliente (informação; não reserva nada). */
+  cuida: string | null;
   peso: number;
 };
 
@@ -321,21 +310,43 @@ function primeiro(nome: string | null): string | null {
   return nome?.split(" ")[0] ?? null;
 }
 
-/** O que dizer e o que oferecer, para um candidato. `eu` é o primeiro nome de quem vai mandar a mensagem. */
+/** O que dizer e o que oferecer, para um candidato. `eu` é o primeiro nome de quem vai mandar a mensagem (quem abriu a tela). */
 export function textos(c: Candidato, hoje: string, eu: string | null): { titulo: string; motivo: string; oferecer: string; frase: string } {
   const nome = primeiro(c.cliente);
   const oi = `Oi${nome ? `, ${nome}` : ""}! Aqui é ${eu ?? "a equipe"} da JK Alianças.`;
   switch (c.fonte) {
     case "oportunidade": {
+      // O tempo da frase segue a data: a oportunidade fica na lista até 7 dias DEPOIS dela (as de compra, 45),
+      // e "está chegando" para uma data que já passou soa perdido (cartão 121).
+      const dia = c.ocorrencia ? `${c.ocorrencia.slice(8, 10)}/${c.ocorrencia.slice(5, 7)}` : null;
+      const tempo = c.emDias > 0 ? "vem" : c.emDias === 0 ? "hoje" : "foi";
+      const doPar = c.parNome ? `de ${primeiro(c.parNome)}` : "do seu amor";
       const frases: Record<TipoDeOportunidade, string> = {
-        aniversario_cliente:
-          c.emDias <= 0
-            ? `${oi} Passando para te desejar feliz aniversário! Como está a sua aliança?`
-            : `${oi} Vi que o seu aniversário está chegando. Se quiser se dar um presente, posso te mostrar algumas peças.`,
-        aniversario_par: `${oi} O aniversário ${c.parNome ? `de ${primeiro(c.parNome)}` : "do seu amor"} está chegando. Quer ajuda com o presente?`,
-        aniversario_namoro: `${oi} A data de vocês está chegando. Quer ajuda com um presente para comemorar?`,
-        aniversario_casamento: `${oi} O aniversário de casamento de vocês está chegando. Quer ajuda com um presente para comemorar?`,
-        casamento_chegando: `${oi} O casamento de vocês está chegando. Já escolheram as alianças? Posso te mostrar os modelos.`,
+        aniversario_cliente: {
+          vem: `${oi} Vi que o seu aniversário está chegando. Se quiser se dar um presente, posso te mostrar algumas peças.`,
+          hoje: `${oi} Passando para te desejar feliz aniversário! Como está a sua aliança?`,
+          foi: `${oi} Passando para te desejar feliz aniversário, mesmo que atrasado! Como está a sua aliança?`,
+        }[tempo],
+        aniversario_par: {
+          vem: `${oi} O aniversário ${doPar} está chegando. Quer ajuda com o presente?`,
+          hoje: `${oi} Hoje é o aniversário ${doPar}! Se ainda quiser um presente, posso te ajudar.`,
+          foi: `${oi} O aniversário ${doPar} foi${dia ? ` dia ${dia}` : " há pouco"}. Se ainda quiser comemorar com um presente, posso te ajudar.`,
+        }[tempo],
+        aniversario_namoro: {
+          vem: `${oi} A data de vocês está chegando. Quer ajuda com um presente para comemorar?`,
+          hoje: `${oi} Hoje é a data de vocês! Se quiser comemorar com um presente, posso te ajudar.`,
+          foi: `${oi} A data de vocês foi${dia ? ` dia ${dia}` : " há pouco"}. Parabéns, mesmo que atrasado! Se ainda quiser comemorar com um presente, posso te ajudar.`,
+        }[tempo],
+        aniversario_casamento: {
+          vem: `${oi} O aniversário de casamento de vocês está chegando. Quer ajuda com um presente para comemorar?`,
+          hoje: `${oi} Hoje é o aniversário de casamento de vocês! Se quiser comemorar com um presente, posso te ajudar.`,
+          foi: `${oi} O aniversário de casamento de vocês foi${dia ? ` dia ${dia}` : " há pouco"}. Parabéns, mesmo que atrasado! Se ainda quiser comemorar com um presente, posso te ajudar.`,
+        }[tempo],
+        casamento_chegando: {
+          vem: `${oi} O casamento de vocês está chegando. Já escolheram as alianças? Posso te mostrar os modelos.`,
+          hoje: `${oi} Hoje é o casamento de vocês! Parabéns! Se ainda precisarem das alianças, posso ajudar.`,
+          foi: `${oi} Parabéns pelo casamento! Se ainda estiverem pensando nas alianças, posso te mostrar os modelos.`,
+        }[tempo],
         namoro_sem_noivado: `${oi} Faz um tempo que vocês levaram as alianças de namoro com a gente. Como estão? Se já pensam em noivado ou casamento, posso mostrar os modelos.`,
         um_ano_da_compra: `${oi} Faz um ano que vocês levaram a aliança com a gente. Como ela está?`,
       };
@@ -409,50 +420,72 @@ export function linkDoWhatsapp(telefone: string | null, frase: string): string |
 
 // ------------------------------------------------------------- a lista
 
-export type FilaDoVendedor = {
-  vendedor: Vendedor;
-  /** Contatos que este vendedor registrou hoje, pela lista. */
-  feitos: ContatoDeHoje[];
-  /** O que ainda falta chamar hoje. */
-  pendentes: ItemDaLista[];
-  /** O tamanho da lista de hoje: o padrão mais o que foi puxado a mais. */
-  meta: number;
-};
+/**
+ * Quanto tempo o cliente fica segurado para quem tocou em "Chamar no
+ * WhatsApp", para dois vendedores não chamarem o mesmo cliente ao mesmo
+ * tempo. O mesmo número mora em `prospeccao_reservar` (0245). PREMISSA.
+ */
+export const RESERVA_MINUTOS = 30;
+
+export type Reserva = { chave: string; vendedor: string; em: string };
 
 export type ListaDoDia = {
-  filas: FilaDoVendedor[];
-  /** Quantos candidatos sobraram fora das listas de hoje (para "puxar mais"). */
-  sobra: Record<string, number>;
-  /** Quantos de cada base entraram nas bases hoje, antes de dividir. */
+  /** A lista de hoje, a MESMA para todo o time (cartão 121): qualquer vendedor atende qualquer cliente. */
+  pendentes: ItemDaLista[];
+  /** Quem outro vendedor está chamando agora (reserva de `RESERVA_MINUTOS`). Sai da lista enquanto isso. */
+  emAtendimento: { item: ItemDaLista; vendedor: string; em: string }[];
+  /** O tamanho da lista de hoje: o padrão por vendedor vezes os vendedores, mais o que foi puxado a mais. */
+  tamanho: number;
+  /** O padrão de contatos por vendedor no dia (a meta de cada um). */
+  porVendedor: number;
+  /** Quantos contatos cada vendedor registrou hoje, por id. */
+  feitosPor: Record<string, number>;
+  /** Quantos candidatos sobraram fora da lista de hoje (para "puxar mais"). */
+  sobra: number;
+  /** Quantos de cada base entraram nas bases hoje. */
   porFonte: Record<Fonte, number>;
 };
 
 /**
- * A lista do dia de cada vendedor.
- *
- * Um nome por cliente (vale a base de maior peso), nenhum que esteja
- * esperando (`fora`: chamado há pouco, não quer contato, número errado) e
- * nenhum que alguém já chamou hoje. O que o vendedor fez hoje conta na meta:
- * a lista não se enche de novo sozinha a cada contato.
+ * A lista do dia, uma só para o time (cartão 121; até então era dividida por
+ * vendedor). Um nome por cliente (vale a base de maior peso), nenhum que
+ * esteja esperando (`fora`: chamado há pouco, não quer contato, número
+ * errado) e nenhum que alguém já chamou hoje. O tamanho é o padrão por
+ * vendedor vezes os vendedores ativos, e o que o time fez hoje conta nele: a
+ * lista não se enche de novo sozinha a cada contato. Quem outro vendedor está
+ * chamando agora sai da lista e aparece em "em atendimento".
  */
 export function montarListaDoDia(e: {
   hoje: string;
+  /** O primeiro nome de quem abriu a tela, para a frase. */
   eu: string | null;
+  /** O id de quem abriu a tela: a reserva dele não tira o nome da lista dele. */
+  euId?: string | null;
   vendedores: Vendedor[];
   candidatos: Candidato[];
   fora: string[];
   /** Cartão 108: quem não quer contato ou tem número errado. A cadência do contato sem compra olha só esta lista. */
   bloqueados?: string[];
   contatosDeHoje: ContatoDeHoje[];
+  reservas?: Reserva[];
   porDia?: number;
-  /** Quanto cada vendedor puxou a mais hoje, por id. */
-  extra?: Record<string, number>;
+  /** Quanto o time puxou a mais hoje. */
+  extra?: number;
+  /** Agora, em milissegundos (para o teste). */
+  agora?: number;
 }): ListaDoDia {
   const porDia = e.porDia ?? POR_DIA;
   const fora = new Set(e.fora);
   const bloqueados = new Set(e.bloqueados ?? []);
   const chamadosHoje = new Set(e.contatosDeHoje.map((c) => c.chave));
   const ids = e.vendedores.map((v) => v.id);
+  const n = Math.max(1, e.vendedores.length);
+  const agora = e.agora ?? Date.now();
+  const reservas = new Map(
+    (e.reservas ?? [])
+      .filter((r) => r.vendedor !== e.euId && Date.parse(r.em) > agora - RESERVA_MINUTOS * 60_000)
+      .map((r) => [r.chave, r]),
+  );
 
   const melhores = new Map<string, { c: Candidato; peso: number }>();
   const porFonte = Object.fromEntries(FONTES.map((f) => [f, 0])) as Record<Fonte, number>;
@@ -485,45 +518,44 @@ export function montarListaDoDia(e: {
         uf: c.uf ?? null,
         abreFicha: /^[pvl]/.test(c.ref),
         ...t,
-        dono: donoDe(c.chave, c.donos, ids),
+        cuida: quemCuida(c.donos, ids),
         peso,
       };
     })
     .sort((a, b) => b.peso - a.peso || a.chave.localeCompare(b.chave));
 
-  const sobra: Record<string, number> = {};
-  const filas = e.vendedores.map((vendedor) => {
-    const feitos = e.contatosDeHoje.filter((c) => c.vendedor === vendedor.id);
-    const meta = porDia + (e.extra?.[vendedor.id] ?? 0);
-    const vagas = Math.max(meta - new Set(feitos.map((f) => f.chave)).size, 0);
-    const daFonte: Record<string, number> = {};
-    for (const f of feitos) daFonte[f.fonte] = (daFonte[f.fonte] ?? 0) + 1;
-    const pendentes: ItemDaLista[] = [];
-    let restam = 0;
-    for (const i of itens) {
-      if (i.dono !== vendedor.id) continue;
-      const cheia = i.fonte !== "oportunidade" && (daFonte[i.fonte] ?? 0) >= TETO_POR_FONTE;
-      if (pendentes.length < vagas && !cheia) {
-        pendentes.push(i);
-        daFonte[i.fonte] = (daFonte[i.fonte] ?? 0) + 1;
-      } else restam++;
-    }
-    // A base cheia não deixa a lista curta: sobrou vaga, entra o que ficou de fora pelo teto.
-    if (pendentes.length < vagas) {
-      for (const i of itens) {
-        if (pendentes.length >= vagas) break;
-        if (i.dono === vendedor.id && !pendentes.includes(i)) {
-          pendentes.push(i);
-          restam--;
-        }
-      }
-    }
-    pendentes.sort((a, b) => b.peso - a.peso || a.chave.localeCompare(b.chave));
-    sobra[vendedor.id] = restam;
-    return { vendedor, feitos, pendentes, meta };
-  });
+  const tamanho = porDia * n + Math.max(0, e.extra ?? 0);
+  const teto = TETO_POR_FONTE * n;
+  const vagas = Math.max(tamanho - chamadosHoje.size, 0);
+  const daFonte: Record<string, number> = {};
+  for (const c of e.contatosDeHoje) daFonte[c.fonte] = (daFonte[c.fonte] ?? 0) + 1;
 
-  return { filas, sobra, porFonte };
+  const pendentes: ItemDaLista[] = [];
+  const emAtendimento: ListaDoDia["emAtendimento"] = [];
+  const naFila: ItemDaLista[] = [];
+  for (const i of itens) {
+    const r = reservas.get(i.chave);
+    if (r) emAtendimento.push({ item: i, vendedor: r.vendedor, em: r.em });
+    else naFila.push(i);
+  }
+  for (const i of naFila) {
+    if (pendentes.length >= vagas) break;
+    const cheia = i.fonte !== "oportunidade" && (daFonte[i.fonte] ?? 0) >= teto;
+    if (cheia) continue;
+    pendentes.push(i);
+    daFonte[i.fonte] = (daFonte[i.fonte] ?? 0) + 1;
+  }
+  // A base cheia não deixa a lista curta: sobrou vaga, entra o que ficou de fora pelo teto.
+  for (const i of naFila) {
+    if (pendentes.length >= vagas) break;
+    if (!pendentes.includes(i)) pendentes.push(i);
+  }
+  pendentes.sort((a, b) => b.peso - a.peso || a.chave.localeCompare(b.chave));
+
+  const feitosPor: Record<string, number> = {};
+  for (const c of e.contatosDeHoje) feitosPor[c.vendedor] = (feitosPor[c.vendedor] ?? 0) + 1;
+
+  return { pendentes, emAtendimento, tamanho, porVendedor: porDia, feitosPor, sobra: naFila.length - pendentes.length, porFonte };
 }
 
 // ------------------------------------------- a venda de quem chamou (cartão 107)
