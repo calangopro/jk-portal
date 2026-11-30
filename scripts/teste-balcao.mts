@@ -23,6 +23,11 @@ import {
   type LigacaoDaLoja, type PedidoParaKommo,
 } from "../src/lib/kommo/balcao-regra.ts";
 import { camposParaKommo, lerDefinicoes } from "../src/lib/kommo/automacoes-regra.ts";
+import { buscarProdutos, comCentavos, faltaNaPeca, nomeMontado, oQueONomeDiz, resumoDaPeca, valorNaTela } from "../src/lib/balcao/pecas.ts";
+import { conciliar, fecharCaixa, formaCombina, mesmoCodigo, type PagamentoParaConciliar, type RecebimentoParaConciliar } from "../src/lib/balcao/conciliacao.ts";
+import { PECA_VAZIA, lerProducao, montarInfo } from "../src/lib/vendas/producao.ts";
+import { lerEspecificacoes } from "../src/lib/fabrica/etapas.ts";
+import { nomeDoPedido, podeSemValor } from "../src/lib/balcao/regras.ts";
 
 // O mesmo gancho do teste das automações da Kommo: troca o `server-only` por vazio e completa o `.ts` dos imports relativos.
 register(
@@ -248,6 +253,78 @@ console.log("\nLista do dia da loja (cartão 116)");
   confere("segundo e terceiro toques mudam o texto, e o terceiro oferece parar", fraseDoBalcao({ ...itens[0], toque: 2 }, "JK Granja").includes("Conseguiu decidir") && fraseDoBalcao({ ...itens[0], toque: 3 }, "JK Granja").includes("não chame mais"));
   confere("a data especial dá os parabéns sem prometer serviço", fraseDoBalcao(itens[1], "JK Granja").startsWith("Oi, João!") && fraseDoBalcao(itens[1], "JK Granja").includes("03/12") && !/polir|desconto|grátis/i.test(fraseDoBalcao(itens[1], "JK Granja")));
   confere("nenhum travessão nos textos", ![f1, fraseDoBalcao(itens[1], "JK Granja"), porQueNaLista(itens[0], "2026-11-30")].some((t) => /[—–]/.test(t)));
+}
+
+{
+  console.log("\nPedido mais simples (cartão 131)");
+  confere("o valor ganha centavos ao sair do campo", valorNaTela("1299") === "1.299,00" && valorNaTela("1.299,9") === "1.299,90" && valorNaTela("1500,5") === "1.500,50");
+  confere("os botões de centavos trocam só o fim", comCentavos("1.299,00", ",99") === "1.299,99" && comCentavos("", ",90") === "0,90" && comCentavos("1300", ",00") === "1.300,00");
+  confere("lerValor entende o que a tela mostra", lerValor(valorNaTela("1299,9")) === 1299.9);
+
+  const catalogo = [
+    { codigo: "1001", nome: "Par de Alianças Prata 950 Reta 3mm Eternal Love", miniatura: null, modelo: "JK3501" },
+    { codigo: "1002", nome: "Anel Solitário Prata Zircônia", miniatura: null, modelo: "JK770" },
+    { codigo: "2001", nome: "Par de Alianças Ouro 18k Anatômica 5mm", miniatura: null, modelo: null },
+  ];
+  confere("acha pelo modelo JK, até pela metade", buscarProdutos(catalogo, "jk35")[0]?.codigo === "1001" && buscarProdutos(catalogo, "JK 770")[0]?.codigo === "1002");
+  confere("acha pelo código da Tray", buscarProdutos(catalogo, "2001")[0]?.codigo === "2001");
+  confere("acha por palavras do nome, sem acento e fora de ordem", buscarProdutos(catalogo, "anatomica ouro").map((x) => x.codigo).join() === "2001");
+  confere("busca vazia não devolve nada", buscarProdutos(catalogo, "  ").length === 0);
+  const diz = oQueONomeDiz("Par de Alianças Prata 950 Reta 3mm Eternal Love");
+  confere("o nome do catálogo preenche tipo, material, largura e conforto", diz.tipo === "par" && diz.material === "Prata 950" && diz.largura === "3" && diz.conforto === "reta", JSON.stringify(diz));
+  confere("par com solitário e ouro rosé", oQueONomeDiz("Par de Alianças Ouro 18k Rosé 4mm + Anel Solitário").tipo === "par_solitario" && oQueONomeDiz("Par de Alianças Ouro 18k Rosé 4mm").material === "Ouro 18k rosé");
+
+  const peca = {
+    ...PECA_VAZIA, nome: "Par de alianças", tipo: "par" as const, material: "Prata 950", largura: "3", acabamento: "com_pedra" as const, conforto: "anatomica" as const,
+    aro1: "16", aro2: "22", quantidade: 1, gravacao: "laser" as const,
+    pedras: [{ pedra: "Zircônia", tamanho: "1,5", quantidade: 16, onde: "aro1" as const }],
+    locais: [{ local: "interna" as const, aro1: "Ana <3", aro2: "João" }, { local: "lateral" as const, aro1: "07/12/2026", aro2: "" }],
+  };
+  const info = montarInfo(peca) ?? "";
+  const specs = lerEspecificacoes(info);
+  const gravar = specs.filter((x) => x.tipo === "gravar");
+  confere("a gravação por local chega à fábrica como texto a gravar, igual ao escrito", gravar.length === 3 && gravar[0].valor === "Ana <3" && gravar[0].rotulo === "Gravação - Aro 01, dentro" && gravar[2].rotulo === "Gravação - Aro 01, na lateral", JSON.stringify(gravar));
+  confere("material, largura, conforto e pedra viram linhas da fábrica", /Material: Prata 950/.test(info) && /Largura: 3 mm/.test(info) && /Conforto: Anatômica/.test(info) && /Pedra - aro 01: 16x Zircônia 1,5 mm/.test(info), info);
+  confere("o local da gravação não vira texto a gravar", specs.some((x) => x.rotulo === "Local da gravação" && x.tipo === "outro" && x.valor === "dentro, na lateral"));
+  const ok = lerProducao({ pecas: [peca], entrega: "retirada", loja: "JK Granja", endereco: "", cidade: "", uf: "" });
+  confere("lerProducao aceita a peça detalhada", ok.ok);
+  const semTexto = lerProducao({ pecas: [{ ...peca, locais: [{ local: "externa", aro1: "", aro2: "" }] }], entrega: "retirada", loja: "JK Granja", endereco: "", cidade: "", uf: "" });
+  confere("local de gravação sem texto é recusado", !semTexto.ok && /em cima/.test(semTexto.erro), JSON.stringify(semTexto));
+  const pers = lerProducao({ pecas: [{ ...PECA_VAZIA, nome: "Aliança sob medida", personalizado: true }], entrega: "retirada", loja: "JK Granja", endereco: "", cidade: "", uf: "" });
+  confere("peça personalizada pede os detalhes", !pers.ok && /personalizada/i.test(pers.erro));
+  confere("a peça antiga (sem campos novos) continua igual", montarInfo({ ...PECA_VAZIA, nome: "x", aro1: "17", gravacao: "manual", gravar1: "Te amo" }) === "Numeração - Aro 01: 17<br />Modelo de Gravação: Gravação Manual<br />Gravação - Aro 01: Te amo<br />");
+  confere("o resumo da peça cabe no cartão", resumoDaPeca(peca).join(" | ") === "Prata 950 · 3 mm | Com pedra · Anatômica | Aro 01: 16 · Aro 02: 22 | 16x Zircônia 1,5 mm (aro 01) | Gravação a laser: dentro, lateral", resumoDaPeca(peca).join(" | "));
+  confere("falta o texto quando o local está vazio", faltaNaPeca({ ...peca, locais: [{ local: "interna", aro1: "", aro2: "" }] }).includes("o texto da gravação"));
+  confere("nome montado quando não veio do catálogo", nomeMontado({ tipo: "alianca", material: "Ouro 18k amarelo", largura: "4", modelo: "" }) === "Uma aliança Ouro 18k amarelo 4 mm");
+
+  confere("a OS vira o nome do pedido; sem OS, continua PL", nomeDoPedido({ os: 8150, numero: 3 }) === "OS 8150" && nomeDoPedido({ os: null, numero: 3 }) === "PL-3");
+  confere("serviço pode sair sem valor, peça nova não", podeSemValor("polimento") && !podeSemValor("venda_nova") && !podeSemValor(undefined));
+
+  console.log("\nConciliação");
+  const pag = (id: string, forma: PagamentoParaConciliar["forma"], valor: number, criadoEm: string, autorizacao: string | null = null): PagamentoParaConciliar =>
+    ({ id, loja: "JK Granja", forma, valor, criadoEm, autorizacao, parcelas: 1, estornado: false });
+  const rec = (id: string, forma: RecebimentoParaConciliar["forma"], valor: number, quando: string, autorizacao: string | null = null, loja: string | null = "JK Granja"): RecebimentoParaConciliar =>
+    ({ id, fonte: forma === "pix" ? "pix" : "maquininha", loja, forma, quando, valor, autorizacao, parcelas: 1, situacao: "aprovada" });
+  confere("código com zero à esquerda é o mesmo", mesmoCodigo("012345", "12345") && !mesmoCodigo("123", "123"));
+  confere("link cai como crédito ou Pix; débito não é crédito", formaCombina("link", "pix") && formaCombina("link", "credito") && !formaCombina("debito", "credito"));
+  const r1 = conciliar(
+    [pag("p1", "credito", 500, "2026-11-30T15:00:00Z", "012345"), pag("p2", "debito", 300, "2026-11-30T15:10:00Z"), pag("p3", "pix", 200, "2026-11-30T16:00:00Z"), pag("p4", "credito", 999, "2026-11-30T16:00:00Z")],
+    [rec("r1", "credito", 500, "2026-11-30T15:01:00Z", "12345"), rec("r2", "debito", 300, "2026-11-30T15:12:00Z"), rec("r3", "pix", 200, "2026-11-30T18:30:00Z", null, null), rec("r9", "credito", 77, "2026-11-30T15:00:00Z")],
+  );
+  confere("casa pelo código, depois por valor e hora", r1.pares.map((x) => `${x.pagamento}-${x.recebimento}-${x.como}`).join() === "p1-r1-autorizacao,p2-r2-valor_e_hora,p3-r3-valor_e_hora", JSON.stringify(r1.pares));
+  confere("anotado sem extrato e extrato sem pedido aparecem", r1.pagamentosSemPar.join() === "p4" && r1.recebimentosSemPar.join() === "r9");
+  const r2 = conciliar(
+    [pag("a", "credito", 500, "2026-11-30T15:00:00Z"), pag("b", "credito", 500, "2026-11-30T15:02:00Z")],
+    [rec("x", "credito", 500, "2026-11-30T15:01:00Z"), rec("y", "credito", 500, "2026-11-30T15:03:00Z")],
+  );
+  confere("dois sinais iguais no mesmo minuto viram dúvida, nunca chute", r2.pares.length === 0 && r2.duvidas.length === 2);
+  const r3 = conciliar([pag("a", "credito", 500, "2026-11-30T09:00:00Z")], [rec("x", "credito", 500, "2026-11-30T15:00:00Z")]);
+  confere("cartão longe na hora não casa", r3.pares.length === 0 && r3.pagamentosSemPar.join() === "a");
+  const r4 = conciliar([pag("a", "credito", 500, "2026-11-30T15:00:00Z")], [rec("x", "credito", 500, "2026-11-30T15:00:00Z", null, "JK Osasco")]);
+  confere("outra loja não casa", r4.pares.length === 0);
+  const c1 = fecharCaixa([{ forma: "dinheiro", valor: 300, estornado: false }, { forma: "dinheiro", valor: 50, estornado: true }, { forma: "pix", valor: 999, estornado: false }], 297);
+  confere("caixa com troco de diferença fecha", c1.anotado === 300 && c1.diferenca === -3 && c1.tom === "bom");
+  confere("caixa faltando dinheiro fica vermelho", fecharCaixa([{ forma: "dinheiro", valor: 300, estornado: false }], 200).tom === "ruim");
 }
 
 if (falhas) {

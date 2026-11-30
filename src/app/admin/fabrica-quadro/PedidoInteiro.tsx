@@ -9,6 +9,7 @@ import { nomeLimpo } from "@/lib/vendas/origem";
 import { AlteracoesDoTrabalho, type DarCiencia } from "../(painel)/fabrica/Alteracoes";
 import { emitirGarantiaNaFabrica, verFotoNaFabrica } from "../(painel)/fabrica/actions";
 import { BotaoDeEtiqueta } from "../(painel)/fabrica/BotaoDeEtiqueta";
+import { BotaoDaOs } from "../(painel)/fabrica/BotaoDaOs";
 import { BotaoDeGarantia } from "../(painel)/fabrica/BotaoDeGarantia";
 import { DaOs } from "../(painel)/fabrica/DaOs";
 
@@ -137,6 +138,7 @@ export function PedidoInteiro({
         </div>
 
         <footer className="flex shrink-0 flex-wrap gap-2 px-4 py-3 sm:px-5" style={{ borderTop: `1px solid ${cor.borda}` }}>
+          <BotaoDaOs referencia={p.ref} etapa={p.etapa} className={botao} style={{ border: `1px solid ${cor.borda}` }} />
           <BotaoDeEtiqueta referencia={p.ref} entrega={p.entrega} className={botao} style={{ border: `1px solid ${cor.borda}` }} />
           <BotaoDeGarantia referencia={p.ref} emitir={emitirGarantiaNaFabrica} className={`${botao} border ${escuro ? "border-[#353a43]" : "border-[#d6d0c4]"}`} />
           {busca ? (

@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { SeloDeTom } from "../../Pecas";
 import {
-  FORMAS, MOTIVOS, atrasado, avisoDeChegada, dataCurta, dinheiro, kommoEmPalavras, lerValor, linkDoWhatsapp, nomeDaForma, numeroDoPedido, pagamento,
+  FORMAS, MOTIVOS, atrasado, avisoDeChegada, dataCurta, dinheiro, kommoEmPalavras, lerValor, linkDoWhatsapp, nomeDaForma, nomeDoPedido, pagamento,
   pecaEmTexto, resumoParaOCliente, situacao, telefoneNaTela,
   type FormaDePagamento, type PedidoDoBalcao,
 } from "@/lib/balcao/regras";
@@ -76,7 +76,7 @@ export function PedidoDoBalcaoNaTela({ inicial, hoje, salvo, aviso }: { inicial:
       ) : null}
 
       <header className="mt-2">
-        <p className="eyebrow">{p.loja} · {numeroDoPedido(p.numero)}</p>
+        <p className="eyebrow">{p.loja} · {nomeDoPedido(p)}</p>
         <h1 className="text-2xl font-semibold text-ink [overflow-wrap:anywhere]">{p.cliente_nome}</h1>
         <div className="mt-2 flex flex-wrap gap-1.5">
           <SeloDeTom tom={s.tom}>{s.nome}</SeloDeTom>

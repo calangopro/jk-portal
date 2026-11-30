@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { AlertTriangle, ChevronRight, Loader2, MessageCircle, Plus, Search, UserPlus, UserRound, Users } from "lucide-react";
 import { SeloDeTom } from "../Pecas";
 import {
-  agrupar, atrasado, dataCurta, dinheiro, dinheiroRedondo, kommoEmPalavras, linkDoWhatsapp, numeroDoPedido, pagamento, pecaEmTexto, situacao,
+  agrupar, atrasado, dataCurta, dinheiro, dinheiroRedondo, kommoEmPalavras, linkDoWhatsapp, nomeDoPedido, pagamento, pecaEmTexto, situacao,
   type LeadDoBalcao, type PedidoDoBalcao, type VendedorDaLoja,
 } from "@/lib/balcao/regras";
 import { desfazerContatoDoBalcao, registrarContatoDoBalcao, salvarVendedor } from "./actions";
@@ -199,7 +199,7 @@ function CartaoDoPedido({ p, hoje, mostrarLoja }: { p: PedidoDoBalcao; hoje: str
     <Link href={`/admin/balcao/${p.id}`} className="glass painel-toque flex min-w-0 items-center gap-3 rounded-[16px] p-3.5">
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="numeros text-xs font-bold text-muted">{numeroDoPedido(p.numero)}</span>
+          <span className="numeros text-xs font-bold text-muted">{nomeDoPedido(p)}</span>
           <span className="min-w-0 truncate text-base font-semibold text-ink">{p.cliente_nome}</span>
         </div>
         <p className="mt-0.5 truncate text-sm text-muted">{p.pecas.map((x) => pecaEmTexto({ ...x, info: null })).join(", ")}</p>

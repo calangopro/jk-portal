@@ -139,7 +139,25 @@ export type PagamentoDoRascunho = {
   forma: FormaDePagamento;
   parcelas: number;
   comprovante: string | null;
+  /** O código de autorização (AUT) ou o NSU do comprovante da maquininha: é o que liga o pagamento ao extrato (cartão 131). */
+  autorizacao?: string;
 };
+
+/**
+ * O que o cliente veio fazer (cartão 131). Vira o tipo do trabalho na fábrica
+ * (0191): os nomes são os da loja, as chaves são as da fábrica.
+ */
+export type TipoDoAtendimento = "venda_nova" | "troca" | "ajuste" | "polimento" | "upgrade" | "servico";
+export const ATENDIMENTOS: { chave: TipoDoAtendimento; nome: string; frase: string }[] = [
+  { chave: "venda_nova", nome: "Peça nova", frase: "Comprar uma peça" },
+  { chave: "troca", nome: "Troca", frase: "Trocar uma peça da JK" },
+  { chave: "ajuste", nome: "Ajuste ou conserto", frase: "Numeração, solda, pedra que caiu" },
+  { chave: "polimento", nome: "Polimento", frase: "Deixar como nova" },
+  { chave: "upgrade", nome: "Upgrade", frase: "Trocar por outro metal ou modelo" },
+  { chave: "servico", nome: "Outro serviço", frase: "Gravação, banho..." },
+];
+/** Serviço pode sair sem cobrar (polimento de cortesia, troca na garantia); peça nova, não. */
+export const podeSemValor = (t: TipoDoAtendimento | "" | undefined) => Boolean(t) && t !== "venda_nova";
 
 export type AnexoDoRascunho = { caminho: string; tipo: TipoDeAnexo; nome: string };
 
@@ -165,6 +183,8 @@ export type RascunhoDoBalcao = {
   transcricao: string;
   pagamento: PagamentoDoRascunho | null;
   anexos: AnexoDoRascunho[];
+  /** O que o cliente veio fazer (cartão 131). Rascunho antigo não tem: é peça nova. */
+  tipo?: TipoDoAtendimento;
   /** Como conheceu a JK (0201): vai para o campo Origem do cliente da Kommo. Opcional: rascunho antigo não tem. */
   origem_cliente?: string;
   /** Quando foi mexido pela última vez (para "continuar o pedido de Ana, há 5 min"). */
@@ -172,6 +192,14 @@ export type RascunhoDoBalcao = {
 };
 
 export const numeroDoPedido = (n: number | null | undefined) => (n ? `PL-${n}` : "Pedido novo");
+
+/**
+ * Como o pedido se chama na tela, no papel e no WhatsApp: o número da OS, que
+ * nasce sozinho ao salvar (0253) e é o mesmo que a fábrica usa. Pedido antigo,
+ * sem OS, continua PL-N.
+ */
+export const nomeDoPedido = (p: { os?: number | null; numero?: number | null } | null | undefined) =>
+  p?.os ? `OS ${p.os}` : numeroDoPedido(p?.numero);
 
 /** Lê dinheiro como a pessoa digita: "1.500,00", "1500", "1500,5", "R$ 1.299,90". Nulo quando não é valor. */
 export function lerValor(texto: string | number | null | undefined): number | null {
@@ -292,7 +320,7 @@ export function pecaEmTexto(p: { nome: string; quantidade: number; info: string 
   const info = (p.info ?? "")
     .split(/<br\s*\/?>/i)
     .map((l) => l.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").trim())
-    .filter((l) => /^Numeração|^Gravação/.test(l));
+    .filter((l) => /^Numeração|^Gravação|^Material|^Largura|^Pedra/.test(l));
   return `${p.quantidade > 1 ? `${p.quantidade}x ` : ""}${p.nome}${info.length ? ` (${info.join("; ")})` : ""}`;
 }
 
@@ -301,7 +329,7 @@ export function resumoParaOCliente(p: PedidoDoBalcao, hoje: string): string {
   const g = pagamento(p);
   const linhas = [
     `Olá, ${primeiroNome(p.cliente_nome)}! Aqui é da JK Alianças, ${p.loja}.`,
-    `Seu pedido ${numeroDoPedido(p.numero)}:`,
+    `Seu pedido ${nomeDoPedido(p)}:`,
     ...p.pecas.map((x) => `- ${pecaEmTexto(x)}`),
     `Total: ${dinheiro(g.total)}`,
   ];
@@ -316,7 +344,7 @@ export function resumoParaOCliente(p: PedidoDoBalcao, hoje: string): string {
 export function avisoDeChegada(p: PedidoDoBalcao): string {
   const g = pagamento(p);
   const falta = g.falta > 0 ? ` Na retirada, falta pagar ${dinheiro(g.falta)}.` : "";
-  return `Olá, ${primeiroNome(p.cliente_nome)}! Sua peça do pedido ${numeroDoPedido(p.numero)} chegou na JK Alianças, ${p.loja}, e já pode ser retirada.${falta} Te esperamos!`;
+  return `Olá, ${primeiroNome(p.cliente_nome)}! Sua peça do pedido ${nomeDoPedido(p)} chegou na JK Alianças, ${p.loja}, e já pode ser retirada.${falta} Te esperamos!`;
 }
 
 /** O que ainda falta para o rascunho poder ser salvo. Lista vazia: dá para salvar. */
@@ -326,11 +354,12 @@ export function faltaNoRascunho(r: RascunhoDoBalcao, precisaLoja: boolean): stri
   if (!r.vendedor) falta.push("quem atendeu");
   if (!telefoneParaLink(r.cliente_telefone)) falta.push("o WhatsApp do cliente");
   if (r.cliente_nome.trim().length < 2) falta.push("o nome do cliente");
-  if (!r.producao.pecas.length || r.producao.pecas.some((p) => p.nome.trim().length < 2)) falta.push("a peça");
+  const pecas = r.producao.pecas.filter((p) => p.nome.trim() || p.codigo || p.tipo);
+  if (!pecas.length || pecas.some((p) => p.nome.trim().length < 2)) falta.push("a peça");
   if (r.producao.entrega === "retirada" && !r.producao.loja) falta.push("a loja de retirada");
   if ((r.producao.entrega === "correios" || r.producao.entrega === "moto") && r.producao.endereco.trim().length < 10) falta.push("o endereço de entrega");
   const total = lerValor(r.total);
-  if (!total || total <= 0) falta.push("o valor total");
+  if (total === null || total < 0 || (total === 0 && !podeSemValor(r.tipo))) falta.push("o valor total");
   if (r.pagamento) {
     const v = lerValor(r.pagamento.valor);
     if (!v || v <= 0) falta.push("o valor pago agora");
