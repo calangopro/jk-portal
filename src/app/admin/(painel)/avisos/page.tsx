@@ -20,6 +20,7 @@ export default async function AvisosPage() {
   const categorias: Categoria[] = ["chat"];
   if (a.includes("lancar_venda") || a.includes("suporte")) categorias.push("suporte");
   if (a.includes("lancar_venda") || a.includes("vendas") || ehAdmin(perfil.role)) categorias.push("kommo");
+  if (ehAdmin(perfil.role)) categorias.push("manha");
 
   return (
     <div className="mx-auto max-w-2xl space-y-5">

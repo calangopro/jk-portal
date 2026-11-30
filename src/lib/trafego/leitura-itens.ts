@@ -36,6 +36,15 @@ export type LinhaDeItem = {
   compras: number | null;
   valor: number | null;
   conversas: number | null;
+  /** Meta: compras em até 7 dias depois do clique. Nulo quando a plataforma não separa (Google). */
+  compras_clique: number | null;
+  valor_clique: number | null;
+  /** Meta: compras em até 1 dia depois de só ver o anúncio. */
+  compras_vista: number | null;
+  valor_vista: number | null;
+  /** Meta: o evento CompraPaga (pedido pago). Nulo antes de 28/11/2026, quando o envio pelo servidor começou. */
+  pagas: number | null;
+  valor_pagas: number | null;
 };
 
 const DIA = /^\d{4}-\d{2}-\d{2}$/;
@@ -49,7 +58,16 @@ const numero = (v: unknown): number => {
 // Meta
 // ---------------------------------------------------------------------------
 
-type Acao = { action_type?: string; value?: string | number };
+type Acao = { action_type?: string; value?: string | number; "7d_click"?: string | number; "1d_view"?: string | number };
+
+/** A janela de atribuição do Meta: o total (a configuração da conta), o clique em 7 dias ou a visualização em 1 dia. */
+type Janela = "value" | "7d_click" | "1d_view";
+
+/** O dia em que o painel passou a mandar o CompraPaga pelo servidor (cartão 87). Antes dele, "pagas" é nulo. */
+export const INICIO_DA_COMPRA_PAGA = "2026-11-28";
+
+/** O nome com que o evento de compra paga chega em `conversions`. */
+const COMPRA_PAGA = "offsite_conversion.fb_pixel_custom.CompraPaga";
 
 /** A mesma ação com vários nomes: vale o primeiro que existir. */
 const ACOES = {
@@ -60,12 +78,21 @@ const ACOES = {
   conversas: ["onsite_conversion.messaging_conversation_started_7d", "onsite_conversion.total_messaging_connection"],
 } as const;
 
-function acao(lista: Acao[] | undefined, nomes: readonly string[]): number {
+function acao(lista: Acao[] | undefined, nomes: readonly string[], janela: Janela = "value"): number {
   for (const nome of nomes) {
     const a = (lista ?? []).find((x) => x.action_type === nome);
-    if (a) return numero(a.value);
+    if (a) return numero(a[janela]);
   }
   return 0;
+}
+
+/** As janelas só existem quando a leitura pediu `action_attribution_windows`; sem elas, a linha fica sem a separação. */
+function temJanelas(lista: Acao[] | undefined, nomes: readonly string[]): boolean {
+  for (const nome of nomes) {
+    const a = (lista ?? []).find((x) => x.action_type === nome);
+    if (a) return a["7d_click"] !== undefined || a["1d_view"] !== undefined || numero(a.value) === 0;
+  }
+  return true;
 }
 
 /** Objetivo da campanha do Meta, na palavra que a tela usa. */
@@ -91,6 +118,13 @@ function somar(a: LinhaDeItem, b: LinhaDeItem): void {
   a.compras = centavos((a.compras ?? 0) + (b.compras ?? 0));
   a.valor = centavos((a.valor ?? 0) + (b.valor ?? 0));
   a.conversas = (a.conversas ?? 0) + (b.conversas ?? 0);
+  const juntaNulo = (x: number | null, y: number | null) => (x === null && y === null ? null : centavos((x ?? 0) + (y ?? 0)));
+  a.compras_clique = juntaNulo(a.compras_clique, b.compras_clique);
+  a.valor_clique = juntaNulo(a.valor_clique, b.valor_clique);
+  a.compras_vista = juntaNulo(a.compras_vista, b.compras_vista);
+  a.valor_vista = juntaNulo(a.valor_vista, b.valor_vista);
+  a.pagas = juntaNulo(a.pagas, b.pagas);
+  a.valor_pagas = juntaNulo(a.valor_pagas, b.valor_pagas);
   if (b.ativo === true) a.ativo = true;
   else if (a.ativo === null && b.ativo === false) a.ativo = false;
 }
@@ -120,6 +154,10 @@ export function lerItensDoMeta(linhas: unknown[], situacao: Map<string, string> 
     if (numero(l.impressions) === 0 && numero(l.spend) === 0) continue;
 
     const acoes = l.actions as Acao[] | undefined;
+    const valores = l.action_values as Acao[] | undefined;
+    const conversoes = l.conversions as Acao[] | undefined;
+    const valoresConv = l.conversion_values as Acao[] | undefined;
+    const janelas = temJanelas(acoes, ACOES.compras);
     const estado = situacao ? situacao.get(anuncio) : undefined;
     const base: LinhaDeItem = {
       dia,
@@ -141,6 +179,12 @@ export function lerItensDoMeta(linhas: unknown[], situacao: Map<string, string> 
       compras: acao(acoes, ACOES.compras),
       valor: centavos(acao(l.action_values as Acao[] | undefined, ACOES.compras)),
       conversas: Math.round(acao(acoes, ACOES.conversas)),
+      compras_clique: janelas ? acao(acoes, ACOES.compras, "7d_click") : null,
+      valor_clique: janelas ? centavos(acao(valores, ACOES.compras, "7d_click")) : null,
+      compras_vista: janelas ? acao(acoes, ACOES.compras, "1d_view") : null,
+      valor_vista: janelas ? centavos(acao(valores, ACOES.compras, "1d_view")) : null,
+      pagas: dia >= INICIO_DA_COMPRA_PAGA ? acao(conversoes, [COMPRA_PAGA]) : null,
+      valor_pagas: dia >= INICIO_DA_COMPRA_PAGA ? centavos(acao(valoresConv, [COMPRA_PAGA])) : null,
     };
     juntar(base);
     if (conjunto) {
@@ -154,6 +198,9 @@ export function lerItensDoMeta(linhas: unknown[], situacao: Map<string, string> 
 // ---------------------------------------------------------------------------
 // Google Ads
 // ---------------------------------------------------------------------------
+
+/** O Google não separa clique de visualização nem manda a compra paga para cá: as colunas ficam nulas. */
+const SEM_JANELAS = { compras_clique: null, valor_clique: null, compras_vista: null, valor_vista: null, pagas: null, valor_pagas: null };
 
 /** Tipo de canal da campanha do Google, na palavra que a tela usa. */
 export function tipoDoGoogle(canal: unknown): string {
@@ -224,7 +271,7 @@ export function lerItensDoGoogle(lotes: { campanhas?: unknown; grupos?: unknown;
     linhas.push({
       dia, plataforma: "google", nivel: "campanha", item_id: id, nome: String(c.name ?? "").slice(0, 300),
       campanha_id: null, conjunto_id: null, tipo: tipos.get(id) ?? null, ativo: ligado(c.status),
-      ...m, cliques_todos: null, visitas: null, carrinhos: null, checkouts: null, conversas: null,
+      ...m, cliques_todos: null, visitas: null, carrinhos: null, checkouts: null, conversas: null, ...SEM_JANELAS,
     });
   }
 
@@ -238,7 +285,7 @@ export function lerItensDoGoogle(lotes: { campanhas?: unknown; grupos?: unknown;
       dia, plataforma: "google", nivel: "conjunto", item_id: id, nome: String(item.name ?? "").slice(0, 300),
       campanha_id: campanha || null, conjunto_id: null, tipo: tipos.get(campanha) ?? null,
       ativo: ligado(item.status, r.campaign?.status),
-      ...m, cliques_todos: null, visitas: null, carrinhos: null, checkouts: null, conversas: null,
+      ...m, cliques_todos: null, visitas: null, carrinhos: null, checkouts: null, conversas: null, ...SEM_JANELAS,
     });
   };
   for (const r of resultados(lotes.grupos)) conjunto(r, r.adGroup ?? {});
@@ -255,7 +302,7 @@ export function lerItensDoGoogle(lotes: { campanhas?: unknown; grupos?: unknown;
       dia, plataforma: "google", nivel: "anuncio", item_id: id, nome: nomeDoAnuncio(ad).slice(0, 300),
       campanha_id: campanha || null, conjunto_id: String(r.adGroup?.id ?? "") || null, tipo: tipos.get(campanha) ?? null,
       ativo: ligado((r.adGroupAd ?? {}).status, r.adGroup?.status, r.campaign?.status),
-      ...m, cliques_todos: null, visitas: null, carrinhos: null, checkouts: null, conversas: null,
+      ...m, cliques_todos: null, visitas: null, carrinhos: null, checkouts: null, conversas: null, ...SEM_JANELAS,
     });
   }
 

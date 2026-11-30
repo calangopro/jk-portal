@@ -7,6 +7,7 @@
  */
 import { esperaEmPalavra, montarHoje, oQueOlharDepois, ordenar, piorTom, semRepetidos, type EntradaDoHoje, type Tarefa } from "../src/lib/painel/hoje.ts";
 import { SETORES, abasDaBarra, nomeDoSetor, setoresDe } from "../src/lib/painel/setores.ts";
+import { avisoDoResumo, desvios, diaDaSemana, mediana, montarResumo, normalDoDia, type DiaDoResumo, type EntradaDoResumo } from "../src/lib/painel/resumo-da-manha.ts";
 
 let falhas = 0;
 function confere(nome: string, ok: boolean) {
@@ -167,6 +168,54 @@ console.log("\nO que olhar depois e o menu");
   confere("a aba Início da barra de baixo abre o Hoje", abasDaBarra(vendedor)[0].href === "/admin/hoje" && abasDaBarra(vendedor)[0].label === "Início");
   const diretor = setoresDe(["vendas", "custos", "margem", "time"]);
   confere("quem tem telas da diretoria vê a sala com o nome dela", nomeDoSetor(diretor[0]) === "Diretoria");
+}
+
+console.log("\nResumo da manhã (cartão 110)");
+{
+  // Um sábado (28/11/2026) contra os oito sábados anteriores.
+  const dias: DiaDoResumo[] = [];
+  for (let k = 56; k >= 0; k--) {
+    const d = new Date(Date.UTC(2026, 10, 28 - k, 12)).toISOString().slice(0, 10);
+    const sabado = new Date(`${d}T12:00:00Z`).getUTCDay() === 6;
+    dias.push({ dia: d, pagos: sabado ? 8 : 6, valor: sabado ? 2000 : 1500, criados: 10, criadosCartao: 6, pagosCartao: 4 });
+  }
+  const base: EntradaDoResumo = {
+    dia: "2026-11-28",
+    dias,
+    canais: Array.from({ length: 15 }, (_, k) => ({ dia: new Date(Date.UTC(2026, 10, 14 + k, 12)).toISOString().slice(0, 10), canal: "Google Ads", pedidos: 2, deAnuncio: true })),
+    gasto: Array.from({ length: 15 }, (_, k) => ({ dia: new Date(Date.UTC(2026, 10, 14 + k, 12)).toISOString().slice(0, 10), plataforma: "meta", gasto: 500 })),
+    travados: { clientes: 0, valor: 0 },
+  };
+  confere("28/11/2026 é sábado", diaDaSemana("2026-11-28") === "sábado");
+  confere("mediana", mediana([3, 1, 2]) === 2 && mediana([1, 2, 3, 4]) === 2.5 && mediana([]) === null);
+  const n = normalDoDia(base);
+  confere("o normal é a mediana dos oito sábados anteriores", n.valor === 2000 && n.semanas === 8);
+  const tranquilo = montarResumo(base);
+  confere("dia normal: perto do normal, nada fora do trilho, manter o plano",
+    /perto do normal de sábado/.test(tranquilo.frases[0].texto) && /Nada saiu do trilho/.test(tranquilo.frases[1].texto) && /manter o plano/.test(tranquilo.frases[2].texto));
+
+  const fraco = { ...base, dias: base.dias.map((d) => (d.dia === base.dia ? { ...d, valor: 1000, pagos: 4 } : d)) };
+  confere("venda bem abaixo diz quanto", /50% abaixo do normal de sábado/.test(montarResumo(fraco).frases[0].texto) && montarResumo(fraco).frases[0].tom === "atencao");
+
+  const cartao = { ...base, dias: base.dias.map((d) => (d.dia === base.dia ? { ...d, criadosCartao: 8, pagosCartao: 1 } : d)), travados: { clientes: 5, valor: 6200 } };
+  const rc = montarResumo(cartao);
+  confere("cartão recusado acima do normal sai do trilho e vira a decisão", /7 de 8 pedidos no cartão não foram pagos/.test(rc.frases[1].texto) && /chamar 5 clientes que travaram/.test(rc.frases[2].texto) && rc.frases[2].link?.href === "/admin/recuperacao");
+
+  const zerado = { ...base, canais: base.canais.map((c) => (c.dia === base.dia ? { ...c, pedidos: 0 } : c)) };
+  const rz = montarResumo(zerado);
+  confere("canal de anúncio que zerou manda conferir as campanhas", /Google Ads não vendeu ontem/.test(rz.frases[1].texto) && /conferir se as campanhas de Google Ads estão no ar/.test(rz.frases[2].texto));
+
+  const gastou = { ...base, gasto: base.gasto.map((g) => (g.dia === base.dia ? { ...g, gasto: 1200 } : g)) };
+  confere("gasto acima do normal diz quantas vezes", /O Meta gastou R\$\s?1\.200 ontem, 2,4 vezes o normal/.test(montarResumo(gastou).frases[1].texto), montarResumo(gastou).frases[1].texto);
+  const parou = { ...base, gasto: base.gasto.map((g) => (g.dia === base.dia ? { ...g, gasto: 100 } : g)) };
+  confere("gasto muito abaixo avisa campanha parada", /alguma campanha pode ter parado/.test(montarResumo(parou).frases[1].texto));
+  confere("dois desvios: o primeiro na frase e a contagem do resto", desvios({ ...cartao, canais: zerado.canais }).length === 2 && /Há mais 1 ponto fora do normal/.test(montarResumo({ ...cartao, canais: zerado.canais }).frases[1].texto));
+
+  const novo = { ...base, dias: base.dias.slice(-10) };
+  confere("sem semanas suficientes, não inventa o normal", /Ainda não há semanas suficientes/.test(montarResumo(novo).frases[0].texto));
+  const aviso = avisoDoResumo(rc);
+  confere("o push leva as três frases e abre a Visão geral", aviso.titulo === "Resumo da manhã" && aviso.url === "/admin" && aviso.corpo.length <= 380);
+  confere("nenhuma frase do resumo com travessão", ![tranquilo, rc, rz].some((r) => r.frases.some((f) => /[—–]/.test(f.texto))));
 }
 
 if (falhas > 0) {

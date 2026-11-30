@@ -69,6 +69,16 @@ export type Linha = {
   custoVendaWhats: number | null;
   /** Quantos conjuntos (na campanha) ou anúncios (no conjunto) há por baixo. */
   filhos: number;
+  /**
+   * Meta (cartão 117). `resultados`, `custo`, `valor` e `retorno` de campanha de
+   * venda já são só de quem CLICOU. Aqui ficam o total que o gerenciador
+   * mostra, a parte de quem só viu e a compra paga. Nulo: a plataforma não separa.
+   */
+  comprasTotal: number | null;
+  vista: number | null;
+  valorVista: number | null;
+  pagas: number | null;
+  valorPagas: number | null;
 };
 
 const chave = (nivel: Nivel, id: string) => `${nivel}:${id}`;
@@ -110,7 +120,7 @@ export function achatar(
       checkouts: i.checkouts,
       resultados: i.resultados,
       custo: i.custo,
-      valor: i.valor,
+      valor: i.compras_clique != null ? (i.valor_clique ?? 0) : i.valor,
       retorno: i.retorno,
       loja,
       voltaDaLoja: loja && i.gasto > 0 ? duasCasas(loja.valor / naFatura(i.gasto)) : null,
@@ -118,6 +128,11 @@ export function achatar(
       custoConversa: whats && whats.conversas > 0 && i.gasto > 0 ? duasCasas(naFatura(i.gasto) / whats.conversas) : null,
       custoVendaWhats: whats && whats.vendas > 0 && i.gasto > 0 ? duasCasas(naFatura(i.gasto) / whats.vendas) : null,
       filhos: i.filhos.length,
+      comprasTotal: i.compras_clique != null ? i.compras : null,
+      vista: i.compras_vista ?? null,
+      valorVista: i.valor_vista ?? null,
+      pagas: i.pagas ?? null,
+      valorPagas: i.valor_pagas ?? null,
     });
     for (const f of i.filhos) {
       if (i.nivel === "campanha") descer(f, i, null);
@@ -191,11 +206,14 @@ export type TotaisDaLista = {
   whatsConversas: number;
   whatsVendas: number;
   whatsValor: number;
+  /** Meta: compras de quem só viu e compras pagas. Nulo quando nenhuma linha tem a parte. */
+  vista: number | null;
+  pagas: number | null;
 };
 
 /** A linha de total da lista filtrada. */
 export function somar(linhas: Linha[]): TotaisDaLista {
-  const t: TotaisDaLista = { itens: linhas.length, gasto: 0, impressoes: 0, cliques: 0, checkouts: 0, compras: 0, valor: 0, lojaPagos: 0, lojaValor: 0, whatsConversas: 0, whatsVendas: 0, whatsValor: 0 };
+  const t: TotaisDaLista = { itens: linhas.length, gasto: 0, impressoes: 0, cliques: 0, checkouts: 0, compras: 0, valor: 0, lojaPagos: 0, lojaValor: 0, whatsConversas: 0, whatsVendas: 0, whatsValor: 0, vista: null, pagas: null };
   for (const l of linhas) {
     t.gasto += l.gasto;
     t.impressoes += l.impressoes;
@@ -208,6 +226,8 @@ export function somar(linhas: Linha[]): TotaisDaLista {
     t.whatsConversas += l.whats?.conversas ?? 0;
     t.whatsVendas += l.whats?.vendas ?? 0;
     t.whatsValor += l.whats?.valor ?? 0;
+    if (l.vista != null) t.vista = (t.vista ?? 0) + l.vista;
+    if (l.pagas != null) t.pagas = (t.pagas ?? 0) + l.pagas;
   }
   t.whatsValor = duasCasas(t.whatsValor);
   t.gasto = duasCasas(t.gasto);
@@ -219,7 +239,8 @@ export function somar(linhas: Linha[]): TotaisDaLista {
 export type Coluna =
   | "nome" | "gasto" | "resultados" | "lojaPagos" | "custo" | "valor" | "retorno" | "lojaValor" | "voltaDaLoja"
   | "checkouts" | "cliques" | "ctr" | "cpc" | "cpm"
-  | "whatsConversas" | "custoConversa" | "whatsVendas" | "whatsValor" | "custoVendaWhats";
+  | "whatsConversas" | "custoConversa" | "whatsVendas" | "whatsValor" | "custoVendaWhats"
+  | "vista" | "pagas";
 
 const taxa = (a: number, b: number) => (b > 0 ? a / b : null);
 
@@ -245,6 +266,8 @@ export function valorDaColuna(l: Linha, c: Coluna): number | string | null {
     case "whatsVendas": return l.whats ? l.whats.vendas : null;
     case "whatsValor": return l.whats && l.whats.valor > 0 ? l.whats.valor : null;
     case "custoVendaWhats": return l.custoVendaWhats;
+    case "vista": return l.vista;
+    case "pagas": return l.pagas;
   }
 }
 

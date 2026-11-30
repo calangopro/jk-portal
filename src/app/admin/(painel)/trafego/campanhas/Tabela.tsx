@@ -151,10 +151,25 @@ const COLUNAS_DO_WHATS: Colunas = [
 function colunasDa(plataforma: "meta" | "google"): Colunas {
   const p = plataforma === "meta" ? "Meta" : "Google";
   const whats = plataforma === "meta" ? COLUNAS_DO_WHATS : [];
+  const doMeta: Colunas =
+    plataforma === "meta"
+      ? [
+          { chave: "vista", nome: "Só viu (Meta)", dica: "Compras que o Meta conta de quem só VIU o anúncio, sem clicar, e comprou em até 1 dia. Estão no total do gerenciador e ficam fora do veredito: essa pessoa não passou pelo anúncio até o site" },
+          { chave: "pagas", nome: "Pagas (Meta)", dica: "Pedidos PAGOS que o Meta liga ao item (o evento CompraPaga, mandado pelo painel desde 28/11). O Meta conta pedido criado como compra; aqui é só o pago" },
+        ]
+      : [];
   return [
     { chave: "gasto", nome: "Gasto", dica: "Quanto o item gastou no período" },
-    { chave: "resultados", nome: `Resultado (${p})`, dica: `O que o ${p} diz: compras, conversas ou cliques, conforme o objetivo. Compra aqui é pedido criado, pago ou não, pela regra de atribuição dele` },
+    {
+      chave: "resultados",
+      nome: `Resultado (${p})`,
+      dica:
+        plataforma === "meta"
+          ? "Em campanha de venda: compras de quem CLICOU no anúncio e comprou em até 7 dias, segundo o Meta. O total do gerenciador soma também quem só viu (coluna ao lado). Compra aqui é pedido criado. Nas outras campanhas: conversas ou cliques"
+          : "O que o Google diz: conversões, conversas ou cliques, conforme o objetivo, pela regra de atribuição dele",
+    },
     { chave: "lojaPagos", nome: "Resultado (UTM)", dica: "Pedidos PAGOS da loja cujo cliente clicou neste item nos 7 dias antes, pela UTM. Cada pedido entra em um anúncio só" },
+    ...doMeta,
     { chave: "custo", nome: "Custo/resultado", dica: `Gasto dividido pelo resultado que o ${p} informa. A cor compara com a média da conta` },
     { chave: "valor", nome: `Venda (${p})`, dica: `O que o ${p} diz que vendeu. Conta pedido criado, não só o pago` },
     { chave: "lojaValor", nome: "Venda (UTM)", dica: "O valor dos pedidos PAGOS da loja ligados a este item pela UTM" },
@@ -260,12 +275,31 @@ export function TabelaDeAnuncios({
   const resultado = (l: Linha) => {
     if (l.objetivo === "engajamento") return <span className="text-muted">{VAZIO}</span>;
     const [um, varios] = UNIDADE[l.objetivo];
+    // O total do gerenciador, quando é maior que a parte por clique: a pessoa reconhece o número de lá.
+    const total = l.objetivo === "venda" && l.comprasTotal !== null && l.comprasTotal > l.resultados ? l.comprasTotal : null;
     return (
       <>
         {umaCasa(l.resultados)} <span className="text-[0.68rem] text-muted">{l.resultados === 1 ? um : varios}</span>
+        {total !== null ? <span className="block text-[0.64rem] font-normal text-muted" title="O total que o gerenciador mostra, somando quem só viu">de {umaCasa(total)} no gerenciador</span> : null}
       </>
     );
   };
+  const vista = (l: Linha) =>
+    l.vista === null || l.objetivo !== "venda" ? vazio : l.vista > 0 ? (
+      <span title={l.valorVista ? `${reais(l.valorVista)} em venda, segundo o Meta` : undefined}>
+        {umaCasa(l.vista)} <span className="text-[0.68rem] text-muted">{l.vista === 1 ? "compra" : "compras"}</span>
+      </span>
+    ) : (
+      <span className="text-muted">0</span>
+    );
+  const pagas = (l: Linha) =>
+    l.pagas === null ? vazio : l.pagas > 0 ? (
+      <span title={l.valorPagas ? `${reais(l.valorPagas)} pagos, segundo o Meta` : undefined}>
+        {umaCasa(l.pagas)} <span className="text-[0.68rem] text-muted">{l.pagas === 1 ? "paga" : "pagas"}</span>
+      </span>
+    ) : (
+      <span className="text-muted">0</span>
+    );
   const custo = (l: Linha) =>
     l.custo === null || l.objetivo === "engajamento" ? <span className="text-muted">{VAZIO}</span> : <Pintado tom={tomDoVeredito(l.veredito)}>{reais(l.custo)}</Pintado>;
   const volta = (l: Linha) =>
@@ -523,7 +557,7 @@ export function TabelaDeAnuncios({
         <>
           {/* ------------------------------------------------ computador */}
           <div className="hidden overflow-x-auto lg:block">
-            <table className={`numeros w-full border-collapse text-sm ${comWhats ? "min-w-[112rem]" : "min-w-[86rem]"}`}>
+            <table className={`numeros w-full border-collapse text-sm ${comWhats ? "min-w-[124rem]" : "min-w-[86rem]"}`}>
               <thead>
                 <tr className="border-b border-ink/[0.07] text-left text-[0.68rem] uppercase tracking-wider text-muted">
                   <th scope="col" className="sticky left-0 z-10 w-[23rem] min-w-[19rem] bg-white py-0 pl-3 pr-2 font-semibold" aria-sort={ordem.coluna === "nome" ? (ordem.sentido === "asc" ? "ascending" : "descending") : "none"}>
@@ -585,6 +619,12 @@ export function TabelaDeAnuncios({
                         <td className="whitespace-nowrap px-2 py-2 text-right font-semibold">{reais(l.gasto)}</td>
                         <td className="whitespace-nowrap px-2 py-2 text-right">{resultado(l)}</td>
                         <td className="whitespace-nowrap px-2 py-2 text-right">{resultadoUtm(l)}</td>
+                        {comWhats ? (
+                          <>
+                            <td className="whitespace-nowrap px-2 py-2 text-right">{vista(l)}</td>
+                            <td className="whitespace-nowrap px-2 py-2 text-right">{pagas(l)}</td>
+                          </>
+                        ) : null}
                         <td className="whitespace-nowrap px-2 py-2 text-right">{custo(l)}</td>
                         <td className="whitespace-nowrap px-2 py-2 text-right">{l.valor ? reaisCurto(l.valor) : <span className="text-muted">{VAZIO}</span>}</td>
                         <td className="whitespace-nowrap px-2 py-2 text-right">{lojaPago(l)}</td>
@@ -626,6 +666,12 @@ export function TabelaDeAnuncios({
                   <td className="whitespace-nowrap px-2 py-2.5 text-right">{reais(total.gasto)}</td>
                   <td className="whitespace-nowrap px-2 py-2.5 text-right">{total.compras > 0 ? <>{umaCasa(total.compras)} <span className="text-[0.68rem] font-normal text-muted">compras</span></> : VAZIO}</td>
                   <td className="whitespace-nowrap px-2 py-2.5 text-right">{total.lojaPagos} <span className="text-[0.68rem] font-normal text-muted">{total.lojaPagos === 1 ? "compra" : "compras"}</span></td>
+                  {comWhats ? (
+                    <>
+                      <td className="whitespace-nowrap px-2 py-2.5 text-right">{total.vista !== null ? <>{umaCasa(total.vista)} <span className="text-[0.68rem] font-normal text-muted">{total.vista === 1 ? "compra" : "compras"}</span></> : VAZIO}</td>
+                      <td className="whitespace-nowrap px-2 py-2.5 text-right">{total.pagas !== null ? <>{umaCasa(total.pagas)} <span className="text-[0.68rem] font-normal text-muted">{total.pagas === 1 ? "paga" : "pagas"}</span></> : VAZIO}</td>
+                    </>
+                  ) : null}
                   <td className="px-2 py-2.5 text-right">{VAZIO}</td>
                   <td className="whitespace-nowrap px-2 py-2.5 text-right">{total.valor > 0 ? reaisCurto(total.valor) : VAZIO}</td>
                   <td className="whitespace-nowrap px-2 py-2.5 text-right">{total.lojaValor > 0 ? reaisCurto(total.lojaValor) : VAZIO}</td>
@@ -685,6 +731,12 @@ export function TabelaDeAnuncios({
                     <Celula rotulo="Custo">{custo(l)}</Celula>
                     <Celula rotulo={nomeDaColuna("retorno")}>{volta(l)}</Celula>
                     <Celula rotulo="Volta (UTM)">{voltaDaLoja(l)}</Celula>
+                    {comWhats && l.objetivo === "venda" ? (
+                      <>
+                        <Celula rotulo="Só viu (Meta)">{vista(l)}</Celula>
+                        <Celula rotulo="Pagas (Meta)">{pagas(l)}</Celula>
+                      </>
+                    ) : null}
                     {comWhats ? (
                       <>
                         <Celula rotulo="Conversas">{conversasWhats(l)}</Celula>

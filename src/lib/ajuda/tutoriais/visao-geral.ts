@@ -36,10 +36,17 @@ export const visaoGeral: Tutorial = {
     ],
     diretoria: [
       {
+        titulo: "Comece pelo resumo da manhã",
+        texto: "Três frases sobre ontem: a venda contra o normal do mesmo dia da semana, o que saiu do trilho e a decisão do dia, cada uma com o link de onde agir. Às 8h ele chega também por aviso no celular.",
+        print: "visao-geral-7.webp",
+        regiao: { x: 24.4, y: 27.6, l: 73.1, a: 32 },
+        alt: "Quadro Resumo da manhã com as três frases sobre ontem e os links.",
+      },
+      {
         titulo: "Confira a meta do mês",
-        texto: "A barra mostra quanto da meta já entrou. O risco preto marca onde ela deveria estar hoje, e ao lado você vê quanto falta e quanto precisa entrar por dia.",
+        texto: "A barra mostra quanto da meta já entrou e o risco preto, onde ela deveria estar hoje. Para trocar a meta, abra Mudar a meta no fim do cartão e salve.",
         print: "visao-geral-2.webp",
-        regiao: { x: 24.4, y: 29.1, l: 73.1, a: 36.3 },
+        regiao: { x: 24.4, y: 23.3, l: 73.1, a: 36.3 },
         alt: "Cartão da meta de novembro com a barra de progresso e o risco preto do ritmo.",
       },
       {
@@ -69,13 +76,6 @@ export const visaoGeral: Tutorial = {
         print: "visao-geral-6.webp",
         regiao: { x: 24.4, y: 11.3, l: 73.1, a: 29.8 },
         alt: "Quatro números dos últimos 30 dias, cada um com a variação sobre o período anterior.",
-      },
-      {
-        titulo: "Mude a meta quando precisar",
-        texto: "No cartão da meta, abra Mudar a meta, escreva o faturamento que a loja quer no mês e toque em Salvar a meta. O painel refaz as contas na hora.",
-        print: "visao-geral-2.webp",
-        regiao: { x: 25.8, y: 59.8, l: 9, a: 3.5 },
-        alt: "Texto Mudar a meta no fim do cartão da meta.",
       },
     ],
   },

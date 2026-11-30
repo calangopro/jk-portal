@@ -12,6 +12,7 @@ import { MeuMesNoInicio } from "./MeuMes";
 import { OportunidadesDaSemana } from "./OportunidadesDaSemana";
 import { PainelGeral } from "./PainelGeral";
 import { ResultadoDoMes } from "./ResultadoDoMes";
+import { ResumoDaManha } from "./ResumoDaManha";
 import { Salas } from "./Salas";
 import { SuporteParaMim } from "./SuporteParaMim";
 import * as v from "./visao-geral-dados";
@@ -63,6 +64,12 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
       <Suspense fallback={null}>
         <BlocoMeuMes areas={profile.areas} />
       </Suspense>
+
+      {podeVerMeta ? (
+        <Suspense fallback={<Esqueleto altura="h-32" />}>
+          <BlocoResumoDaManha />
+        </Suspense>
+      ) : null}
 
       {podeVerMeta ? (
         <Suspense fallback={<Esqueleto altura="h-36" />}>
@@ -127,6 +134,11 @@ function Esqueleto({ altura }: { altura: string }) {
 async function BlocoMeuMes({ areas }: { areas: Parameters<typeof MeuMesNoInicio>[0]["areas"] }) {
   const [mostrar, m] = await Promise.all([v.mostrarMeuMes(), v.meuMes()]);
   return mostrar && m ? <MeuMesNoInicio m={m} areas={areas} /> : null;
+}
+
+async function BlocoResumoDaManha() {
+  const r = await v.resumoDaManha();
+  return r ? <ResumoDaManha r={r} /> : null;
 }
 
 async function BlocoMeta({ admin }: { admin: boolean }) {
