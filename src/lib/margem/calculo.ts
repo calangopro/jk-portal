@@ -316,6 +316,13 @@ export type RegrasDeCusto = {
   solitarioLarguraMm: number | null;
   /** Custo da pedra central do solitário com nome (zircônia maior que as da meia volta). */
   solitarioPedra: number | null;
+  /**
+   * O custo de fábrica do anel solitário PELO NOME (cartão 130): quanto a fábrica cobra por um anel
+   * inteiro, como o dono passou (Forever 35, Roma 25...). Chave sem acento e minúscula. Quando o
+   * nome está aqui, vale este valor no lugar da conta de prata, pedra e fábrica, tanto no anel que
+   * acompanha o par quanto no solitário de prata vendido sozinho.
+   */
+  solitarioPorNome: Record<string, number>;
   /** A caixinha das alianças, uma por produto de aliança. */
   caixinha: number | null;
   /**
@@ -344,6 +351,7 @@ export const REGRAS_VAZIAS: RegrasDeCusto = {
   brinde: null,
   solitarioLarguraMm: null,
   solitarioPedra: null,
+  solitarioPorNome: {},
   caixinha: null,
   caixinhaEspecial: null,
   brindeGratis: null,
@@ -374,11 +382,28 @@ export function lerRegras(cru: unknown): RegrasDeCusto {
     brinde: num(r.brinde, 100000),
     solitarioLarguraMm: num(r.solitarioLarguraMm, 20) || null,
     solitarioPedra: num(r.solitarioPedra, 10000),
+    solitarioPorNome: Object.fromEntries(
+      Object.entries(o(r.solitarioPorNome))
+        .map(([k, v]) => [chaveDoSolitario(k), num(v, 100000)] as const)
+        .filter((x): x is readonly [string, number] => Boolean(x[0]) && x[1] !== null),
+    ),
     caixinha: num(r.caixinha, 100000),
     caixinhaEspecial: num(r.caixinhaEspecial, 100000),
     brindeGratis: num(r.brindeGratis, 100000),
     folga,
   };
+}
+
+/** A chave da tabela do solitário: o nome sem acento, minúsculo, só letras ("Mônaco" vira "monaco"). */
+export function chaveDoSolitario(nome: string): string {
+  return nome.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z]/g, "").slice(0, 30);
+}
+
+/** O solitário da tabela que aparece no texto (como palavra), com o valor; o primeiro que casar. */
+export function solitarioDaTabela(texto: string, r: RegrasDeCusto): { nome: string; valor: number } | null {
+  const t = ` ${texto.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z]+/g, " ")} `;
+  for (const [nome, valor] of Object.entries(r.solitarioPorNome)) if (t.includes(` ${nome} `)) return { nome, valor };
+  return null;
 }
 
 /** O que o NOME do produto diz, para a conta das regras. Função pura, com teste. */
@@ -562,7 +587,13 @@ function extrasDoNome(l: LeituraDoNome, r: RegrasDeCusto, p?: ParaSolitario): Ex
       e.avisos.push(`pedras da ${nomeDaVolta} sem ${qtd ? "custo da pedra" : "quantidade"} nas regras, não entraram`);
     }
   }
-  if (l.comBrinde && l.solitarioNome) {
+  const daTabela = l.comBrinde && l.solitarioNome ? solitarioDaTabela(l.solitarioNome, r) : null;
+  if (daTabela) {
+    // Cartão 130: o custo de fábrica do anel pelo nome vale no lugar da conta de prata e pedra.
+    const nomeBonito = daTabela.nome.charAt(0).toUpperCase() + daTabela.nome.slice(1);
+    e.fixo += l.solitarios * daTabela.valor;
+    e.partes.push(`${reais(l.solitarios * daTabela.valor)} do ${l.solitarios > 1 ? `${l.solitarios} solitários` : "solitário"} ${nomeBonito} (custo da fábrica)`);
+  } else if (l.comBrinde && l.solitarioNome) {
     // Solitário com nome: peça de prata fina, mais a pedra central e a fábrica de uma peça (cartão 95).
     const gmm = r.gramasPorMm.prata_950.anel ?? r.gramasPorMm.prata_950.alianca ?? p?.prataGramasPorMm ?? null;
     const larg = r.solitarioLarguraMm;
@@ -713,6 +744,11 @@ export function custoDoProduto(
 ): Custo {
   if (c?.custoFixo !== null && c?.custoFixo !== undefined) return { valor: c.custoFixo, detalhe: "Custo fixo", falta: null, origem: "fixo" };
   const l = nome ? comOpcoesDoItem(comPedrasDaDescricao(lerNome(nome), pedrasLidas), opcoes) : null;
+  // Cartão 130: o solitário de prata vendido sozinho, com o nome na tabela da fábrica, custa o valor da tabela.
+  if (nome && l && l.tipo === "anel" && !l.comBrinde && (c?.material ?? l.material) === "prata_950" && /solitari/i.test(nome.normalize("NFD").replace(/[\u0300-\u036f]/g, ""))) {
+    const t = solitarioDaTabela(nome, p.regras ?? REGRAS_VAZIAS);
+    if (t) return { valor: t.valor, detalhe: `Solitário ${t.nome.charAt(0).toUpperCase() + t.nome.slice(1)}: custo da fábrica ${reais(t.valor)}`, falta: null, origem: "regras" };
+  }
   const material = c?.material ?? l?.material ?? null;
   if (!material) {
     if (l?.semijoia) return falta("semijoia", "Semijoia: sem custo informado");

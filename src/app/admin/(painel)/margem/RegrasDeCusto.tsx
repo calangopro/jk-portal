@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
+  chaveDoSolitario,
   MATERIAIS_POR_MM,
   MODELOS,
   REGRAS_VAZIAS,
@@ -53,6 +54,22 @@ function valoresIniciais(r: RegrasDeCusto): Record<string, string> {
 export function FormRegrasDeCusto({ inicial, medidas = [] }: { inicial: RegrasDeCusto | undefined; medidas?: GramasMedidas }) {
   const router = useRouter();
   const [valores, setValores] = useState(() => valoresIniciais(inicial ?? REGRAS_VAZIAS));
+  // Cartão 130: a tabela do solitário pelo nome, uma linha por anel ("Forever 35").
+  const [tabela, setTabela] = useState(() =>
+    Object.entries((inicial ?? REGRAS_VAZIAS).solitarioPorNome ?? {})
+      .map(([nome, valor]) => `${nome.charAt(0).toUpperCase() + nome.slice(1)} ${mostrar(valor, 2)}`)
+      .join("\n"),
+  );
+  const lerTabela = (): { ok: true; t: Record<string, number> } | { ok: false; linha: string } => {
+    const t: Record<string, number> = {};
+    for (const linha of tabela.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)) {
+      const m = /^(.+?)[\s:=-]+([0-9]+(?:[.,][0-9]{1,2})?)$/.exec(linha);
+      const nome = m ? chaveDoSolitario(m[1]) : "";
+      if (!m || !nome) return { ok: false, linha };
+      t[nome] = Number(m[2].replace(",", "."));
+    }
+    return { ok: true, t };
+  };
   const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
   const [salvando, comecar] = useTransition();
 
@@ -108,6 +125,10 @@ export function FormRegrasDeCusto({ inicial, medidas = [] }: { inicial: RegrasDe
     brinde: numero("brinde"),
     solitarioLarguraMm: numero("solLarg"),
     solitarioPedra: numero("solPedra"),
+    solitarioPorNome: (() => {
+      const r = lerTabela();
+      return r.ok ? r.t : {};
+    })(),
     caixinha: numero("caixinha"),
     caixinhaEspecial: numero("caixinhaEspecial"),
     brindeGratis: numero("brindeGratis"),
@@ -119,6 +140,11 @@ export function FormRegrasDeCusto({ inicial, medidas = [] }: { inicial: RegrasDe
       const ruim = todos.find(invalido);
       if (ruim) {
         setAviso({ ok: false, texto: `Valor inválido em "${ruim.rotulo}".` });
+        return;
+      }
+      const t = lerTabela();
+      if (!t.ok) {
+        setAviso({ ok: false, texto: `Não entendi a linha "${t.linha}" do custo do solitário. Escreva o nome e o valor, como "Forever 35".` });
         return;
       }
       const r = await salvarParametrosDeCusto({ regras: paraRegras() });
@@ -168,6 +194,22 @@ export function FormRegrasDeCusto({ inicial, medidas = [] }: { inicial: RegrasDe
       <p className="mt-6 text-xs font-semibold uppercase tracking-wider text-muted">Pedras</p>
       <p className="mt-1 text-xs text-muted">O nome não diz o tamanho da pedra: a conta usa a mais cara preenchida. No par, só uma peça leva pedras.</p>
       <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">{PEDRAS.map((p) => entrada(p))}</div>
+
+      <p className="mt-6 text-xs font-semibold uppercase tracking-wider text-muted">Custo do anel solitário pelo nome</p>
+      <p className="mt-1 text-xs text-muted">
+        Quanto a fábrica cobra por um anel inteiro. Vale no anel que vai junto do par (&quot;+ Anel Solitário Forever&quot;), na escolha do
+        cliente no pedido e no solitário de prata vendido sozinho. Um por linha: nome e valor. O anel de brinde fica no campo de brinde, abaixo.
+      </p>
+      <label className="mt-3 block">
+        <span className="sr-only">Custo do anel solitário pelo nome</span>
+        <textarea
+          value={tabela}
+          onChange={(e) => setTabela(e.target.value)}
+          rows={8}
+          placeholder={"Forever 35\nRoma 25\nMaldivas 35"}
+          className={`${campo} h-auto py-2 font-mono`}
+        />
+      </label>
 
       <p className="mt-6 text-xs font-semibold uppercase tracking-wider text-muted">Brinde, caixinha e folga</p>
       <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">{OUTROS.map((o) => entrada(o))}</div>
