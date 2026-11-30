@@ -335,6 +335,8 @@ export function produtosParaAvaliar(itens: ItemDoCatalogo[], porProduto: Record<
       custo: c?.custo ?? null,
       falta: c?.falta ?? null,
       vendidos: p.vendidos,
+      foto: p.miniatura ?? p.imagem,
+      modelo: p.modelo ?? null,
     };
   });
 }
