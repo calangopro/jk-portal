@@ -42,6 +42,8 @@ function valoresIniciais(r: RegrasDeCusto): Record<string, string> {
   v.caixinhaEspecial = mostrar(r.caixinhaEspecial, 2);
   v.brindeGratis = mostrar(r.brindeGratis, 2);
   v.folga = r.folga === null ? "" : mostrar(r.folga * 100, 2);
+  v.ouro10 = r.margemDoOuro?.ouro_10k == null ? "" : mostrar(r.margemDoOuro.ouro_10k * 100, 2);
+  v.ouro18 = r.margemDoOuro?.ouro_18k == null ? "" : mostrar(r.margemDoOuro.ouro_18k * 100, 2);
   return v;
 }
 
@@ -112,7 +114,12 @@ export function FormRegrasDeCusto({ inicial, medidas = [] }: { inicial: RegrasDe
     { chave: "brindeGratis", rotulo: "Brinde grátis no pedido (R$ por peça)", ajuda: "O item que entra no pedido por R$ 0, como o brinco de semijoia que vai de presente. Vazio: conta zero na conta da venda e no CPA, com aviso." },
     { chave: "folga", rotulo: "Folga sobre o custo estimado (%)", pct: true, max: 99, ajuda: "Só no metal calculado pela largura e nas pedras. Não entra no peso gravado nem no brinde e na caixinha. Não é a margem mínima." },
   ];
-  const todos = [...GRAMAS, ...FATORES, ...PEDRAS, ...OUTROS];
+  const OURO: Def[] = [
+    { chave: "ouro10", rotulo: "Margem da fábrica no ouro 10k (%)", pct: true, max: 95, ajuda: "63% leva o custo do grama aos R$ 1.350 de venda." },
+    { chave: "ouro18", rotulo: "Margem da fábrica no ouro 18k (%)", pct: true, max: 95, ajuda: "70% leva o custo do grama aos R$ 1.750 de venda." },
+  ];
+  const todos = [...GRAMAS, ...FATORES, ...PEDRAS, ...OUTROS, ...OURO];
+  const fracao = (k: string) => (numero(k) === null ? null : (numero(k) as number) / 100);
 
   const paraRegras = (): RegrasDeCusto => ({
     gramasPorMm: Object.fromEntries(
@@ -133,6 +140,7 @@ export function FormRegrasDeCusto({ inicial, medidas = [] }: { inicial: RegrasDe
     caixinhaEspecial: numero("caixinhaEspecial"),
     brindeGratis: numero("brindeGratis"),
     folga: numero("folga") === null ? null : (numero("folga") as number) / 100,
+    margemDoOuro: { ouro_10k: fracao("ouro10"), ouro_18k: fracao("ouro18") },
   });
 
   const salvar = () =>
@@ -210,6 +218,14 @@ export function FormRegrasDeCusto({ inicial, medidas = [] }: { inicial: RegrasDe
           className={`${campo} h-auto py-2 font-mono`}
         />
       </label>
+
+      <p className="mt-6 text-xs font-semibold uppercase tracking-wider text-muted">Preço do ouro pelo grama</p>
+      <p className="mt-1 text-xs text-muted">
+        A peça de ouro se vende pelo peso: preço = custo do metal ÷ (1 − margem da fábrica), em ,90. O preço ideal e o selo das peças de
+        ouro saem daqui, e não da margem ideal da loja. O custo do grama continua o do material; quando o ouro mudar, troque só ele.
+        Vazio: o ouro segue a régua de todos.
+      </p>
+      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">{OURO.map((o) => entrada(o))}</div>
 
       <p className="mt-6 text-xs font-semibold uppercase tracking-wider text-muted">Brinde, caixinha e folga</p>
       <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">{OUTROS.map((o) => entrada(o))}</div>

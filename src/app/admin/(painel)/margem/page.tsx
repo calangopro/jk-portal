@@ -84,7 +84,7 @@ export default async function MargemPage() {
         semCusto: precos.semCusto.length,
         itens: precos.itens.map((i) => ({
           id: i.id, codigo: i.codigo, foto: i.foto, modelo: i.modelo, url: i.url, nome: i.nome, vendidos: i.vendidos, precoCheio: i.precoCheio, precoHoje: i.precoHoje, margem: i.margem,
-          precoPraticado: i.precoPraticado, margemCheio: i.margemCheio, veredito: i.veredito, prejuizo: i.prejuizo, abaixoDaMinima: i.abaixoDaMinima, precoIdeal: i.precoIdeal, diferenca: i.diferenca,
+          precoPraticado: i.precoPraticado, margemCheio: i.margemCheio, veredito: i.veredito, prejuizo: i.prejuizo, abaixoDaMinima: i.abaixoDaMinima, precoIdeal: i.precoIdeal, diferenca: i.diferenca, regra: i.regra, margemDoOuro: i.margemDoOuro, metal: i.metal,
         })),
       }}
       pendencias={pendencias}

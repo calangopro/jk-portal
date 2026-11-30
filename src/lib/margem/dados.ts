@@ -249,6 +249,8 @@ export type CustoDoItem = {
   material: Material | null;
   custo: number | null;
   detalhe: string | null;
+  /** Só o metal, quando o custo tem metal (cartão 134). */
+  metal: number | null;
   falta: string | null;
   /** De onde veio o custo (fixo, gravado ou regras); nulo sem custo. */
   origem: OrigemDoCusto | null;
@@ -300,6 +302,7 @@ export async function margensDoCatalogo(
       material: g?.material ?? materialPeloNome(p.nome),
       custo: c.valor,
       detalhe: c.detalhe,
+      metal: c.valor !== null ? (c.metal ?? null) : null,
       falta: c.falta,
       origem: c.valor !== null ? (c.origem ?? "gravado") : null,
       motivo: c.valor === null ? (c.motivo ?? "sem_material") : null,
@@ -335,6 +338,8 @@ export function produtosParaAvaliar(itens: ItemDoCatalogo[], porProduto: Record<
       custo: c?.custo ?? null,
       falta: c?.falta ?? null,
       vendidos: p.vendidos,
+      material: c?.material ?? null,
+      metal: c?.metal ?? null,
       foto: p.miniatura ?? p.imagem,
       modelo: p.modelo ?? null,
       url: p.url,
