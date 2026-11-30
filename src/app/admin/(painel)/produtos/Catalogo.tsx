@@ -1,8 +1,10 @@
 "use client";
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Camera, ChevronDown, ChevronRight, ExternalLink, Package, Search, Clock } from "lucide-react";
+import { Camera, ChevronDown, ChevronRight, ExternalLink, ListChecks, Package, Search, Clock } from "lucide-react";
 import type { ItemDoCatalogo, Padroes } from "@/lib/catalogo/fotos";
+import { NOME_DA_TAREFA, ORDEM_DAS_TAREFAS, ordemDaQualidade, tarefasDoProduto, type ChaveDaTarefa, type SituacaoNaQualidade, type Tarefa } from "@/lib/catalogo/qualidade";
+import type { ExtrasDaQualidade } from "@/lib/catalogo/qualidade-dados";
 import { COR, ESTADOS, PONTO, RESOLVIDO, ROTULO, type EstadoDoProduto } from "@/lib/catalogo/estados";
 import { Gaveta, type AbaDaGaveta, type AcoesDeExemplo } from "./Gaveta";
 import { LevarParaLoja } from "./LevarParaLoja";
@@ -20,11 +22,14 @@ type Filtro = "todos" | EstadoDoProduto;
  *             vai para a loja.
  * Antes os dois moravam na mesma página, com a fila de fotos no topo, e quem
  * vinha só mudar um preço precisava atravessar um trabalho que não era o dele.
+ *   qualidade (cartão 111) o que cada peça precisa, na ordem da venda de 90
+ *             dias: fora dos anúncios, parada, foto, custo, prazo.
  */
-type Modo = "produtos" | "fotos";
+type Modo = "produtos" | "fotos" | "qualidade";
 const MODOS: { chave: Modo; nome: string; frase: string; Icone: typeof Package }[] = [
   { chave: "produtos", nome: "Produtos", frase: "Achar uma peça e mudar os dados", Icone: Package },
   { chave: "fotos", nome: "Fotos novas", frase: "Gerar, aprovar e levar para a loja", Icone: Camera },
+  { chave: "qualidade", nome: "Qualidade", frase: "O que cada peça precisa, pela venda", Icone: ListChecks },
 ];
 
 const ORDENS: { valor: Ordem; rotulo: string }[] = [
@@ -57,8 +62,11 @@ export function Catalogo({
   padroes,
   margens = null,
   loja = null,
+  qualidade = null,
   exemplo,
 }: {
+  /** A situação de venda e o prazo de cada produto, para a aba Qualidade. Nulo: a aba não aparece. */
+  qualidade?: { extras: ExtrasDaQualidade; vendasLidas: boolean } | null;
   /** Só para a tela de exemplo do Como usar. */
   exemplo?: AcoesDeExemplo;
   itens: ItemDoCatalogo[];
@@ -83,6 +91,8 @@ export function Catalogo({
   // travava o celular na abertura. O resto entra sozinho ao rolar.
   const [limites, setLimites] = useState<Record<string, number>>({});
   const [selecionado, setSelecionado] = useState<string | null>(null);
+  const [filtroDeTarefa, setFiltroDeTarefa] = useState<ChaveDaTarefa | "todas">("todas");
+  const [limiteDaQualidade, setLimiteDaQualidade] = useState(LINHAS_POR_VEZ);
   // Estado mudado na gaveta antes do servidor devolver a lista nova.
   const [ajustes, setAjustes] = useState<Record<string, EstadoDoProduto>>({});
   const campoDeBusca = useRef<HTMLInputElement>(null);
@@ -156,8 +166,41 @@ export function Catalogo({
     [primeira],
   );
 
-  // A ordem em que J e K andam: a mesma da tela, categoria por categoria.
-  const sequencia = useMemo(() => grupos.flatMap((g) => g.itens), [grupos]);
+  // Aba Qualidade: a lista inteira (sem categorias), na ordem da venda de 90 dias, com as tarefas de cada peça.
+  const naQualidade = useMemo(() => {
+    if (!qualidade || modo !== "qualidade") return { lista: [] as { p: ItemDoCatalogo; situacao: SituacaoNaQualidade | null; tarefas: Tarefa[] }[], contagem: {} as Partial<Record<ChaveDaTarefa, number>>, situacoes: {} as Partial<Record<SituacaoNaQualidade, number>> };
+    const todas = noEscopo.map((p) => {
+      const x = qualidade.extras[p.id];
+      const m = margens ? margens[p.id] : undefined;
+      const situacao = x?.situacao ?? null;
+      return {
+        p,
+        situacao,
+        tarefas: tarefasDoProduto({
+          estadoDaFoto: p.estado,
+          situacao,
+          diasDePreparo: x ? x.preparo : 0,
+          margem: margens ? { semCusto: !m || m.custo === null, abaixoDaMinima: Boolean(m?.abaixo) } : undefined,
+        }),
+      };
+    });
+    const contagem: Partial<Record<ChaveDaTarefa, number>> = {};
+    const situacoes: Partial<Record<SituacaoNaQualidade, number>> = {};
+    for (const t of todas) {
+      for (const k of t.tarefas) contagem[k.chave] = (contagem[k.chave] ?? 0) + 1;
+      if (t.situacao) situacoes[t.situacao] = (situacoes[t.situacao] ?? 0) + 1;
+    }
+    const lista = todas
+      .filter((t) => filtroDeTarefa === "todas" || t.tarefas.some((k) => k.chave === filtroDeTarefa))
+      .sort((a, b) => ordemDaQualidade({ vendidos: a.p.vendidos, nome: a.p.nome, situacao: a.situacao }, { vendidos: b.p.vendidos, nome: b.p.nome, situacao: b.situacao }));
+    return { lista, contagem, situacoes };
+  }, [qualidade, modo, noEscopo, margens, filtroDeTarefa]);
+
+  // A ordem em que J e K andam: a mesma da tela, categoria por categoria (ou a lista da Qualidade).
+  const sequencia = useMemo(
+    () => (modo === "qualidade" ? naQualidade.lista.map((t) => t.p) : grupos.flatMap((g) => g.itens)),
+    [modo, naQualidade, grupos],
+  );
   const atual = selecionado ? (comAjustes.find((p) => p.id === selecionado) ?? null) : null;
 
   const abrir = useCallback((p: ItemDoCatalogo | null) => {
@@ -190,6 +233,7 @@ export function Catalogo({
       setModo("fotos");
       setAbaDaGaveta("fotos");
     }
+    if (parametros.get("aba") === "qualidade" && qualidade) setModo("qualidade");
     const codigo = parametros.get("p");
     const p = codigo ? itens.find((x) => x.trayId === codigo || x.id === codigo) : null;
     if (p) {
@@ -219,8 +263,8 @@ export function Catalogo({
       if (m === "produtos") setFiltro("todos");
       setAbaDaGaveta(m === "fotos" || !loja ? "fotos" : "dados");
       const url = new URL(window.location.href);
-      if (m === "fotos") url.searchParams.set("aba", "fotos");
-      else url.searchParams.delete("aba");
+      if (m === "produtos") url.searchParams.delete("aba");
+      else url.searchParams.set("aba", m);
       window.history.replaceState(null, "", url);
     },
     [loja],
@@ -237,8 +281,8 @@ export function Catalogo({
 
   return (
     <>
-      <div role="tablist" aria-label="O que fazer nesta tela" className="mt-6 grid grid-cols-2 gap-2 sm:max-w-xl">
-        {MODOS.map((m) => {
+      <div role="tablist" aria-label="O que fazer nesta tela" className={`mt-6 grid gap-2 ${qualidade ? "grid-cols-3 sm:max-w-3xl" : "grid-cols-2 sm:max-w-xl"}`}>
+        {MODOS.filter((m) => m.chave !== "qualidade" || qualidade).map((m) => {
           const ativo = modo === m.chave;
           return (
             <button
@@ -249,10 +293,11 @@ export function Catalogo({
               onClick={() => trocarDeModo(m.chave)}
               className={`painel-toque flex items-center gap-2.5 rounded-[14px] px-3.5 py-3 text-left ${ativo ? "painel-aba-ativa" : "border border-ink/10 bg-white text-ink"}`}
             >
-              <m.Icone size={18} className="shrink-0" aria-hidden />
-              <span className="min-w-0">
+              {/* Com três abas, no celular o ícone sai para o nome caber no botão. */}
+              <m.Icone size={18} className={`shrink-0 ${qualidade ? "hidden sm:block" : ""}`} aria-hidden />
+              <span className="min-w-0 break-words">
                 <span className="block text-sm font-semibold leading-tight">{m.nome}</span>
-                <span className={`block text-[0.7rem] leading-tight ${ativo ? "opacity-85" : "text-muted"}`}>{m.frase}</span>
+                <span className={`${qualidade ? "hidden sm:block" : "block"} text-[0.7rem] leading-tight ${ativo ? "opacity-85" : "text-muted"}`}>{m.frase}</span>
               </span>
               {m.chave === "fotos" && contagem.aguardando > 0 ? (
                 <span className="ml-auto shrink-0 rounded-full bg-wine px-1.5 py-0.5 text-[0.62rem] font-bold leading-none text-white" title="Fotos esperando aprovação">
@@ -298,6 +343,18 @@ export function Catalogo({
         <ComoGerar padroes={padroes} categorias={categorias} />
 
         </>
+      ) : modo === "qualidade" && qualidade ? (
+        <ResumoDaQualidade
+          contagem={naQualidade.contagem}
+          situacoes={naQualidade.situacoes}
+          vendasLidas={qualidade.vendasLidas}
+          comCusto={Boolean(margens)}
+          filtro={filtroDeTarefa}
+          onFiltro={(f) => {
+            setFiltroDeTarefa(f);
+            setLimiteDaQualidade(LINHAS_POR_VEZ);
+          }}
+        />
       ) : (
         <p className="mt-4 max-w-2xl text-sm text-muted">
           {loja
@@ -329,6 +386,7 @@ export function Catalogo({
           />
           Só disponíveis
         </label>
+        {modo !== "qualidade" ? (
         <label className="flex h-11 items-center gap-2 rounded-full border border-border bg-white/70 px-4 text-sm text-ink">
           <span className="text-muted">Ordem</span>
           <select value={ordem} onChange={(e) => setOrdem(e.target.value as Ordem)} className="bg-transparent outline-none">
@@ -339,6 +397,7 @@ export function Catalogo({
             ))}
           </select>
         </label>
+        ) : null}
         {margens ? (
           <label className="flex h-11 items-center gap-2 rounded-full border border-border bg-white/70 px-4 text-sm text-ink">
             <span className="text-muted">Margem</span>
@@ -354,7 +413,7 @@ export function Catalogo({
             </select>
           </label>
         ) : null}
-        {!procurando ? (
+        {!procurando && modo !== "qualidade" ? (
           <button
             type="button"
             onClick={() => setAbertas(todasAbertas ? new Set() : new Set(grupos.map((g) => g.nome)))}
@@ -365,7 +424,20 @@ export function Catalogo({
         ) : null}
       </div>
 
-      {grupos.length === 0 ? (
+      {modo === "qualidade" && qualidade ? (
+        naQualidade.lista.length === 0 ? (
+          <p className="glass mt-4 rounded-[20px] px-6 py-14 text-center text-sm text-muted">Nenhum produto com esse filtro.</p>
+        ) : (
+          <ul className="glass mt-2 overflow-hidden rounded-[18px]">
+            {naQualidade.lista.slice(0, Math.max(limiteDaQualidade, sequencia.findIndex((p) => p.id === selecionado) + 1)).map((t) => (
+              <LinhaDaQualidade key={t.p.id} p={t.p} situacao={t.situacao} tarefas={t.tarefas} ativo={t.p.id === selecionado} onAbrir={abrir} />
+            ))}
+            {naQualidade.lista.length > limiteDaQualidade ? (
+              <MaisLinhas faltam={naQualidade.lista.length - limiteDaQualidade} onMais={() => setLimiteDaQualidade((l) => l + LINHAS_POR_VEZ * 2)} />
+            ) : null}
+          </ul>
+        )
+      ) : grupos.length === 0 ? (
         <p className="glass mt-4 rounded-[20px] px-6 py-14 text-center text-sm text-muted">
           Nenhum produto com esse filtro.
         </p>
@@ -569,6 +641,109 @@ const Linha = memo(function Linha({
           </a>
         ) : null}
       </div>
+    </li>
+  );
+});
+
+const ROTULO_DA_SITUACAO: Record<SituacaoNaQualidade, string> = {
+  "mais vendido": "Mais vendido",
+  vende: "Vende",
+  parado: "Parou de vender",
+  "nunca vendeu": "Nunca vendeu",
+  novo: "Novo",
+};
+
+const COR_DA_SITUACAO: Record<SituacaoNaQualidade, string> = {
+  "mais vendido": "bg-emerald-100 text-emerald-900",
+  vende: "bg-emerald-50 text-emerald-800",
+  parado: "bg-amber-100 text-amber-900",
+  "nunca vendeu": "bg-wine/10 text-wine",
+  novo: "bg-ink/[0.07] text-muted",
+};
+
+function ResumoDaQualidade({
+  contagem,
+  situacoes,
+  vendasLidas,
+  comCusto,
+  filtro,
+  onFiltro,
+}: {
+  contagem: Partial<Record<ChaveDaTarefa, number>>;
+  situacoes: Partial<Record<SituacaoNaQualidade, number>>;
+  vendasLidas: boolean;
+  comCusto: boolean;
+  filtro: ChaveDaTarefa | "todas";
+  onFiltro: (f: ChaveDaTarefa | "todas") => void;
+}) {
+  const n = (k: SituacaoNaQualidade) => situacoes[k] ?? 0;
+  const conta = (q: number, um: string, varios: string) => `${q.toLocaleString("pt-BR")} ${q === 1 ? um : varios}`;
+  return (
+    <section className="glass mt-8 rounded-[20px] p-5">
+      <p className="text-sm font-semibold text-ink">Qualidade do catálogo</p>
+      {vendasLidas ? (
+        <p className="mt-1 max-w-3xl text-sm leading-relaxed text-muted">
+          {conta(n("mais vendido"), "mais vendido", "mais vendidos")} e {conta(n("vende"), "que vende", "que vendem")} nos últimos 90 dias,{" "}
+          {conta(n("parado"), "que parou", "que pararam")} e {conta(n("nunca vendeu"), "que nunca vendeu", "que nunca venderam")} desde 2025. Quem nunca
+          vendeu sai dos anúncios do Shopping e continua na listagem grátis do Google. A lista vai do que mais vende para o que menos.
+        </p>
+      ) : (
+        <p className="mt-1 max-w-3xl text-sm text-amber-900">Não deu para ler as vendas agora: a lista mostra as outras tarefas, e ninguém sai dos anúncios por isso.</p>
+      )}
+      <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Filtrar por tarefa">
+        <Chip ativo={filtro === "todas"} onClick={() => onFiltro("todas")} rotulo="Todas" numero={Object.values(situacoes).reduce((a, b) => a + (b ?? 0), 0)} />
+        {ORDEM_DAS_TAREFAS.filter((k) => comCusto || (k !== "custo" && k !== "margem")).map((k) => (
+          <Chip key={k} ativo={filtro === k} onClick={() => onFiltro(filtro === k ? "todas" : k)} rotulo={NOME_DA_TAREFA[k]} numero={contagem[k] ?? 0} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+const LinhaDaQualidade = memo(function LinhaDaQualidade({
+  p,
+  situacao,
+  tarefas,
+  ativo,
+  onAbrir,
+}: {
+  p: ItemDoCatalogo;
+  situacao: SituacaoNaQualidade | null;
+  tarefas: Tarefa[];
+  ativo: boolean;
+  onAbrir: (p: ItemDoCatalogo) => void;
+}) {
+  return (
+    <li id={`produto-${p.id}`} className={`border-b border-border/40 last:border-0 ${ativo ? "bg-brand/12" : "hover:bg-white/50"}`}>
+      <button type="button" onClick={() => onAbrir(p)} className="flex w-full min-w-0 items-start gap-3 px-5 py-3 text-left" aria-label={`Abrir ${p.nome}`}>
+        {p.miniatura ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={p.miniatura} alt="" width={44} height={44} loading="lazy" className="h-11 w-11 shrink-0 rounded-[8px] bg-white object-contain" />
+        ) : (
+          <span className="h-11 w-11 shrink-0 rounded-[8px] bg-media" />
+        )}
+        <span className="min-w-0 flex-1">
+          <span className="line-clamp-2 break-words text-sm font-medium text-ink">{p.nome}</span>
+          <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+            <span>Cód. {p.trayId}</span>
+            <span>{p.vendidos > 0 ? `${p.vendidos.toLocaleString("pt-BR")} vendidos em 90 dias` : "nenhuma venda em 90 dias"}</span>
+            {situacao ? <span className={`rounded-full px-2 py-0.5 font-semibold ${COR_DA_SITUACAO[situacao]}`}>{ROTULO_DA_SITUACAO[situacao]}</span> : null}
+          </span>
+          {tarefas.length ? (
+            <ul className="mt-1.5 space-y-0.5 text-xs leading-snug text-ink">
+              {tarefas.map((t) => (
+                <li key={t.chave} className="flex gap-1.5 [overflow-wrap:anywhere]">
+                  <span aria-hidden className="mt-[0.35rem] h-1.5 w-1.5 shrink-0 rounded-full bg-brand-strong" />
+                  {t.texto}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <span className="mt-1.5 block text-xs text-emerald-800">Nada pendente.</span>
+          )}
+        </span>
+        <ChevronRight size={16} className="mt-1 shrink-0 text-muted" aria-hidden />
+      </button>
     </li>
   );
 });

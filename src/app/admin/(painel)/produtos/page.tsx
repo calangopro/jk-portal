@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { trayConfigurada } from "@/lib/tray/cliente";
 import { listarCatalogo, lerPadroes } from "@/lib/catalogo/fotos";
 import { margensDoCatalogo } from "@/lib/margem/dados";
+import { lerExtrasDaQualidade } from "@/lib/catalogo/qualidade-dados";
 import { paraMargemNaLista, type MargemNaLista } from "./util";
 import { Sincronizar } from "./Sincronizar";
 import { Catalogo } from "./Catalogo";
@@ -47,7 +48,7 @@ export default async function ProdutosPage() {
   const catalogo = listarCatalogo(supabase);
   const custos = ehAdmin(perfil.role) ? margensDoCatalogo(supabase, catalogo) : null;
 
-  const [itens, padroes, { data: logs }, margensLidas] = await Promise.all([
+  const [itens, padroes, { data: logs }, margensLidas, qualidade] = await Promise.all([
     catalogo,
     lerPadroes(supabase),
     supabase
@@ -57,6 +58,8 @@ export default async function ProdutosPage() {
       .order("created_at", { ascending: false })
       .limit(5),
     custos,
+    // Cartão 111: a situação de venda e o prazo, para a aba Qualidade. Falha não derruba a tela.
+    lerExtrasDaQualidade(supabase).catch(() => null),
   ]);
 
   let margens: Record<string, MargemNaLista> | null = null;
@@ -88,6 +91,7 @@ export default async function ProdutosPage() {
         padroes={padroes}
         margens={margens}
         loja={perfil.areas.includes("loja") ? { podePreco: ehAdmin(perfil.role) } : null}
+        qualidade={qualidade}
       />
 
       <details className="glass mt-10 rounded-[18px] p-5">

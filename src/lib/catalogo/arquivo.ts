@@ -344,6 +344,8 @@ export type ProdutoDoArquivo = {
   /** As datas da promoção como a Tray guarda (`AAAA-MM-DD` ou vazio). */
   promocao: { inicio: string | null; fim: string | null };
   detalhe: DetalheDaLoja | null;
+  /** Cartão 111: o que só o arquivo do Google leva (rótulos, material, preparo). Ausente: o item sai sem eles. */
+  google?: ExtrasDoGoogle;
 };
 
 /** Um campo do item, como aparece no arquivo: nome sem o `g:` e o texto. */
@@ -452,7 +454,185 @@ export function itemDoArquivo(p: ProdutoDoArquivo, caminho: Categoria[], destino
       por("shipping_size", `${numeroCurto(d.comprimento ?? 0)}x${numeroCurto(d.largura ?? 0)}x${numeroCurto(d.altura ?? 0)} cm`);
     }
   }
+  if (destino === "google") campos.push(...camposDoGoogle(p, caminho));
   return { id: p.trayId, campos };
+}
+
+// ---------------------------------------------------------------------------
+// O que só o Google recebe (cartão 111)
+//
+// O arquivo do Meta continua igual ao da Tray (a conferência compara os dois),
+// e estes campos vão só no do Google. Quem calcula a margem, as vendas e o
+// material é `servir.ts`; aqui moram as réguas, sem banco.
+
+/**
+ * A faixa de margem, depois do anúncio e no preço praticado (a régua da
+ * Margem): faixa 1 é a margem ideal ou mais, faixa 2 fica entre a mínima e a
+ * ideal, faixa 3 abaixo da mínima. O nome é neutro de propósito: o arquivo é
+ * público, e "abaixo da mínima" contaria a qualquer um onde a casa ganha menos.
+ */
+export type FaixaDeMargem = "faixa 1" | "faixa 2" | "faixa 3" | "sem custo";
+
+export function faixaDaMargem(fracao: number | null, minima: number | null, ideal: number | null): FaixaDeMargem {
+  if (fracao === null || !Number.isFinite(fracao)) return "sem custo";
+  const piso = minima ?? 0;
+  const alvo = ideal ?? minima ?? 0;
+  if (fracao >= alvo) return "faixa 1";
+  if (fracao >= piso) return "faixa 2";
+  return "faixa 3";
+}
+
+/**
+ * Como o produto vende: "mais vendido" são os `MAIS_VENDIDOS` primeiros em
+ * peças pagas nos últimos 90 dias; "vende" teve venda paga em 90 dias;
+ * "parado" vendeu desde 2025 e não em 90 dias; "nunca vendeu" não teve venda
+ * paga desde 01/01/2025 e o painel conhece o produto há `DIAS_DE_NOVO` dias
+ * ou mais; "novo" é o que ainda não vendeu e chegou há menos tempo.
+ */
+export type SituacaoDeVenda = "mais vendido" | "vende" | "parado" | "nunca vendeu" | "novo";
+
+export const MAIS_VENDIDOS = 25;
+export const DIAS_DE_NOVO = 60;
+
+export function situacaoDeVenda(e: { vendidos90: number; vendidosDesde2025: number; posicao90: number | null; diasNoPainel: number | null }): SituacaoDeVenda {
+  if (e.vendidos90 > 0) return e.posicao90 !== null && e.posicao90 <= MAIS_VENDIDOS ? "mais vendido" : "vende";
+  if (e.vendidosDesde2025 > 0) return "parado";
+  return e.diasNoPainel !== null && e.diasNoPainel >= DIAS_DE_NOVO ? "nunca vendeu" : "novo";
+}
+
+/** Desde quando "nunca vendeu" é contado: 01/01/2025, o começo do histórico de pedidos no painel (cartão 109). */
+export const COMECO_DO_HISTORICO = "2025-01-01";
+
+/**
+ * Abaixo disso a leitura de vendas desde 2025 é tratada como falha: em 29/11
+ * eram 555 produtos com venda paga, e uma leitura que voltasse quase vazia
+ * tiraria do Shopping o catálogo inteiro como "nunca vendeu".
+ */
+export const MINIMO_DE_PRODUTOS_COM_VENDA = 100;
+
+/** Os dias de 01/01/2025 até hoje, que é a janela pedida a `vendidos_por_produto` (que aceita até 730). */
+export function diasDesdeOComeco(agora: number): number {
+  return Math.min(730, Math.ceil((agora - Date.parse(`${COMECO_DO_HISTORICO}T03:00:00Z`)) / 86_400_000));
+}
+
+/**
+ * A situação de venda de cada produto, na régua do arquivo do Google e da aba
+ * Qualidade (as duas chamam esta função, para nunca discordarem). A posição
+ * nos 90 dias é contada entre os produtos passados, que são os ativos e
+ * disponíveis. Leitura de vendas que falhou ou veio curta devolve `null`: sem
+ * ela, ninguém é "nunca vendeu".
+ */
+export function situacoesDeVenda(
+  produtos: { trayId: string; vistoEm: string | null }[],
+  v90: Map<string, number> | null,
+  vDesde: Map<string, number> | null,
+  agora: number,
+): Map<string, SituacaoDeVenda> | null {
+  if (!v90 || !vDesde || vDesde.size < MINIMO_DE_PRODUTOS_COM_VENDA) return null;
+  const posicao = new Map<string, number>();
+  produtos
+    .map((p) => ({ id: p.trayId, q: v90.get(p.trayId) ?? 0 }))
+    .filter((x) => x.q > 0)
+    .sort((a, b) => b.q - a.q || Number(a.id) - Number(b.id))
+    .forEach((x, i) => posicao.set(x.id, i + 1));
+  const saida = new Map<string, SituacaoDeVenda>();
+  for (const p of produtos) {
+    const visto = p.vistoEm ? Date.parse(p.vistoEm) : NaN;
+    saida.set(
+      p.trayId,
+      situacaoDeVenda({
+        vendidos90: v90.get(p.trayId) ?? 0,
+        vendidosDesde2025: vDesde.get(p.trayId) ?? 0,
+        posicao90: posicao.get(p.trayId) ?? null,
+        diasNoPainel: Number.isFinite(visto) ? Math.floor((agora - visto) / 86_400_000) : null,
+      }),
+    );
+  }
+  return saida;
+}
+
+/**
+ * O que nunca vendeu sai dos anúncios do Shopping (`excluded_destination`
+ * Shopping_ads) e continua nas listagens gratuitas do Google. Desligar é
+ * mudar para false.
+ */
+export const NUNCA_VENDEU_FORA_DOS_ANUNCIOS = true;
+
+export type ExtrasDoGoogle = {
+  faixa: FaixaDeMargem | null;
+  venda: SituacaoDeVenda | null;
+  /** "prata 950", "ouro 18k"... em minúsculas, para o rótulo; o campo `material` sai com a inicial maiúscula. */
+  material: string | null;
+  /** Os dias úteis de produção que a loja declara no produto ("Disponível em 2 dias úteis"). */
+  diasDePreparo: number | null;
+};
+
+/**
+ * A categoria da taxonomia do Google (o número, que vale em qualquer língua).
+ * Pelo NOME do produto primeiro, porque a semijoia mora toda na categoria
+ * "Semijoia" da loja; vale a palavra que aparece antes no nome ("Colar com
+ * pingente" é colar, "Pingente com corrente" é pingente). Sem palavra
+ * conhecida, pela árvore de categorias, e sem nada, Joias (188).
+ */
+export const CATEGORIA_DO_GOOGLE = {
+  joias: 188,
+  aneis: 200,
+  colares: 196,
+  brincos: 194,
+  pulseiras: 191,
+  pingentes: 192,
+  tornozeleiras: 189,
+  conjuntos: 6463,
+  porta_joias: 5974,
+} as const;
+
+const PALAVRAS_DA_CATEGORIA: [RegExp, number][] = [
+  [/\b(conjunto|kit)\b/, CATEGORIA_DO_GOOGLE.conjuntos],
+  [/\bcaixinha|porta[- ]joias?|estojo/, CATEGORIA_DO_GOOGLE.porta_joias],
+  [/\balian[cç]a|\ban[eé]is\b|\banel\b|solit[aá]rio/, CATEGORIA_DO_GOOGLE.aneis],
+  [/\b(colar|colares|corrente|correntes|gargantilha|choker|cord[aã]o)\b|escapul[aá]rio/, CATEGORIA_DO_GOOGLE.colares],
+  [/\b(brinco|brincos|argola|argolas|ear ?cuff|piercing)\b/, CATEGORIA_DO_GOOGLE.brincos],
+  [/\b(pulseira|pulseiras|bracelete|braceletes)\b/, CATEGORIA_DO_GOOGLE.pulseiras],
+  [/\b(pingente|pingentes|berloque|berloques|medalha|medalhas)\b|relic[aá]rio/, CATEGORIA_DO_GOOGLE.pingentes],
+  [/\b(tornozeleira|tornozeleiras)\b/, CATEGORIA_DO_GOOGLE.tornozeleiras],
+];
+
+function categoriaPeloTexto(texto: string): number | null {
+  const t = texto.toLowerCase();
+  let melhor: { onde: number; id: number } | null = null;
+  for (const [re, id] of PALAVRAS_DA_CATEGORIA) {
+    const m = re.exec(t);
+    if (m && (melhor === null || m.index < melhor.onde)) melhor = { onde: m.index, id };
+  }
+  return melhor?.id ?? null;
+}
+
+export function categoriaDoGoogle(nome: string, caminho: Categoria[]): number {
+  const peloNome = categoriaPeloTexto(nome);
+  if (peloNome !== null) return peloNome;
+  for (const c of [...caminho].reverse()) {
+    const id = categoriaPeloTexto(c.nome);
+    if (id !== null) return id;
+  }
+  return CATEGORIA_DO_GOOGLE.joias;
+}
+
+const comInicialMaiuscula = (t: string) => t.charAt(0).toLocaleUpperCase("pt-BR") + t.slice(1);
+
+/** Os campos que só o Google leva, no fim do item. */
+function camposDoGoogle(p: ProdutoDoArquivo, caminho: Categoria[]): Campo[] {
+  const g = p.google;
+  const campos: Campo[] = [["google_product_category", String(categoriaDoGoogle(p.nome, caminho))]];
+  if (!g) return campos;
+  if (g.material) campos.push(["material", comInicialMaiuscula(g.material)]);
+  if (g.diasDePreparo !== null && g.diasDePreparo >= 0 && g.diasDePreparo <= 30) {
+    campos.push(["min_handling_time", String(g.diasDePreparo)], ["max_handling_time", String(g.diasDePreparo)]);
+  }
+  if (g.faixa) campos.push(["custom_label_0", g.faixa]);
+  if (g.venda) campos.push(["custom_label_1", g.venda]);
+  if (g.material) campos.push(["custom_label_2", g.material]);
+  if (g.venda === "nunca vendeu" && NUNCA_VENDEU_FORA_DOS_ANUNCIOS) campos.push(["excluded_destination", "Shopping_ads"]);
+  return campos;
 }
 
 // ---------------------------------------------------------------------------
