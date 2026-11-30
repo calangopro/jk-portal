@@ -168,7 +168,7 @@ export function Catalogo({
 
   // Aba Qualidade: a lista inteira (sem categorias), na ordem da venda de 90 dias, com as tarefas de cada peça.
   const naQualidade = useMemo(() => {
-    if (!qualidade || modo !== "qualidade") return { lista: [] as { p: ItemDoCatalogo; situacao: SituacaoNaQualidade | null; tarefas: Tarefa[] }[], contagem: {} as Partial<Record<ChaveDaTarefa, number>>, situacoes: {} as Partial<Record<SituacaoNaQualidade, number>> };
+    if (!qualidade || modo !== "qualidade") return { lista: [] as { p: ItemDoCatalogo; situacao: SituacaoNaQualidade | null; tarefas: Tarefa[] }[], contagem: {} as Partial<Record<ChaveDaTarefa, number>>, situacoes: {} as Partial<Record<SituacaoNaQualidade, number>>, total: 0 };
     const todas = noEscopo.map((p) => {
       const x = qualidade.extras[p.id];
       const m = margens ? margens[p.id] : undefined;
@@ -189,12 +189,14 @@ export function Catalogo({
     const situacoes: Partial<Record<SituacaoNaQualidade, number>> = {};
     for (const t of todas) {
       for (const k of t.tarefas) contagem[k.chave] = (contagem[k.chave] ?? 0) + 1;
-      if (t.situacao) situacoes[t.situacao] = (situacoes[t.situacao] ?? 0) + 1;
+      // A divisão por situação conta só as peças do arquivo do Google, para bater com os rótulos que o Google recebe;
+      // as que ficam fora aparecem à parte, no filtro Fora do Google.
+      if (t.situacao && !t.tarefas.some((k) => k.chave === "fora_do_google")) situacoes[t.situacao] = (situacoes[t.situacao] ?? 0) + 1;
     }
     const lista = todas
       .filter((t) => filtroDeTarefa === "todas" || t.tarefas.some((k) => k.chave === filtroDeTarefa))
       .sort((a, b) => ordemDaQualidade({ vendidos: a.p.vendidos, nome: a.p.nome, situacao: a.situacao }, { vendidos: b.p.vendidos, nome: b.p.nome, situacao: b.situacao }));
-    return { lista, contagem, situacoes };
+    return { lista, contagem, situacoes, total: todas.length };
   }, [qualidade, modo, noEscopo, margens, filtroDeTarefa]);
 
   // A ordem em que J e K andam: a mesma da tela, categoria por categoria (ou a lista da Qualidade).
@@ -348,6 +350,7 @@ export function Catalogo({
         <ResumoDaQualidade
           contagem={naQualidade.contagem}
           situacoes={naQualidade.situacoes}
+          total={naQualidade.total}
           vendasLidas={qualidade.vendasLidas}
           googleLido={qualidade.googleLido !== false}
           comCusto={Boolean(margens)}
@@ -666,6 +669,7 @@ const COR_DA_SITUACAO: Record<SituacaoNaQualidade, string> = {
 function ResumoDaQualidade({
   contagem,
   situacoes,
+  total,
   vendasLidas,
   googleLido,
   comCusto,
@@ -673,7 +677,10 @@ function ResumoDaQualidade({
   onFiltro,
 }: {
   contagem: Partial<Record<ChaveDaTarefa, number>>;
+  /** Por situação, só as peças que estão no arquivo do Google. */
   situacoes: Partial<Record<SituacaoNaQualidade, number>>;
+  /** Todas as peças na tela (à venda, com a busca). */
+  total: number;
   vendasLidas: boolean;
   /** A leitura de quem fica fora do arquivo do Google deu certo. */
   googleLido: boolean;
@@ -682,7 +689,6 @@ function ResumoDaQualidade({
   onFiltro: (f: ChaveDaTarefa | "todas") => void;
 }) {
   const n = (k: SituacaoNaQualidade) => situacoes[k] ?? 0;
-  const total = Object.values(situacoes).reduce((a, b) => a + (b ?? 0), 0);
   const fora = contagem.fora_do_google ?? 0;
   const conta = (q: number, um: string, varios: string) => `${q.toLocaleString("pt-BR")} ${q === 1 ? um : varios}`;
   return (
@@ -691,7 +697,8 @@ function ResumoDaQualidade({
       {vendasLidas ? (
         <p className="mt-1 max-w-3xl text-sm leading-relaxed text-muted">
           {conta(total, "peça à venda", "peças à venda")}
-          {googleLido ? `, ${(total - fora).toLocaleString("pt-BR")} no arquivo do Google${fora > 0 ? ` (${conta(fora, "fica fora", "ficam fora")}: veja o filtro Fora do Google)` : ""}` : ""}.{" "}
+          {googleLido ? `, ${(total - fora).toLocaleString("pt-BR")} no arquivo do Google${fora > 0 ? ` e ${fora.toLocaleString("pt-BR")} fora dele (veja o filtro Fora do Google)` : ""}` : ""}.{" "}
+          {googleLido ? "No arquivo, " : ""}
           {conta(n("mais vendido"), "mais vendido", "mais vendidos")} e {conta(n("vende"), "que vende", "que vendem")} nos últimos 90 dias,{" "}
           {conta(n("parado"), "que parou", "que pararam")} e {conta(n("nunca vendeu"), "que nunca vendeu", "que nunca venderam")} desde 2025
           {n("novo") > 0 ? `, além de ${conta(n("novo"), "novo", "novos")} (sem venda, no painel há menos de 60 dias)` : ""}. Quem nunca vendeu sai dos
@@ -701,7 +708,7 @@ function ResumoDaQualidade({
         <p className="mt-1 max-w-3xl text-sm text-amber-900">Não deu para ler as vendas agora: a lista mostra as outras tarefas, e ninguém sai dos anúncios por isso.</p>
       )}
       <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Filtrar por tarefa">
-        <Chip ativo={filtro === "todas"} onClick={() => onFiltro("todas")} rotulo="Todas" numero={Object.values(situacoes).reduce((a, b) => a + (b ?? 0), 0)} />
+        <Chip ativo={filtro === "todas"} onClick={() => onFiltro("todas")} rotulo="Todas" numero={total} />
         {ORDEM_DAS_TAREFAS.filter((k) => comCusto || (k !== "custo" && k !== "margem")).map((k) => (
           <Chip key={k} ativo={filtro === k} onClick={() => onFiltro(filtro === k ? "todas" : k)} rotulo={NOME_DA_TAREFA[k]} numero={contagem[k] ?? 0} />
         ))}
