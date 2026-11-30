@@ -5,7 +5,7 @@ import { NOME_DO_TIPO } from "./oportunidades";
 import type { OportunidadeDaLista } from "./dados";
 import {
   ESPERA, FONTES, JANELAS, KOMMO_MOTIVOS, LIMITE_DA_BASE, RESULTADOS, montarListaDoDia,
-  type Candidato, type ContatoDeHoje, type Donos, type Fonte, type ListaDoDia, type Peca, type Resultado, type Vendedor,
+  type Candidato, type ContatoDeHoje, type Donos, type Fonte, type ListaDoDia, type Peca, type Reserva, type Resultado, type Vendedor,
 } from "./prospeccao";
 
 /**
@@ -31,7 +31,7 @@ function lerPecas(v: unknown): Peca[] {
 export type DadosDaListaDoDia = {
   eu: string | null;
   euNome: string | null;
-  /** Gerência e diretoria veem a lista de todos os vendedores. */
+  /** Gerência e diretoria podem desfazer o contato de qualquer vendedor. */
   verTodos: boolean;
   vendedores: Vendedor[];
   contatosDeHoje: ContatoDeHoje[];
@@ -62,22 +62,30 @@ function dasOportunidades(ops: OportunidadeDaLista[]): Candidato[] {
   );
 }
 
-/** O que o banco devolveu, já arrumado, antes de dividir entre os vendedores. */
-export type BaseDaListaDoDia = Omit<DadosDaListaDoDia, "lista"> & { hoje: string; candidatos: Candidato[]; fora: string[]; bloqueados: string[] };
+/** O que o banco devolveu, já arrumado, antes de montar a lista. */
+export type BaseDaListaDoDia = Omit<DadosDaListaDoDia, "lista"> & { hoje: string; candidatos: Candidato[]; fora: string[]; bloqueados: string[]; reservas: Reserva[] };
 
 /**
- * As bases da lista do dia, com as oportunidades com data somadas. Erro do
- * banco vira `null`. Quem divide é `listaDoDia`, depois, porque o "puxar mais"
- * depende de qual lista está aberta.
+ * As bases da lista do dia, com as oportunidades com data somadas e as
+ * reservas de quem está chamando agora. Erro do banco vira `null`. Quem monta
+ * a lista é `listaDoDia`, depois, com o "puxar mais".
  */
 export async function lerBaseDaListaDoDia(db: SupabaseClient, hoje: string, oportunidades: OportunidadeDaLista[]): Promise<BaseDaListaDoDia | null> {
-  const { data, error } = await db.rpc("base_da_prospeccao", {
-    p_hoje: hoje,
-    p_espera: ESPERA,
-    p_janelas: JANELAS,
-    p_kommo_motivos: KOMMO_MOTIVOS,
-    p_limite: LIMITE_DA_BASE,
-  });
+  const [{ data, error }, reservasLidas] = await Promise.all([
+    db.rpc("base_da_prospeccao", {
+      p_hoje: hoje,
+      p_espera: ESPERA,
+      p_janelas: JANELAS,
+      p_kommo_motivos: KOMMO_MOTIVOS,
+      p_limite: LIMITE_DA_BASE,
+    }),
+    // Cartão 121: quem está chamando quem agora. Falha não derruba a lista: ela sai sem as reservas.
+    db.rpc("prospeccao_reservas_ativas"),
+  ]);
+  if (reservasLidas.error) console.error("[prospeccao] prospeccao_reservas_ativas:", reservasLidas.error.message);
+  const reservas: Reserva[] = lista(reservasLidas.data).flatMap((r) =>
+    texto(r.chave) && texto(r.vendedor) && texto(r.em) ? [{ chave: texto(r.chave) as string, vendedor: texto(r.vendedor) as string, em: texto(r.em) as string }] : [],
+  );
   if (error || !data) {
     if (error) console.error("[prospeccao] base_da_prospeccao:", error.message);
     return null;
@@ -171,16 +179,30 @@ export async function lerBaseDaListaDoDia(db: SupabaseClient, hoje: string, opor
     candidatos,
     fora: Array.isArray(b.fora) ? (b.fora as unknown[]).filter((x): x is string => typeof x === "string") : [],
     bloqueados: Array.isArray(b.bloqueados) ? (b.bloqueados as unknown[]).filter((x): x is string => typeof x === "string") : [],
+    reservas,
   };
 }
 
-/** A lista de cada vendedor. `extra` é quanto cada um puxou a mais hoje. */
-export function listaDoDia(base: BaseDaListaDoDia, extra: Record<string, number> = {}): DadosDaListaDoDia {
-  const { hoje, candidatos, fora, bloqueados, ...resto } = base;
+/** A lista do dia do time. `extra` é quanto foi puxado a mais hoje. */
+export function listaDoDia(base: BaseDaListaDoDia, extra = 0): DadosDaListaDoDia {
+  const { hoje, candidatos, fora, bloqueados, reservas, ...resto } = base;
   return {
     ...resto,
-    lista: montarListaDoDia({ hoje, eu: base.euNome, vendedores: base.vendedores, candidatos, fora, bloqueados, contatosDeHoje: base.contatosDeHoje, extra }),
+    lista: montarListaDoDia({ hoje, eu: base.euNome, euId: base.eu, vendedores: base.vendedores, candidatos, fora, bloqueados, contatosDeHoje: base.contatosDeHoje, reservas, extra }),
   };
+}
+
+/** Segura o cliente para quem vai chamar agora (cartão 121). Devolve quem já está chamando, quando é outra pessoa. */
+export async function reservarContato(db: SupabaseClient, ref: string): Promise<{ ok: true } | { ok: false; erro: string; por?: string }> {
+  const { data, error } = await db.rpc("prospeccao_reservar", { p_ref: ref });
+  if (error) {
+    console.error("[prospeccao] prospeccao_reservar:", error.message);
+    return { ok: false, erro: "Não deu para avisar o time agora." };
+  }
+  const r = (data ?? {}) as { ok?: boolean; motivo?: string; por?: string };
+  if (r.ok) return { ok: true };
+  if (r.motivo === "reservado") return { ok: false, erro: `${r.por ?? "Outra pessoa"} já está chamando este cliente.`, por: r.por };
+  return { ok: false, erro: ERRO[r.motivo ?? ""] ?? "Não deu para avisar o time agora." };
 }
 
 export type RespostaDoContato = { ok: true; id: number } | { ok: false; erro: string };

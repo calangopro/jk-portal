@@ -235,14 +235,15 @@ console.log("\nOs pedidos do site (0105)");
     eu: "u1", encontrados: 1, pode: { atribuir: true, ve_valor: false },
     pedidos: [
       { numero: 21, vendedor: null, meu: false, sugerido: { id: "u1", nome: "Pessoa Vendedora", em: "2026-11-27T23:01:08Z", resultado: "falei" } },
-      { numero: 22, vendedor: null, meu: false, sugerido: { id: "u2", nome: "Ana Teste", em: "2026-11-20T15:00:00Z", resultado: "sem_resposta" } },
+      { numero: 22, vendedor: null, meu: false, sugerido: { id: "u2", nome: "Ana Teste", em: "2026-11-20T15:00:00Z", resultado: "kommo" } },
       { numero: 23, vendedor: null, meu: false, sugerido: { nome: "sem id" } },
     ],
   });
   const [s1, s2, s3] = comSugestao?.pedidos ?? [];
   confere("lê a sugestão e descarta a sem id", s1?.sugerido?.id === "u1" && s3?.sugerido === null);
-  confere("a sugestão para a própria pessoa", s1?.sugerido ? textoDaSugestao(s1.sugerido, "u1") === "Você chamou este cliente pela lista do dia em 27/11 (conversou)." : false, s1?.sugerido ? textoDaSugestao(s1.sugerido, "u1") : "");
-  confere("a sugestão de outra pessoa diz o primeiro nome", s2?.sugerido ? textoDaSugestao(s2.sugerido, "u1") === "Ana chamou este cliente pela lista do dia em 20/11 (ficou sem resposta)." : false);
+  // Cartão 121: a venda é de quem deu a última assistência (conversa pela lista ou atendimento na Kommo), não de quem só chamou.
+  confere("a sugestão para a própria pessoa", s1?.sugerido ? textoDaSugestao(s1.sugerido, "u1") === "Você deu a última assistência a este cliente antes da compra, em 27/11 (conversou pela lista do dia)." : false, s1?.sugerido ? textoDaSugestao(s1.sugerido, "u1") : "");
+  confere("a sugestão de outra pessoa diz o primeiro nome e o atendimento na Kommo", s2?.sugerido ? textoDaSugestao(s2.sugerido, "u1") === "Ana deu a última assistência a este cliente antes da compra, em 20/11 (atendeu na Kommo)." : false, s2?.sugerido ? textoDaSugestao(s2.sugerido, "u1") : "");
   confere("o filtro de quem chamou pela lista existe", lerFiltro("meus_contatos") === "meus_contatos");
   const item = SETORES.flatMap((s) => s.itens).find((i) => i.href === "/admin/pedidos-do-site");
   confere("a tela está no menu do vendedor, com a área de quem lança venda", item?.area === "lancar_venda" && setoresDe(["consulta", "lancar_venda", "recuperacao", "time"]).some((s) => s.itens.some((i) => i.href === "/admin/pedidos-do-site")));

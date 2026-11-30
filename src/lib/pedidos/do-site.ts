@@ -15,8 +15,8 @@ export type FiltroDoVendedor = "sem_vendedor" | "meus" | "meus_contatos" | "todo
 export const FILTROS: { chave: FiltroDoVendedor; nome: string }[] = [
   { chave: "sem_vendedor", nome: "Sem vendedor" },
   { chave: "meus", nome: "Meus" },
-  // Cartão 107: pedido sem vendedor de cliente que a pessoa chamou pela lista do dia nos 30 dias antes.
-  { chave: "meus_contatos", nome: "Chamei pela lista" },
+  // Cartões 107 e 121: pedido sem vendedor de cliente a quem a pessoa deu a última assistência nos 30 dias antes.
+  { chave: "meus_contatos", nome: "Atendi por último" },
   { chave: "todos", nome: "Todos" },
 ];
 
@@ -84,8 +84,10 @@ export type PedidoDoSite = {
   /** Só no pedido que é da pessoa, ou para quem vê o faturamento. */
   total: number | null;
   /**
-   * Cartão 107: quem chamou este cliente pela lista do dia nos 30 dias antes
-   * do pedido. Só vem em pedido sem vendedor, e é sugestão: quem marca é gente.
+   * Cartões 107 e 121: quem deu a última assistência a este cliente nos 30
+   * dias antes do pedido (conversa pela lista do dia ou atendimento na Kommo;
+   * chamada sem resposta não conta). Só vem em pedido sem vendedor, e é
+   * sugestão: quem marca é gente. A venda é de quem vendeu, não de quem chamou.
    */
   sugerido: { id: string; nome: string | null; em: string; resultado: string } | null;
 };
@@ -143,17 +145,18 @@ function lerSugerido(v: unknown): PedidoDoSite["sugerido"] {
   return { id: s.id, nome: texto(s.nome), em: texto(s.em) as string, resultado: texto(s.resultado) ?? "falei" };
 }
 
-const COMO_FOI: Record<string, string> = { falei: "conversou", vendeu: "marcou como vendido", sem_resposta: "ficou sem resposta" };
+const COMO_FOI: Record<string, string> = { falei: "conversou pela lista do dia", vendeu: "marcou venda na lista do dia", kommo: "atendeu na Kommo" };
 
 /**
- * A frase da sugestão: "Você chamou este cliente pela lista do dia em 27/11
- * (conversou)." O dia vem no fuso de São Paulo.
+ * A frase da sugestão: "Você deu a última assistência a este cliente antes da
+ * compra, em 27/11 (conversou pela lista do dia)." O dia vem no fuso de São
+ * Paulo.
  */
 export function textoDaSugestao(s: NonNullable<PedidoDoSite["sugerido"]>, eu: string | null): string {
   const d = new Date(s.em);
   const dia = Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" });
-  const quem = s.id === eu ? "Você chamou" : `${primeiro(s.nome) ?? "Outra pessoa"} chamou`;
-  return `${quem} este cliente pela lista do dia${dia ? ` em ${dia}` : ""} (${COMO_FOI[s.resultado] ?? "contato"}).`;
+  const quem = s.id === eu ? "Você deu" : `${primeiro(s.nome) ?? "Outra pessoa"} deu`;
+  return `${quem} a última assistência a este cliente antes da compra${dia ? `, em ${dia}` : ""} (${COMO_FOI[s.resultado] ?? "atendimento"}).`;
 }
 
 /** Lê o que `pedidos_do_site` devolve. Nulo é sem acesso (ou falha de leitura). */

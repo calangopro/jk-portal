@@ -240,10 +240,11 @@ export function TelaDeVendedores({
 }
 
 /**
- * O placar da lista do dia (cartão 107): quantos contatos cada pessoa fez,
- * quantos viraram conversa e quantos clientes compraram no site depois do
- * contato. "Compraram depois" é sugestão, não venda marcada: a coluna do lado
- * diz quantas dessas já estão no nome da pessoa.
+ * O placar da lista do dia (cartões 107 e 121): quantos contatos cada pessoa
+ * fez, quantos viraram conversa e quantos clientes compraram no site com a
+ * última assistência dela (conversa pela lista ou atendimento na Kommo). É
+ * sugestão, não venda marcada: a coluna do lado diz quantas dessas já estão
+ * no nome da pessoa.
  */
 function Placar({ placar }: { placar: LinhaDoPlacar[] | null }) {
   const pct = (x: number | null) => (x === null ? "·" : `${Math.round(x * 100)}%`);
@@ -255,8 +256,8 @@ function Placar({ placar }: { placar: LinhaDoPlacar[] | null }) {
       <p className="mt-1 max-w-3xl text-xs text-muted">
         Contatos registrados em{" "}
         <Link href="/admin/oportunidades" className="font-semibold text-brand-nav hover:underline">Oportunidades</Link> e os pedidos pagos no site de
-        clientes chamados até {PRAZO_DA_ATRIBUICAO} dias antes. A compra depois do contato é sugestão: quem marca a venda é o vendedor, em Pedidos do
-        site, ou a gerência.
+        clientes a quem a pessoa deu a última assistência até {PRAZO_DA_ATRIBUICAO} dias antes (chamada sem resposta não conta). A venda é de quem
+        vendeu, não de quem só chamou, e a coluna é sugestão: quem marca a venda é o vendedor, em Pedidos do site, ou a gerência.
       </p>
       {placar === null ? (
         <p className="mt-3 text-sm text-muted">Não deu para ler o placar agora.</p>
@@ -273,7 +274,7 @@ function Placar({ placar }: { placar: LinhaDoPlacar[] | null }) {
                   <span className="numeros text-ink">{l.semResposta}</span> sem resposta
                 </p>
                 <p className="mt-1">
-                  Compraram depois: <span className="numeros text-ink">{l.compras}</span>
+                  Última assistência: <span className="numeros text-ink">{l.compras}</span>
                   {l.compras > 0 ? ` (${reais(l.comprasValor)}), ${l.comprasMarcadas} já marcadas` : ""}
                 </p>
               </li>
@@ -287,7 +288,7 @@ function Placar({ placar }: { placar: LinhaDoPlacar[] | null }) {
                   <th scope="col" className="py-2 pr-4 text-right font-semibold">Contatos</th>
                   <th scope="col" className="py-2 pr-4 text-right font-semibold">Com conversa</th>
                   <th scope="col" className="py-2 pr-4 text-right font-semibold">Sem resposta</th>
-                  <th scope="col" className="py-2 pr-4 text-right font-semibold">Compraram depois</th>
+                  <th scope="col" className="py-2 pr-4 text-right font-semibold">Última assistência</th>
                   <th scope="col" className="py-2 text-right font-semibold">Já marcadas</th>
                 </tr>
               </thead>

@@ -42,10 +42,10 @@ export const vendedores: Tutorial = {
       },
       {
         titulo: "Acompanhe o placar da lista do dia",
-        texto: "O placar mostra quantos contatos cada pessoa fez pela lista do dia, quantos viraram conversa e quantos clientes compraram no site depois. Já marcadas diz quantas dessas compras estão no nome dela.",
+        texto: "O placar mostra quantos contatos cada pessoa fez pela lista do dia, quantos viraram conversa e quantas compras no site vieram da última assistência dela. Já marcadas diz quantas estão no nome dela.",
         print: "vendedores-3.webp",
-        regiao: { x: 24.4, y: 37.2, l: 73.1, a: 33.1 },
-        alt: "Placar da lista do dia com contatos, conversas, sem resposta e compras depois do contato de cada vendedor.",
+        regiao: { x: 24.4, y: 35.2, l: 73.1, a: 35.1 },
+        alt: "Placar da lista do dia com contatos, conversas, sem resposta e compras pela última assistência de cada vendedor.",
       },
     ],
   },

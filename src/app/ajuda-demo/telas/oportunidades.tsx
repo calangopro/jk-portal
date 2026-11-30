@@ -4,7 +4,7 @@ import type { DadosDaListaDoDia } from "@/lib/clientes/prospeccao-dados";
 import type { PedidoDoSite } from "@/lib/pedidos/do-site";
 import type { Demo } from "../tipos";
 
-/** A lista do dia (cartão 106) com nomes de exemplo. Dois vendedores; o nível "vendas" é o primeiro. */
+/** A lista do dia (cartões 106 e 121) com nomes de exemplo: uma lista só para os dois vendedores; o nível "vendas" é o primeiro. */
 const HOJE = "2026-11-29";
 const vendedores: Vendedor[] = [
   { id: "a", nome: "Vendedor" },
@@ -60,7 +60,11 @@ function dados(diretoria: boolean): DadosDaListaDoDia {
     verTodos: diretoria,
     vendedores,
     contatosDeHoje,
-    lista: montarListaDoDia({ hoje: HOJE, eu: euNome, vendedores, candidatos, fora: [], contatosDeHoje, porDia: 6 }),
+    // Cartão 121: a lista é uma só para o time; a Vendedora está chamando o Cliente Exemplo Seis agora.
+    lista: montarListaDoDia({
+      hoje: HOJE, eu: euNome, euId: eu, vendedores, candidatos, fora: [], contatosDeHoje, porDia: 6,
+      reservas: [{ chave: "5511900000006", vendedor: "b", em: new Date(Date.now() - 5 * 60_000).toISOString() }],
+    }),
   };
 }
 
@@ -86,7 +90,6 @@ const demo: Demo = {
       <TelaDeOportunidades
         aba="lista"
         lista={dados(diretoria)}
-        visto={diretoria ? "todos" : "a"}
         mais={0}
         compras={diretoria ? [] : compras}
         marcarPedido={async () => {
@@ -95,6 +98,10 @@ const demo: Demo = {
         }}
         registrar={acao}
         desfazer={async () => {
+          "use server";
+          return { ok: true as const };
+        }}
+        reservar={async () => {
           "use server";
           return { ok: true as const };
         }}

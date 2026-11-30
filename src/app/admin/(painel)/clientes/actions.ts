@@ -6,7 +6,7 @@ import { buscarClientes, marcarOportunidade, salvarFicha, type CamposDaFicha, ty
 import { interpretarBusca, lerRef } from "@/lib/clientes/identidade";
 import { lerDataParcial, lerFase, lerTipo } from "@/lib/clientes/oportunidades";
 import { FONTES, RESULTADOS } from "@/lib/clientes/prospeccao";
-import { desfazerContato, registrarContato, type RespostaDoContato } from "@/lib/clientes/prospeccao-dados";
+import { desfazerContato, registrarContato, reservarContato, type RespostaDoContato } from "@/lib/clientes/prospeccao-dados";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -118,6 +118,14 @@ export async function registrarContatoDaLista(a: {
     revalidatePath("/admin");
   }
   return r;
+}
+
+/** Cartão 121: segura o cliente para quem tocou em "Chamar no WhatsApp", para outro vendedor não chamar junto. */
+export async function reservarContatoDaLista(ref: string): Promise<{ ok: true } | { ok: false; erro: string; por?: string }> {
+  await requireArea("lancar_venda");
+  const r = String(ref ?? "");
+  if (!(/^k[1-9]\d{0,15}$/.test(r) || lerRef(r))) return { ok: false, erro: "Não achei este cliente." };
+  return reservarContato(await createClient(), r);
 }
 
 export async function desfazerContatoDaLista(id: number): Promise<Gravacao> {

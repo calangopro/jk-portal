@@ -2,19 +2,19 @@ import Link from "next/link";
 import { CalendarClock, CalendarDays, TriangleAlert } from "lucide-react";
 import type { ListaDeOportunidades as Dados } from "@/lib/clientes/dados";
 import { CARENCIA_DA_GRAVACAO, DIAS_DEPOIS, JANELAS, MESES_DO_NAMORO } from "@/lib/clientes/oportunidades";
-import { ESPERA, JANELAS as JANELAS_DA_LISTA, POR_DIA, TETO_POR_FONTE } from "@/lib/clientes/prospeccao";
+import { ESPERA, JANELAS as JANELAS_DA_LISTA, POR_DIA, RESERVA_MINUTOS, TETO_POR_FONTE } from "@/lib/clientes/prospeccao";
 import type { DadosDaListaDoDia } from "@/lib/clientes/prospeccao-dados";
 import { Cartao } from "../Pecas";
 import type { Marcar } from "../clientes/CartaoDaOportunidade";
 import { ListaDeOportunidades } from "./ListaDeOportunidades";
 import type { PedidoDoSite } from "@/lib/pedidos/do-site";
-import { ListaDoDia, type Desfazer, type MarcarPedido, type Registrar } from "./ListaDoDia";
+import { ListaDoDia, type Desfazer, type MarcarPedido, type Registrar, type Reservar } from "./ListaDoDia";
 
 /**
  * As oportunidades de venda, só o desenho. A leitura fica em `page.tsx`, para
  * a tela poder ser vista sem sessão durante o desenvolvimento.
  *
- * Duas abas: a LISTA DO DIA de cada vendedor (cartão 106) e a lista POR DATA,
+ * Duas abas: a LISTA DO DIA do time (cartões 106 e 121) e a lista POR DATA,
  * a de antes. Embaixo de cada uma, por extenso, de onde a lista sai e quais
  * prazos são premissa nossa e não regra da JK.
  */
@@ -23,10 +23,10 @@ type Props =
   | {
       aba: "lista";
       lista: DadosDaListaDoDia | null;
-      visto: string;
       mais: number;
       registrar: Registrar;
       desfazer: Desfazer;
+      reservar?: Reservar;
       compras?: PedidoDoSite[];
       marcarPedido?: MarcarPedido;
     };
@@ -65,7 +65,7 @@ export function TelaDeOportunidades(props: Props) {
   );
 }
 
-function AbaDaLista({ lista, visto, mais, registrar, desfazer, compras, marcarPedido }: Extract<Props, { aba: "lista" }>) {
+function AbaDaLista({ lista, mais, registrar, desfazer, reservar, compras, marcarPedido }: Extract<Props, { aba: "lista" }>) {
   return (
     <>
       {lista === null ? (
@@ -73,7 +73,7 @@ function AbaDaLista({ lista, visto, mais, registrar, desfazer, compras, marcarPe
           <span className="font-semibold text-ink">Não deu para montar a lista agora.</span> Recarregue a página em alguns segundos.
         </p>
       ) : (
-        <ListaDoDia dados={lista} visto={visto} mais={mais} registrar={registrar} desfazer={desfazer} compras={compras} marcarPedido={marcarPedido} />
+        <ListaDoDia dados={lista} mais={mais} registrar={registrar} desfazer={desfazer} reservar={reservar} compras={compras} marcarPedido={marcarPedido} />
       )}
 
       <section className="mt-9 max-w-3xl text-[0.72rem] leading-relaxed text-muted" aria-label="Como a lista do dia é feita">
@@ -86,11 +86,13 @@ function AbaDaLista({ lista, visto, mais, registrar, desfazer, compras, marcarPe
           quem comprou aliança de namoro há {Math.round(JANELAS_DA_LISTA.escada_de / 30)} a {Math.round(JANELAS_DA_LISTA.escada_ate / 30)} meses e não
           comprou de noivado nem de casamento; as conversas do e-commerce na Kommo que fecharam sem retorno; e quem comprou em prata
           há {Math.round(JANELAS_DA_LISTA.prata_de / 30)} a {Math.round(JANELAS_DA_LISTA.prata_ate / 30)} meses e nunca em ouro. Cada cliente entra uma vez
-          só, com o vendedor que já cuida dele (pela ficha, pelo último pedido marcado ou pela Kommo); quem não tem dono é dividido
-          entre os vendedores, sempre com a mesma pessoa.
+          só, e a lista é a MESMA para todos os vendedores: qualquer um atende qualquer cliente. Quem toca em “Chamar no WhatsApp”
+          segura o cliente por {RESERVA_MINUTOS} minutos, e ele sai da lista dos outros enquanto isso. A venda é de quem vendeu (a
+          última assistência antes da compra), nunca de quem só chamou.
         </p>
         <p className="mt-2">
-          São {POR_DIA} nomes por dia em cada lista, no máximo {TETO_POR_FONTE} da mesma base, e o que foi feito hoje conta. Depois
+          São {POR_DIA} nomes por dia para cada vendedor ativo, somados numa lista só, no máximo {TETO_POR_FONTE} da mesma base por
+          vendedor, e o que o time fez hoje conta. Depois
           de “Falei” o cliente volta em {ESPERA.falei} dias; depois de “Vendeu”, em {ESPERA.vendeu}; sem resposta, em{" "}
           {ESPERA.sem_resposta} dias, e depois de {ESPERA.sem_resposta_seguidas} sem resposta seguidas, em {ESPERA.sem_resposta_longa}.
           “Não quer contato” e “Número errado” tiram o cliente de todas as listas, as de data também. Esses números são ponto de
