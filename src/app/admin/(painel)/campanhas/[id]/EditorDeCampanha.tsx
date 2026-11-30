@@ -10,6 +10,7 @@ import { lerNumero } from "../../margem/PainelDeMargem";
 import { pct, reais } from "../../produtos/util";
 import { mudarEstado, mudarPreco, descontoParaTodos, adicionar, remover, ajustarAoMaximo, salvarDados } from "../actions";
 import { COR_DO_STATUS, ROTULO_DO_STATUS } from "../status";
+import { LevarPelaApi } from "./LevarPelaApi";
 import { LevarPromocaoParaLoja } from "./LevarPromocaoParaLoja";
 
 export type ProdutoParaAdicionar = {
@@ -311,7 +312,11 @@ function Situacao({
 
       {campanha.status === "aprovada" ? (
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto]">
-          <LevarPromocaoParaLoja campanhaId={campanha.id} exportadaEm={campanha.exportadaEm} />
+          <div className="space-y-4">
+            {/* Cartão 114: pela API, produto a produto, sem regravar estoque. A planilha fica como segundo caminho. */}
+            {admin ? <LevarPelaApi campanhaId={campanha.id} /> : null}
+            <LevarPromocaoParaLoja campanhaId={campanha.id} exportadaEm={campanha.exportadaEm} />
+          </div>
           {admin ? (
             <div className="flex flex-wrap items-start gap-2">
               <button

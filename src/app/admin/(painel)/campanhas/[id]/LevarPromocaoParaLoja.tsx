@@ -49,7 +49,7 @@ export function LevarPromocaoParaLoja({ campanhaId, exportadaEm }: { campanhaId:
 
   return (
     <div>
-      <p className="text-sm font-semibold text-ink">Levar para a loja</p>
+      <p className="text-sm font-semibold text-ink">Levar para a loja pela planilha</p>
       <ol className="mt-2 list-decimal space-y-1 pl-4 text-xs leading-relaxed text-muted">
         <li>Na Tray, exporte os produtos agora.</li>
         <li>Escolha o arquivo aqui. Volta uma planilha só com os produtos da campanha e o preço de promoção com as datas.</li>

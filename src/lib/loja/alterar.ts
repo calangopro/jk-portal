@@ -36,7 +36,7 @@ export type Previa =
   | { estado: "nao_autorizada" }
   | { estado: "nao_achado" }
   | { estado: "invalida"; erro: string }
-  | { estado: "previa"; atual: EstadoNaLoja; mudancas: Mudanca[]; avisos: string[] };
+  | { estado: "previa"; atual: EstadoNaLoja; mudancas: Mudanca[]; avisos: string[]; final?: EstadoNaLoja };
 
 export type Resultado =
   | { estado: "nao_autorizada" }
@@ -66,7 +66,7 @@ export async function preverEdicaoDoProduto(db: SupabaseClient, p: Pedido): Prom
   if (lido.estado !== "ok") return lido;
   const preparo = prepararEdicao(lido.atual, p.edicao, { podePreco: p.podePreco });
   if (!preparo.ok) return { estado: "invalida", erro: preparo.erro };
-  return { estado: "previa", atual: lido.atual, mudancas: preparo.mudancas, avisos: preparo.avisos };
+  return { estado: "previa", atual: lido.atual, mudancas: preparo.mudancas, avisos: preparo.avisos, final: preparo.final };
 }
 
 const recorte = (e: EstadoNaLoja, campos: Campo[]) => Object.fromEntries(campos.map((c) => [c, e[c]]));

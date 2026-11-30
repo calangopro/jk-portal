@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { avisosDeMargem } from "@/lib/loja/margem-na-edicao";
 import { ehAdmin } from "@/lib/auth/acessos";
 import { requireArea, requireStaff } from "@/lib/auth/session";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -187,7 +188,17 @@ export async function lerNaLoja(trayId: string) {
 
 export async function preverNaLoja(trayId: string, edicao: Edicao): Promise<Previa> {
   const perfil = await requireArea("loja");
-  return preverEdicaoDoProduto(createAdminClient(), { loja: "jk", trayId: String(trayId), edicao, podePreco: ehAdmin(perfil.role) });
+  const db = createAdminClient();
+  const previa = await preverEdicaoDoProduto(db, { loja: "jk", trayId: String(trayId), edicao, podePreco: ehAdmin(perfil.role) });
+  // Cartão 114: preço novo confere a margem, como a campanha. Só preço muda, e só a diretoria muda preço.
+  if (previa.estado === "previa" && previa.final && ehAdmin(perfil.role)) {
+    const deMargem = await avisosDeMargem(db, String(trayId), previa.final, previa.mudancas).catch((e) => {
+      console.error("[produtos] margem na edição:", e instanceof Error ? e.message : e);
+      return ["Não deu para conferir a margem do preço novo agora."];
+    });
+    return { ...previa, avisos: [...deMargem, ...previa.avisos] };
+  }
+  return previa;
 }
 
 export async function gravarNaLoja(trayId: string, edicao: Edicao): Promise<Resultado> {
