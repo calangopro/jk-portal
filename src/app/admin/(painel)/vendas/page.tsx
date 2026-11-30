@@ -2,7 +2,7 @@ import { ehAdmin } from "@/lib/auth/acessos";
 import { requireArea } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { lerVendasDaTela } from "@/lib/vendas/dados";
-import { hojeEmSaoPaulo, intervaloDoPeriodo, lerPeriodo } from "@/lib/vendas/periodo";
+import { hojeEmSaoPaulo, intervaloDoPeriodo, lerContra, lerPeriodo } from "@/lib/vendas/periodo";
 import { sobraDoPeriodo } from "@/lib/vendas/sobra";
 import { PainelDeVendas } from "./PainelDeVendas";
 
@@ -26,16 +26,19 @@ export const metadata = { title: "Vendas" };
 export default async function VendasPage({
   searchParams,
 }: {
-  searchParams: Promise<{ periodo?: string }>;
+  searchParams: Promise<{ periodo?: string; contra?: string }>;
 }) {
   const perfil = await requireArea("vendas");
-  const chave = lerPeriodo((await searchParams).periodo);
+  const q = await searchParams;
+  const chave = lerPeriodo(q.periodo);
+  // Cartão 109: "?contra=ano" compara com o mesmo período do ano passado.
+  const contra = lerContra(q.contra);
   const hoje = hojeEmSaoPaulo();
   const intervalo = intervaloDoPeriodo(chave, hoje);
   // Para onde vai cada venda é custo e taxa da empresa (cartão 80): só o administrador, e só ele dispara a leitura.
   const [dados, sobra] = await Promise.all([
-    lerVendasDaTela(await createClient(), chave, hoje),
+    lerVendasDaTela(await createClient(), chave, hoje, contra),
     ehAdmin(perfil.role) ? sobraDoPeriodo(intervalo.de, intervalo.ate).catch((e) => { console.error("[vendas] sobra:", e instanceof Error ? e.message : e); return null; }) : Promise.resolve(null),
   ]);
-  return <PainelDeVendas chave={chave} hoje={hoje} {...dados} sobra={sobra} />;
+  return <PainelDeVendas chave={chave} hoje={hoje} contra={contra} {...dados} sobra={sobra} />;
 }

@@ -186,3 +186,32 @@ export function intervaloDoPeriodo(chave: ChaveDePeriodo, hoje: string): Interva
     comparacao: `sobre os mesmos dias de ${nomeDoMes(anteriorDe)}`,
   };
 }
+
+/** Com o que o período é comparado: o período anterior (padrão) ou o mesmo período do ano passado (cartão 109). */
+export type Contra = "anterior" | "ano";
+
+export function lerContra(v: unknown): Contra {
+  return v === "ano" ? "ano" : "anterior";
+}
+
+/** O mesmo dia um ano antes. 29 de fevereiro vira 28. */
+export function umAnoAntes(dia: string): string {
+  const ano = Number(dia.slice(0, 4)) - 1;
+  const mmdd = dia.slice(5);
+  const bissexto = (ano % 4 === 0 && ano % 100 !== 0) || ano % 400 === 0;
+  return `${ano}-${mmdd === "02-29" && !bissexto ? "02-28" : mmdd}`;
+}
+
+/**
+ * O período contra o MESMO período do ano passado (cartão 109): a Black contra
+ * a Black, o Natal contra o Natal. Só existe desde que os pedidos de 2025
+ * entraram no painel; antes disso, a comparação daria zero.
+ */
+export function contraOAnoPassado(i: Intervalo): Intervalo {
+  return { ...i, anteriorDe: umAnoAntes(i.de), anteriorAte: umAnoAntes(i.ate), comparacao: `sobre o mesmo período de ${Number(i.de.slice(0, 4)) - 1}` };
+}
+
+export function intervaloComparado(chave: ChaveDePeriodo, hoje: string, contra: Contra): Intervalo {
+  const i = intervaloDoPeriodo(chave, hoje);
+  return contra === "ano" ? contraOAnoPassado(i) : i;
+}

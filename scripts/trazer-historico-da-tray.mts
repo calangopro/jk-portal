@@ -5,6 +5,7 @@
  *   npm run vendas:historico                         grava
  *   npm run vendas:historico -- --desde=2026-05-01   de que dia em diante (o padrão)
  *   npm run vendas:historico -- --maximo=50          para depois de tantos pedidos pedidos à loja
+ *   npm run vendas:historico -- --so-para-tras       pula o meio e só desce dos números mais antigos (cartão 109)
  *
  * POR QUE EXISTE. A rotina (`/api/cron/pedidos-da-tray`) anda pelo que foi
  * ALTERADO, a partir da lista de pedidos. Duas coisas ficam fora do alcance
@@ -66,6 +67,9 @@ const opcao = (nome: string) => process.argv.find((a) => a.startsWith(`--${nome}
 const simular = process.argv.includes("--simular");
 const desde = opcao("desde") ?? "2026-05-01";
 const maximo = Number(opcao("maximo")) || Infinity;
+// Cartão 109: o meio (do menor ao maior número do painel) relê, a cada rodada, os pedidos antigos que a API
+// devolve sem a sessão da Tray. Para trazer só o que é de antes do primeiro pedido do painel, pula-se o meio.
+const soParaTras = process.argv.includes("--so-para-tras");
 if (!/^\d{4}-\d{2}-\d{2}$/.test(desde)) {
   console.error("O dia de corte precisa ser AAAA-MM-DD.");
   process.exit(1);
@@ -204,7 +208,7 @@ const inicio = Date.now();
 const cabe = () => totais.pedidos < maximo;
 
 // 1. Do menor número do painel até o maior: o que falta e o que nunca foi lido pela API.
-for (let id = menor; id <= maior && cabe(); id += 2) {
+for (let id = menor; id <= maior && cabe() && !soParaTras; id += 2) {
   if (noBanco.get(id) === true) continue;
   await tratar(id);
   if (totais.pedidos % 200 === 0) console.log(`  ${totais.pedidos} pedidos pedidos à loja, no número ${id}: ${totais.novos} novos, ${totais.completados} completados, ${totais.naoExistem} que não existem`);
