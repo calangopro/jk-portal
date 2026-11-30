@@ -14,6 +14,7 @@ import { DIAS_DE_ATRASO, diasEntreDatas, tomDaEspera } from "@/lib/fabrica/etapa
 import { PRAZOS_DA_KOMMO, sinaisDaKommo, type AlertasDaKommo } from "@/lib/kommo/funil";
 import { andamentoDaMeta, diasDoMes, type Andamento } from "@/lib/painel/meta";
 import { sinaisDaSaude } from "@/lib/painel/saude";
+import { alertasDaKommoGuardados } from "@/lib/painel/guardados";
 import { lerSaude } from "@/lib/painel/saude-dados";
 import { calcularSinais, type EntradaDosSinais, type Sinal } from "@/lib/painel/sinais";
 import { lerMeuMesNoServidor } from "@/lib/pedidos/dados";
@@ -24,7 +25,7 @@ import { SEM_RESUMO, esperandoPorMim as esperandoNoChat } from "@/lib/time/chat"
 import { lerResumoDoChat } from "@/lib/time/dados";
 import { lerResumoDeGasto } from "@/lib/trafego/dados";
 import { retornoPorPlataforma } from "@/lib/trafego/retorno";
-import { lerResumoDeVendas, ultimaImportacao } from "@/lib/vendas/dados";
+import { lerResumoDeVendasGuardado, ultimaImportacao } from "@/lib/vendas/dados";
 import { mediasDeHoje } from "@/lib/vendas/sobra";
 import type { Pendencia } from "@/lib/painel/conta-pendente";
 import { lerContaPendente } from "@/lib/painel/conta-pendente-dados";
@@ -65,16 +66,16 @@ async function souAdmin() {
   return ehAdmin((await perfil()).role);
 }
 
-export const vendasAtual = cache(async () => ((await pode("vendas")) ? lerResumoDeVendas(await db(), datas().de, datas().hoje) : null));
+export const vendasAtual = cache(async () => ((await pode("vendas")) ? lerResumoDeVendasGuardado(await db(), datas().de, datas().hoje) : null));
 export const vendasAnterior = cache(async () => {
   if (!(await pode("vendas"))) return null;
   const { de } = datas();
-  return lerResumoDeVendas(await db(), somarDias(de, -DIAS), somarDias(de, -1));
+  return lerResumoDeVendasGuardado(await db(), somarDias(de, -DIAS), somarDias(de, -1));
 });
 const ultimaLeitura = cache(async () => ((await pode("vendas")) ? ultimaImportacao(await db()) : null));
 const filaDeRecuperacao = cache(async () => ((await pode("recuperacao")) ? lerFilaDeRecuperacao(await db(), 14) : null));
 const despesas = cache(async () => ((await souAdmin()) ? lerDespesas(await db()) : null));
-export const vendasDoMes = cache(async () => ((await pode("vendas")) ? lerResumoDeVendas(await db(), datas().mes, datas().hoje) : null));
+export const vendasDoMes = cache(async () => ((await pode("vendas")) ? lerResumoDeVendasGuardado(await db(), datas().mes, datas().hoje) : null));
 const metaDoMes = cache(async () => {
   if (!(await pode("vendas"))) return 0;
   const { data } = await (await db()).from("metas").select("valor").eq("mes", datas().mes).maybeSingle();
@@ -93,8 +94,7 @@ export const oportunidades = cache(async () => {
 });
 const alertasDaKommo = cache(async () => {
   if (!(await pode("vendas"))) return null;
-  const r = await (await db()).rpc("kommo_alertas", { p_atencao_min: PRAZOS_DA_KOMMO.atencao, p_ruim_min: PRAZOS_DA_KOMMO.ruim });
-  return (r.data ?? null) as AlertasDaKommo | null;
+  return alertasDaKommoGuardados(await db());
 });
 const saude = cache(async () => ((await souAdmin()) ? lerSaude(await db()) : null));
 const filaDaFabrica = cache(async () => ((await pode("fabrica")) ? lerFilaDaFabrica(await db(), 15) : null));
