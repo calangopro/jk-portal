@@ -1,11 +1,11 @@
 import { ehAdmin } from "@/lib/auth/acessos";
 import { requireArea } from "@/lib/auth/session";
 import { lerFilaDaFabrica } from "@/lib/fabrica/dados";
-import { ENTRADA, lerEtapa } from "@/lib/fabrica/etapas";
+import { ENTRADA, intervaloDaFabrica, lerEtapa, lerPeriodoDaFabrica } from "@/lib/fabrica/etapas";
 import { createClient } from "@/lib/supabase/server";
 import { hojeEmSaoPaulo } from "@/lib/vendas/periodo";
 import { darCiencia, marcarTrabalho, moverPedido, moverVarios, salvarEtapas } from "./actions";
-import { JANELAS, TelaDaFabrica } from "./Tela";
+import { TelaDaFabrica } from "./Tela";
 
 export const metadata = { title: "Fila da fábrica" };
 
@@ -18,11 +18,13 @@ export const metadata = { title: "Fila da fábrica" };
  * do banco que não devolve preço nem custo: a fábrica não tem leitura do
  * faturamento. O desenho mora em `Tela.tsx`.
  */
-export default async function FabricaPage({ searchParams }: { searchParams: Promise<{ etapa?: string; dias?: string; busca?: string }> }) {
+export default async function FabricaPage({ searchParams }: { searchParams: Promise<{ etapa?: string; periodo?: string; dias?: string; busca?: string }> }) {
   const quem = await requireArea("fabrica");
   const sp = await searchParams;
-  const dias = JANELAS.includes(Number(sp.dias)) ? Number(sp.dias) : JANELAS[0];
-  const fila = await lerFilaDaFabrica(await createClient(), dias);
+  // Hoje, ontem, 15, 30 ou 60 dias, ou personalizado (cartão 123). `?dias=` é o endereço antigo e ainda vale.
+  const hoje = hojeEmSaoPaulo();
+  const periodo = lerPeriodoDaFabrica(sp.periodo, sp.dias);
+  const fila = await lerFilaDaFabrica(await createClient(), intervaloDaFabrica(periodo, hoje));
   // `?busca=<número>` é por onde chega quem clicou num pedido marcado no chat do time: só número, nunca texto digitado.
   const busca = sp.busca && /^[0-9]{1,12}$/.test(sp.busca) ? sp.busca : "";
   const pedida = lerEtapa(sp.etapa);
@@ -31,8 +33,8 @@ export default async function FabricaPage({ searchParams }: { searchParams: Prom
     <TelaDaFabrica
       fila={fila}
       etapa={etapa}
-      dias={dias}
-      hoje={hojeEmSaoPaulo()}
+      periodo={periodo}
+      hoje={hoje}
       buscaInicial={busca}
       mover={moverPedido}
       moverVarios={moverVarios}

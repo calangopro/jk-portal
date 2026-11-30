@@ -11,6 +11,7 @@
  * Arquivo puro, para o teste rodar sem banco.
  */
 import type { Tom } from "../painel/tons.ts";
+import { diaCurto, lerPersonalizado } from "../vendas/periodo.ts";
 
 /**
  * A chave de uma etapa. Desde a 0191 as etapas moram na tabela
@@ -353,6 +354,107 @@ export function ordenarFila<T extends PedidoParaFiltro>(pedidos: T[]): T[] {
       || chave(a.p).localeCompare(chave(b.p))
       || a.i - b.i)
     .map((x) => x.p);
+}
+
+// ------------------------------------------------------------ a ordem escolhida (cartão 123)
+
+/**
+ * As ordens que a lista oferece. Só a da bancada (a padrão) põe motoboy e
+ * urgente em cima: quem escolhe "mais antigo" quer a fila pela data, sem nada
+ * furando. Nas etapas finais a da bancada é a mais recente primeiro, para o que
+ * acabou de sair ficar em cima.
+ */
+export const ORDENS = [
+  { chave: "bancada", rotulo: "Da bancada (urgente primeiro)" },
+  { chave: "antigo", rotulo: "Mais antigo primeiro" },
+  { chave: "recente", rotulo: "Mais recente primeiro" },
+  { chave: "prazo", rotulo: "Prazo mais perto" },
+  { chave: "os", rotulo: "Número da OS" },
+] as const;
+
+export type OrdemDaFila = (typeof ORDENS)[number]["chave"];
+
+export function lerOrdem(v: unknown): OrdemDaFila {
+  return ORDENS.some((o) => o.chave === v) ? (v as OrdemDaFila) : "bancada";
+}
+
+/**
+ * A lista na ordem escolhida. A lista chega na ordem de chegada (a função do
+ * banco ordena pelo instante do pedido), e essa ordem desempata tudo: dois
+ * pedidos do mesmo dia ficam como chegaram (ou ao contrário, em "mais recente").
+ * Prazo mais perto: pela data interna da fábrica (`dataInterna`), e quem não tem
+ * prazo vai para o fim, pela chegada. Número da OS: do menor para o maior, e
+ * trabalho sem OS (pedido antigo que ninguém tocou) vai para o fim.
+ */
+export function ordenarComo<T extends PedidoParaFiltro>(pedidos: T[], ordem: OrdemDaFila, final = false): T[] {
+  if (ordem === "bancada") return final ? [...pedidos].reverse() : ordenarFila(pedidos);
+  const comIndice = pedidos.map((p, i) => ({ p, i }));
+  const porChegada = (a: { p: T; i: number }, b: { p: T; i: number }) => a.p.dia.localeCompare(b.p.dia) || a.i - b.i;
+  const fimSeNulo = <V,>(x: V | null, y: V | null, cmp: (x: V, y: V) => number) =>
+    x === null && y === null ? 0 : x === null ? 1 : y === null ? -1 : cmp(x, y);
+  const regra: Record<Exclude<OrdemDaFila, "bancada">, (a: { p: T; i: number }, b: { p: T; i: number }) => number> = {
+    antigo: porChegada,
+    recente: (a, b) => -porChegada(a, b),
+    prazo: (a, b) =>
+      fimSeNulo(dataInterna(a.p.prazo ?? null, a.p.prioridade ?? "normal"), dataInterna(b.p.prazo ?? null, b.p.prioridade ?? "normal"), (x, y) => x.localeCompare(y))
+      || porChegada(a, b),
+    os: (a, b) => fimSeNulo(a.p.os ?? null, b.p.os ?? null, (x, y) => x - y) || porChegada(a, b),
+  };
+  return comIndice.sort(regra[ordem]).map((x) => x.p);
+}
+
+// ------------------------------------------------------------ o período (cartão 123)
+
+/**
+ * Os períodos da fila. A régua de dia é a das telas de vendas
+ * (`src/lib/vendas/periodo.ts`, dia de São Paulo e personalizado
+ * `AAAA-MM-DD_AAAA-MM-DD`); os fixos são os da fábrica. Vale pelo dia do
+ * pedido pago (ou da venda, ou da OS aberta à mão), e o que a fábrica já pegou
+ * continua na fila fora dele.
+ */
+export const PERIODOS_DA_FABRICA = [
+  { chave: "hoje", rotulo: "Hoje" },
+  { chave: "ontem", rotulo: "Ontem" },
+  { chave: "15d", rotulo: "15 dias" },
+  { chave: "30d", rotulo: "30 dias" },
+  { chave: "60d", rotulo: "60 dias" },
+] as const;
+
+export type PeriodoDaFabrica = (typeof PERIODOS_DA_FABRICA)[number]["chave"] | `${string}_${string}`;
+
+/** O período pedido no endereço. `?dias=30`, o endereço antigo, ainda vale. */
+export function lerPeriodoDaFabrica(periodo: string | undefined, diasAntigo?: string): PeriodoDaFabrica {
+  if (PERIODOS_DA_FABRICA.some((p) => p.chave === periodo)) return periodo as PeriodoDaFabrica;
+  const p = lerPersonalizado(periodo);
+  if (p) return `${p.de}_${p.ate}`;
+  if (diasAntigo === "30" || diasAntigo === "60") return `${diasAntigo}d`;
+  return "15d";
+}
+
+/** As duas pontas do período, inclusive. O fim que ainda não chegou fecha em hoje. */
+export function intervaloDaFabrica(chave: PeriodoDaFabrica, hoje: string): { de: string; ate: string } {
+  if (chave === "hoje") return { de: hoje, ate: hoje };
+  if (chave === "ontem") {
+    const ontem = somarDias(hoje, -1);
+    return { de: ontem, ate: ontem };
+  }
+  const p = lerPersonalizado(chave);
+  if (p) {
+    const ate = p.ate > hoje ? hoje : p.ate;
+    return { de: p.de > ate ? ate : p.de, ate };
+  }
+  const n = chave === "60d" ? 60 : chave === "30d" ? 30 : 15;
+  return { de: somarDias(hoje, -(n - 1)), ate: hoje };
+}
+
+/** Como a tela diz o período numa frase: "hoje", "nos últimos 15 dias", "de 01/11 a 10/11". */
+export function periodoEmFrase(chave: PeriodoDaFabrica, hoje: string): string {
+  if (chave === "hoje") return "hoje";
+  if (chave === "ontem") return "ontem";
+  const fixo = PERIODOS_DA_FABRICA.find((p) => p.chave === chave);
+  if (fixo) return `nos últimos ${fixo.rotulo}`;
+  const { de, ate } = intervaloDaFabrica(chave, hoje);
+  return de === ate ? `em ${diaCurto(de)}` : `de ${diaCurto(de)} a ${diaCurto(ate)}`;
 }
 
 export type FiltroDaFila = {

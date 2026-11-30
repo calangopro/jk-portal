@@ -1,7 +1,11 @@
 import Link from "next/link";
 import { Maximize } from "lucide-react";
 import type { FilaDaFabrica } from "@/lib/fabrica/dados";
-import { DIAS_ANTES_DO_PRAZO, DIAS_DE_ATENCAO, DIAS_DE_ATRASO, ETAPAS_DE_FABRICA, atrasado, etapasAtivas, type Etapa } from "@/lib/fabrica/etapas";
+import {
+  DIAS_ANTES_DO_PRAZO, DIAS_DE_ATENCAO, DIAS_DE_ATRASO, ETAPAS_DE_FABRICA, PERIODOS_DA_FABRICA, atrasado, etapasAtivas, periodoEmFrase,
+  type Etapa, type PeriodoDaFabrica,
+} from "@/lib/fabrica/etapas";
+import { SeletorDePeriodo } from "../SeletorDePeriodo";
 import { EditorDeEtapas, type SalvarEtapas } from "./EditorDeEtapas";
 import type { DarCiencia } from "./Alteracoes";
 import { ListaDaFabrica, type Marcar, type Mover, type MoverVarios } from "./Lista";
@@ -17,20 +21,22 @@ import { ListaDaFabrica, type Marcar, type Mover, type MoverVarios } from "./Lis
  * filtros, foto da peça, seleção de vários) mora em `Lista.tsx`, que roda no
  * navegador: filtrar não vai ao servidor.
  *
- * A ordem é a da bancada (`ordenarFila`): motoboy e urgente primeiro, depois a
- * data interna mais perto, depois a chegada. Nas etapas finais a ordem
- * inverte, para o que acabou de sair ficar em cima.
+ * A ordem padrão é a da bancada (`ordenarFila`): motoboy e urgente primeiro,
+ * depois a data interna mais perto, depois a chegada. Nas etapas finais a ordem
+ * inverte, para o que acabou de sair ficar em cima. A pessoa pode trocar por
+ * mais antigo, mais recente, prazo ou número da OS (`ordenarComo`, cartão 123),
+ * e a escolha fica guardada no aparelho.
+ *
+ * O período (hoje, ontem, 15, 30 ou 60 dias, ou personalizado) vai no endereço
+ * (`?periodo=`), com a régua de dia das telas de vendas.
  */
 
-/** As janelas de dias que a tela oferece. A primeira é a de fábrica. */
-export const JANELAS = [15, 30, 60];
-
 export function TelaDaFabrica({
-  fila, etapa, dias, hoje, buscaInicial = "", mover, moverVarios, marcar, ciente, salvarEtapas,
+  fila, etapa, periodo, hoje, buscaInicial = "", mover, moverVarios, marcar, ciente, salvarEtapas,
 }: {
   fila: FilaDaFabrica | null;
   etapa: Etapa;
-  dias: number;
+  periodo: PeriodoDaFabrica;
   hoje: string;
   /** O número de pedido que já vem digitado na busca (quem chega de um pedido marcado no chat). */
   buscaInicial?: string;
@@ -44,6 +50,7 @@ export function TelaDaFabrica({
   const pedidos = fila?.pedidos ?? [];
   const etapas = fila?.etapas ?? ETAPAS_DE_FABRICA;
   const quantos = (e: Etapa) => pedidos.filter((p) => p.etapa === e).length;
+  const noPeriodo = periodoEmFrase(periodo, hoje);
   const atrasados = (e: Etapa) => pedidos.filter((p) => p.etapa === e && atrasado(p, hoje)).length;
 
   return (
@@ -52,7 +59,7 @@ export function TelaDaFabrica({
         <p className="eyebrow">Fábrica</p>
         <h1 className="font-display mt-2 text-3xl text-ink sm:text-4xl">Fila da fábrica</h1>
         <p className="mt-2 max-w-3xl text-sm text-muted sm:text-base">
-          Cada trabalho tem o código da ordem de serviço (OS). Urgente e motoboy vêm primeiro. O botão grande leva para
+          Cada trabalho tem o código da ordem de serviço (OS). Na ordem da bancada, urgente e motoboy vêm primeiro. O botão grande leva para
           a etapa seguinte, Mudar etapa pula direto e Marcar vários move muitos de uma vez.
         </p>
         <div className="mt-3 flex flex-wrap items-start gap-2">
@@ -78,7 +85,7 @@ export function TelaDaFabrica({
               return (
                 <Link
                   key={e.chave}
-                  href={`?etapa=${e.chave}&dias=${dias}`}
+                  href={`?etapa=${e.chave}&periodo=${periodo}`}
                   scroll={false}
                   aria-current={ativa ? "page" : undefined}
                   className={`painel-toque flex w-40 shrink-0 flex-col rounded-[14px] p-3 sm:w-auto ${ativa ? "painel-aba-ativa" : "border border-ink/10 bg-white text-ink"}`}
@@ -99,30 +106,20 @@ export function TelaDaFabrica({
           </nav>
 
           {/* No celular a frase some: o que importa ali é chegar logo no primeiro pedido. Ela está no rodapé. */}
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-            <p className="hidden text-xs text-muted sm:block">
-              Pedidos pagos nos últimos {dias} dias. Pedido que a fábrica já pegou continua na fila mesmo passando disso.
+          <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
+            <p className="hidden max-w-xl pt-2 text-xs text-muted sm:block">
+              Pedidos pagos {noPeriodo}. Pedido que a fábrica já pegou continua na fila mesmo fora do período.
             </p>
-            <nav aria-label="Janela de dias" className="flex gap-1 rounded-full border border-border bg-surface/60 p-1">
-              {JANELAS.map((d) => (
-                <Link
-                  key={d}
-                  href={`?etapa=${etapa}&dias=${d}`}
-                  scroll={false}
-                  aria-current={d === dias ? "page" : undefined}
-                  className={"whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold " + (d === dias ? "painel-aba-ativa" : "text-muted hover:text-ink")}
-                >
-                  {d} dias
-                </Link>
-              ))}
-            </nav>
+            <div className="min-w-0 max-w-full">
+              <SeletorDePeriodo atual={periodo} periodos={PERIODOS_DA_FABRICA} extra={`&etapa=${etapa}`} />
+            </div>
           </div>
 
           <ListaDaFabrica pedidos={pedidos} etapas={etapas} etapa={etapa} hoje={hoje} buscaInicial={buscaInicial} mover={mover} moverVarios={moverVarios} marcar={marcar} ciente={ciente} />
 
           <p className="mt-5 max-w-3xl text-[0.7rem] leading-relaxed text-muted">
-            A fila mostra os pedidos pagos nos últimos {dias} dias, e pedido que a fábrica já pegou continua nela mesmo
-            passando disso. Com prazo anotado, a fábrica termina {DIAS_ANTES_DO_PRAZO} dias antes dele (no próprio dia, em urgente e
+            A fila mostra os pedidos pagos {noPeriodo}, e pedido que a fábrica já pegou continua nela mesmo
+            fora do período. Com prazo anotado, a fábrica termina {DIAS_ANTES_DO_PRAZO} dias antes dele (no próprio dia, em urgente e
             motoboy), e o selo fica em âmbar a partir dessa data e em vermelho depois do prazo. Sem prazo, a data fica em
             âmbar a partir de {DIAS_DE_ATENCAO} dias do pagamento e em vermelho a partir de {DIAS_DE_ATRASO}. São regras de partida, a
             confirmar com a fábrica. Pedido que a loja marca como enviado ou finalizado sai da produção sozinho. O rastreio

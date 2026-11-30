@@ -41,6 +41,6 @@ const marcar = async () => {
 
 const demo: Demo = {
   caminho: "/admin/fabrica",
-  desenho: () => <TelaDaFabrica fila={fila} etapa="a_produzir" dias={15} hoje="2026-11-19" mover={mover} moverVarios={moverVarios} marcar={marcar} ciente={ciente} />,
+  desenho: () => <TelaDaFabrica fila={fila} etapa="a_produzir" periodo="15d" hoje="2026-11-19" mover={mover} moverVarios={moverVarios} marcar={marcar} ciente={ciente} />,
 };
 export default demo;
