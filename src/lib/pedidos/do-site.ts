@@ -10,11 +10,13 @@
  * valor de todos os pedidos deixaria somar o faturamento da loja.
  */
 
-export type FiltroDoVendedor = "sem_vendedor" | "meus" | "todos";
+export type FiltroDoVendedor = "sem_vendedor" | "meus" | "meus_contatos" | "todos";
 
 export const FILTROS: { chave: FiltroDoVendedor; nome: string }[] = [
   { chave: "sem_vendedor", nome: "Sem vendedor" },
   { chave: "meus", nome: "Meus" },
+  // Cartão 107: pedido sem vendedor de cliente que a pessoa chamou pela lista do dia nos 30 dias antes.
+  { chave: "meus_contatos", nome: "Chamei pela lista" },
   { chave: "todos", nome: "Todos" },
 ];
 
@@ -81,6 +83,11 @@ export type PedidoDoSite = {
   meu: boolean;
   /** Só no pedido que é da pessoa, ou para quem vê o faturamento. */
   total: number | null;
+  /**
+   * Cartão 107: quem chamou este cliente pela lista do dia nos 30 dias antes
+   * do pedido. Só vem em pedido sem vendedor, e é sugestão: quem marca é gente.
+   */
+  sugerido: { id: string; nome: string | null; em: string; resultado: string } | null;
 };
 
 export type ListaDePedidosDoSite = {
@@ -126,7 +133,27 @@ function lerPedido(v: unknown): PedidoDoSite | null {
     soPorFora: p.so_por_fora === true,
     meu: p.meu === true,
     total: numero(p.total),
+    sugerido: lerSugerido(p.sugerido),
   };
+}
+
+function lerSugerido(v: unknown): PedidoDoSite["sugerido"] {
+  const s = objeto(v);
+  if (!s || typeof s.id !== "string" || !texto(s.em)) return null;
+  return { id: s.id, nome: texto(s.nome), em: texto(s.em) as string, resultado: texto(s.resultado) ?? "falei" };
+}
+
+const COMO_FOI: Record<string, string> = { falei: "conversou", vendeu: "marcou como vendido", sem_resposta: "ficou sem resposta" };
+
+/**
+ * A frase da sugestão: "Você chamou este cliente pela lista do dia em 27/11
+ * (conversou)." O dia vem no fuso de São Paulo.
+ */
+export function textoDaSugestao(s: NonNullable<PedidoDoSite["sugerido"]>, eu: string | null): string {
+  const d = new Date(s.em);
+  const dia = Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" });
+  const quem = s.id === eu ? "Você chamou" : `${primeiro(s.nome) ?? "Outra pessoa"} chamou`;
+  return `${quem} este cliente pela lista do dia${dia ? ` em ${dia}` : ""} (${COMO_FOI[s.resultado] ?? "contato"}).`;
 }
 
 /** Lê o que `pedidos_do_site` devolve. Nulo é sem acesso (ou falha de leitura). */

@@ -22,6 +22,7 @@ import { lerEvento } from "../src/lib/pedidos/historico.ts";
 import {
   ESPERA, JANELAS as JANELAS_DA_LISTA, POR_DIA, TETO_POR_FONTE, arosDoPedido, donoDe, espalhar, linkDoWhatsapp, mesesDesde, montarListaDoDia,
   pecaCurta, pesoDe, textos, type Candidato, type ContatoDeHoje,
+  PRAZO_DA_ATRIBUICAO, lerPlacar, taxaDeConversa,
 } from "../src/lib/clientes/prospeccao.ts";
 
 let falhas = 0;
@@ -426,6 +427,18 @@ console.log("\nLista do dia (cartão 106)");
   confere("o link do WhatsApp leva a frase e recusa número torto",
     linkDoWhatsapp("5511999990000", "Oi, Ana!")?.endsWith("?text=Oi%2C%20Ana!") === true && linkDoWhatsapp("11999990000", "x") === null);
   confere("as premissas que vão ao banco existem", ESPERA.falei > ESPERA.sem_resposta && JANELAS_DA_LISTA.escada_de < JANELAS_DA_LISTA.escada_ate && POR_DIA > 0);
+}
+
+console.log("\nPlacar da lista do dia (cartão 107)");
+{
+  const p = lerPlacar({ por_vendedor: [
+    { vendedor_id: "a", vendedor: "Ana", contatos: 10, clientes: 9, falei: 4, sem_resposta: 5, vendeu: 1, sairam: 0, compras: 2, compras_valor: "599.4", compras_marcadas: 1, compras_sem_vendedor: 1 },
+    { vendedor: "sem id" },
+  ] });
+  confere("lê o placar e descarta a linha sem id", p !== null && p.length === 1 && p[0].comprasValor === 599.4 && p[0].semResposta === 5);
+  confere("conversa é falei mais vendeu sobre os contatos", p !== null && taxaDeConversa(p[0]) === 0.5 && taxaDeConversa({ contatos: 0, falei: 0, vendeu: 0 }) === null);
+  confere("placar estranho é nulo", lerPlacar(null) === null && lerPlacar({}) === null);
+  confere("o prazo da sugestão é o do banco (30 dias)", PRAZO_DA_ATRIBUICAO === 30);
 }
 
 if (falhas > 0) {

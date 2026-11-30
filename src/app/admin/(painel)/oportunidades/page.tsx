@@ -1,11 +1,12 @@
 import { requireArea } from "@/lib/auth/session";
 import { lerLojasFisicas, lerOportunidades } from "@/lib/clientes/dados";
-import { DIAS_DO_AVISO, JANELAS, JANELA_PADRAO } from "@/lib/clientes/oportunidades";
-import { MAIS } from "@/lib/clientes/prospeccao";
+import { DIAS_DO_AVISO, JANELAS, JANELA_PADRAO, somarDias } from "@/lib/clientes/oportunidades";
+import { MAIS, PRAZO_DA_ATRIBUICAO } from "@/lib/clientes/prospeccao";
 import { lerBaseDaListaDoDia, listaDoDia } from "@/lib/clientes/prospeccao-dados";
 import { createClient } from "@/lib/supabase/server";
 import { hojeEmSaoPaulo } from "@/lib/vendas/periodo";
-import { desfazerContatoDaLista, marcar, registrarContatoDaLista } from "../clientes/actions";
+import { lerPedidosDoSite, type PedidoDoSite } from "@/lib/pedidos/do-site";
+import { desfazerContatoDaLista, marcar, marcarPedidoComoMeu, registrarContatoDaLista } from "../clientes/actions";
 import { TelaDeOportunidades } from "./Tela";
 
 export const metadata = { title: "Oportunidades" };
@@ -55,6 +56,13 @@ export default async function OportunidadesPage({
   }
   // O "puxar mais" vale só para a lista aberta.
   const dados = base ? listaDoDia(base, mais > 0 && visto !== "todos" ? { [visto]: mais } : {}) : null;
+  // Cartão 107: na lista da própria pessoa, quem ela chamou e comprou no site depois, sem vendedor.
+  let compras: PedidoDoSite[] = [];
+  if (base && visto === base.eu) {
+    const { data, error } = await db.rpc("pedidos_do_site", { p_busca: null, p_filtro: "meus_contatos", p_de: somarDias(hoje, -PRAZO_DA_ATRIBUICAO), p_ate: hoje });
+    if (error) console.error("[oportunidades] pedidos_do_site:", error.message);
+    compras = (error ? null : lerPedidosDoSite(data))?.pedidos ?? [];
+  }
   return (
     <TelaDeOportunidades
       aba="lista"
@@ -63,6 +71,8 @@ export default async function OportunidadesPage({
       mais={mais}
       registrar={registrarContatoDaLista}
       desfazer={desfazerContatoDaLista}
+      compras={compras}
+      marcarPedido={marcarPedidoComoMeu}
     />
   );
 }

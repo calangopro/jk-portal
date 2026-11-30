@@ -1,11 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CheckCheck, CircleCheck, ListChecks, Loader2, Search, TriangleAlert, UserCheck, X } from "lucide-react";
+import { CheckCheck, CircleCheck, ListChecks, Loader2, PhoneCall, Search, TriangleAlert, UserCheck, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { COR_DO_TOM } from "@/lib/painel/tons";
 import {
-  FILTROS, PERIODOS_DO_PEDIDO, TETO_DA_LISTA, donoDoPedido, intervaloDoPedido, lerPedidosDoSite, pecasEmPalavra, podeEscolherNaLeva,
+  FILTROS, PERIODOS_DO_PEDIDO, TETO_DA_LISTA, donoDoPedido, intervaloDoPedido, lerPedidosDoSite, pecasEmPalavra, podeEscolherNaLeva, textoDaSugestao,
   type FiltroDoVendedor, type ListaDePedidosDoSite, type PedidoDoSite, type PeriodoDoPedido,
 } from "@/lib/pedidos/do-site";
 import { SeloDeTom } from "../Pecas";
@@ -60,9 +60,16 @@ const apiReal: ApiDosPedidos = {
 const reais = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const diaCurto = (d: string | null) => (d && /^\d{4}-\d{2}-\d{2}/.test(d) ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : "");
 
-export function TelaDosPedidos({ inicial, hoje, api = apiReal }: { inicial: ListaDePedidosDoSite | null; hoje: string; api?: ApiDosPedidos }) {
+export function TelaDosPedidos({
+  inicial, hoje, api = apiReal, filtroInicial = "sem_vendedor",
+}: {
+  inicial: ListaDePedidosDoSite | null;
+  hoje: string;
+  api?: ApiDosPedidos;
+  filtroInicial?: FiltroDoVendedor;
+}) {
   const [busca, setBusca] = useState("");
-  const [filtro, setFiltro] = useState<FiltroDoVendedor>("sem_vendedor");
+  const [filtro, setFiltro] = useState<FiltroDoVendedor>(filtroInicial);
   const [periodo, setPeriodo] = useState<PeriodoDoPedido>("30d");
   const [lista, setLista] = useState<ListaDePedidosDoSite | null>(inicial);
   const [carregando, setCarregando] = useState(false);
@@ -119,14 +126,16 @@ export function TelaDosPedidos({ inicial, hoje, api = apiReal }: { inicial: List
   const escolhiveis = pedidos.filter((p) => podeEscolherNaLeva(p, atribuir));
   const nomeDePara = lista?.vendedores.find((v) => v.id === para)?.nome ?? null;
 
-  const marcar = async (numeros: number[], qual: number | "leva") => {
+  /** `outro`: marcar para quem a lista do dia sugere (só a gerência). */
+  const marcar = async (numeros: number[], qual: number | "leva", outro?: { id: string; nome: string | null }) => {
     setOcupado(qual);
     setAviso(null);
-    const r = await api.marcar(numeros, qual === "leva" && para ? para : null);
+    const r = await api.marcar(numeros, outro ? outro.id : qual === "leva" && para ? para : null);
     setOcupado(null);
     setConfirmando(false);
     if (!r.ok) return setAviso({ tom: "ruim", texto: r.erro });
-    const dono = qual === "leva" && nomeDePara ? `de ${nomeDePara.split(/\s+/)[0]}` : "sua";
+    const nomeDoOutro = outro ? outro.nome ?? "outra pessoa" : qual === "leva" ? nomeDePara : null;
+    const dono = nomeDoOutro ? `de ${nomeDoOutro.split(/\s+/)[0]}` : "sua";
     const feito =
       r.marcados === 1 ? `Pedido marcado como venda ${dono}.` : r.marcados > 1 ? `${r.marcados} pedidos marcados como venda ${dono}.` : "Nenhum pedido marcado.";
     const recusa = r.recusados.length > 0 ? ` ${r.recusados.length === 1 ? "Um não foi" : `${r.recusados.length} não foram`}: ${r.recusados[0].erro}` : "";
@@ -147,7 +156,7 @@ export function TelaDosPedidos({ inicial, hoje, api = apiReal }: { inicial: List
   const contagem = lista
     ? lista.encontrados === 0
       ? null
-      : `${lista.encontrados} ${lista.encontrados === 1 ? "pedido pago" : "pedidos pagos"}${filtro === "sem_vendedor" ? " sem vendedor" : filtro === "meus" ? " seus" : ""}${
+      : `${lista.encontrados} ${lista.encontrados === 1 ? "pedido pago" : "pedidos pagos"}${filtro === "sem_vendedor" ? " sem vendedor" : filtro === "meus" ? " seus" : filtro === "meus_contatos" ? " de clientes que você chamou pela lista do dia" : ""}${
           lista.encontrados > TETO_DA_LISTA ? `. Mostrando os ${TETO_DA_LISTA} mais recentes: busque pelo nome, telefone ou número` : ""
         }.`
     : null;
@@ -239,6 +248,8 @@ export function TelaDosPedidos({ inicial, hoje, api = apiReal }: { inicial: List
               ? "Todo pedido pago do período já tem vendedor."
               : filtro === "meus"
                 ? "Nenhum pedido marcado como seu neste período."
+                : filtro === "meus_contatos"
+                  ? "Nenhum cliente que você chamou pela lista do dia comprou sem vendedor marcado neste período."
                 : "Nenhum pedido pago neste período."}
         </div>
       ) : (
@@ -253,6 +264,9 @@ export function TelaDosPedidos({ inicial, hoje, api = apiReal }: { inicial: List
               onAlternar={() => alternar(p.numero)}
               ocupado={ocupado === p.numero}
               onMarcar={() => void marcar([p.numero], p.numero)}
+              eu={lista?.eu ?? null}
+              atribuir={atribuir}
+              onMarcarPara={(v) => void marcar([p.numero], p.numero, v)}
             />
           ))}
         </ul>
@@ -327,7 +341,7 @@ export function TelaDosPedidos({ inicial, hoje, api = apiReal }: { inicial: List
 }
 
 function Linha({
-  p, escolhendo, escolhivel, escolhido, onAlternar, ocupado, onMarcar,
+  p, escolhendo, escolhivel, escolhido, onAlternar, ocupado, onMarcar, eu, atribuir, onMarcarPara,
 }: {
   p: PedidoDoSite;
   escolhendo: boolean;
@@ -336,7 +350,11 @@ function Linha({
   onAlternar: () => void;
   ocupado: boolean;
   onMarcar: () => void;
+  eu: string | null;
+  atribuir: boolean;
+  onMarcarPara: (v: { id: string; nome: string | null }) => void;
 }) {
+  const sugestao = !p.vendedor && !p.meu ? p.sugerido : null;
   const dono = donoDoPedido(p);
   const lugar = [p.cidade, p.uf ? `(${p.uf})` : null].filter(Boolean).join(" ");
   return (
@@ -376,11 +394,22 @@ function Linha({
         <SeloDeTom tom={dono.tom}>{dono.palavra}</SeloDeTom>
       </div>
       <p className="mt-1.5 text-xs leading-snug text-muted [overflow-wrap:anywhere]">{pecasEmPalavra(p)}</p>
+      {sugestao ? (
+        <p className="mt-2 flex items-start gap-1.5 rounded-[10px] bg-[var(--setor)]/10 px-2.5 py-1.5 text-xs leading-snug text-ink">
+          <PhoneCall size={13} className="mt-px shrink-0" aria-hidden="true" />
+          <span>{textoDaSugestao(sugestao, eu)}</span>
+        </p>
+      ) : null}
       <div className="mt-2.5 flex flex-wrap items-center gap-2">
         {p.total !== null ? <span className="numeros mr-auto text-sm font-semibold text-ink">{reais(p.total)}</span> : null}
         {!p.vendedor && !p.meu && !escolhendo ? (
           <button type="button" disabled={ocupado} onClick={onMarcar} className={botaoCheio}>
             {ocupado ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <UserCheck size={14} aria-hidden="true" />} Fui eu que vendi
+          </button>
+        ) : null}
+        {sugestao && atribuir && sugestao.id !== eu && !escolhendo ? (
+          <button type="button" disabled={ocupado} onClick={() => onMarcarPara({ id: sugestao.id, nome: sugestao.nome })} className={botaoClaro}>
+            <UserCheck size={14} aria-hidden="true" /> Marcar para {(sugestao.nome ?? "quem chamou").split(/\s+/)[0]}
           </button>
         ) : null}
         {!escolhendo ? <BotaoDoHistorico numero={p.numero} rotulo="Histórico" className={botaoClaro} /> : null}

@@ -4,7 +4,7 @@ const lista: Passo = {
   titulo: "Comece pela lista do dia",
   texto: "Todo dia o painel monta a sua lista: datas dos clientes, contatos que não compraram, casais que levaram aliança de namoro e conversas da Kommo que pararam. São 15 nomes, e a barra mostra quantos você já fez.",
   print: "oportunidades-1.webp",
-  regiao: { x: 24.4, y: 40.6, l: 73.1, a: 10.9 },
+  regiao: { x: 24.4, y: 27, l: 73.1, a: 11 },
   alt: "Título Sua lista de hoje com a barra de quantos contatos foram feitos.",
 };
 
@@ -12,7 +12,7 @@ const motivo: Passo = {
   titulo: "Cada nome diz por que chamar",
   texto: "No alto do cartão está de onde o nome veio. Embaixo, o motivo e o que oferecer. Na escada do casal o cartão já traz a numeração dos dois aros. O nome do cliente abre a ficha dele.",
   print: "oportunidades-1.webp",
-  regiao: { x: 24.4, y: 53, l: 36, a: 47 },
+  regiao: { x: 24.4, y: 39.6, l: 36, a: 60 },
   alt: "Cartão de um cliente com a base, o motivo e o que oferecer.",
 };
 
@@ -26,7 +26,7 @@ const frase: Passo = {
 
 const comoFoi: Passo = {
   titulo: "Marque como foi",
-  texto: "Depois da conversa, toque em Falei, Sem resposta ou Vendeu. Sem resposta volta em três dias. Em Mais ficam Não quer contato e Número errado, que tiram o cliente de todas as listas.",
+  texto: "Depois da conversa, toque em Falei, Sem resposta ou Vendeu. Sem resposta volta em três dias. Em Mais ficam Não quer contato e Número errado. Errou? Desfaça em Feitos hoje.",
   print: "oportunidades-2.webp",
   regiao: { x: 25.7, y: 86, l: 32.5, a: 8 },
   alt: "Botões Falei, Sem resposta, Vendeu e Mais.",
@@ -38,6 +38,14 @@ const desfazer: Passo = {
   print: "oportunidades-3.webp",
   regiao: { x: 24.4, y: 48.5, l: 73.1, a: 20 },
   alt: "Lista Feitos hoje com o resultado de cada contato e o botão Desfazer.",
+};
+
+const compras: Passo = {
+  titulo: "Comprou depois? Marque a venda",
+  texto: "Quem você chamou e comprou no site em até 30 dias aparece no alto, se o pedido ainda está sem vendedor. Se a venda foi sua, toque em Fui eu que vendi: ela entra no seu mês e no ranking.",
+  print: "oportunidades-6.webp",
+  regiao: { x: 24.4, y: 40, l: 73.1, a: 23.8 },
+  alt: "Quadro Compraram depois do seu contato com um pedido e o botão Fui eu que vendi.",
 };
 
 const porData: Passo = {
@@ -62,7 +70,7 @@ export const oportunidades: Tutorial = {
   href: "/admin/oportunidades",
   resumo: "A lista do dia de cada vendedor: quem chamar hoje, por quê, o que dizer e como foi.",
   versoes: {
-    todos: [lista, motivo, frase, comoFoi, desfazer, porData],
+    todos: [lista, motivo, frase, comoFoi, compras, porData],
     diretoria: daGerencia,
     gerente: daGerencia,
   },

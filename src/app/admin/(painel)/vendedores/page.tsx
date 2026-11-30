@@ -2,6 +2,7 @@ import { requireArea } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { lerResumoPorFora } from "@/lib/vendas/por-fora";
 import { lerRanking } from "@/lib/vendas/ranking";
+import { lerPlacar } from "@/lib/clientes/prospeccao";
 import { hojeEmSaoPaulo, intervaloDoPeriodo, lerPeriodo } from "@/lib/vendas/periodo";
 import { TelaDeVendedores } from "./Tela";
 
@@ -21,6 +22,15 @@ export default async function VendedoresPage({ searchParams }: { searchParams: P
   const chave = lerPeriodo((await searchParams).periodo);
   const { de, ate, anteriorDe, anteriorAte, comparacao } = intervaloDoPeriodo(chave, hojeEmSaoPaulo());
   const db = await createClient();
-  const [atual, anterior, ranking] = await Promise.all([lerResumoPorFora(db, de, ate), lerResumoPorFora(db, anteriorDe, anteriorAte), lerRanking(db, de, ate)]);
-  return <TelaDeVendedores atual={atual} anterior={anterior} ranking={ranking} chave={chave} de={de} ate={ate} comparacao={comparacao} />;
+  const [atual, anterior, ranking, placar] = await Promise.all([
+    lerResumoPorFora(db, de, ate),
+    lerResumoPorFora(db, anteriorDe, anteriorAte),
+    lerRanking(db, de, ate),
+    // Cartão 107: o placar da lista do dia, no mesmo período.
+    db.rpc("placar_de_prospeccao", { p_de: de, p_ate: ate }).then(({ data, error }) => {
+      if (error) console.error("[vendedores] placar_de_prospeccao:", error.message);
+      return error ? null : lerPlacar(data);
+    }),
+  ]);
+  return <TelaDeVendedores atual={atual} anterior={anterior} ranking={ranking} placar={placar} chave={chave} de={de} ate={ate} comparacao={comparacao} />;
 }

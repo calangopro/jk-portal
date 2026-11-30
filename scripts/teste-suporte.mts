@@ -14,7 +14,7 @@ import {
 import { TEMAS } from "../src/lib/time/biblioteca.ts";
 import { lerHistorico, lerNumeroDoPedido, pessoasDoPedido, textoDoEvento, type EventoDoPedido } from "../src/lib/pedidos/historico.ts";
 import {
-  FILTROS, INICIO_DOS_PEDIDOS, PERIODOS_DO_PEDIDO, donoDoPedido, intervaloDoPedido, lerFiltro, lerMeuMes, lerPedidosDoSite, lerPeriodoDoPedido, nomeDoMes,
+  FILTROS, INICIO_DOS_PEDIDOS, PERIODOS_DO_PEDIDO, donoDoPedido, intervaloDoPedido, lerFiltro, lerMeuMes, lerPedidosDoSite, lerPeriodoDoPedido, nomeDoMes, textoDaSugestao,
   pecasEmPalavra, podeEscolherNaLeva, totalDoMes,
 } from "../src/lib/pedidos/do-site.ts";
 import { SETORES, setoresDe } from "../src/lib/painel/setores.ts";
@@ -230,6 +230,20 @@ console.log("\nOs pedidos do site (0105)");
   confere("o mês soma por fora e pedido do site", m !== null && totalDoMes(m) === 1599.9 && m.posicao === 1 && m.semVendedor30d === 41);
   confere("o nome do mês", nomeDoMes("2026-11-01") === "novembro");
   confere("os textos dos filtros sem travessão", ![...FILTROS, ...PERIODOS_DO_PEDIDO].some((x) => /[—–]/.test(x.nome)));
+  // Cartão 107: a sugestão de quem chamou o cliente pela lista do dia.
+  const comSugestao = lerPedidosDoSite({
+    eu: "u1", encontrados: 1, pode: { atribuir: true, ve_valor: false },
+    pedidos: [
+      { numero: 21, vendedor: null, meu: false, sugerido: { id: "u1", nome: "Pessoa Vendedora", em: "2026-11-27T23:01:08Z", resultado: "falei" } },
+      { numero: 22, vendedor: null, meu: false, sugerido: { id: "u2", nome: "Ana Teste", em: "2026-11-20T15:00:00Z", resultado: "sem_resposta" } },
+      { numero: 23, vendedor: null, meu: false, sugerido: { nome: "sem id" } },
+    ],
+  });
+  const [s1, s2, s3] = comSugestao?.pedidos ?? [];
+  confere("lê a sugestão e descarta a sem id", s1?.sugerido?.id === "u1" && s3?.sugerido === null);
+  confere("a sugestão para a própria pessoa", s1?.sugerido ? textoDaSugestao(s1.sugerido, "u1") === "Você chamou este cliente pela lista do dia em 27/11 (conversou)." : false, s1?.sugerido ? textoDaSugestao(s1.sugerido, "u1") : "");
+  confere("a sugestão de outra pessoa diz o primeiro nome", s2?.sugerido ? textoDaSugestao(s2.sugerido, "u1") === "Ana chamou este cliente pela lista do dia em 20/11 (ficou sem resposta)." : false);
+  confere("o filtro de quem chamou pela lista existe", lerFiltro("meus_contatos") === "meus_contatos");
   const item = SETORES.flatMap((s) => s.itens).find((i) => i.href === "/admin/pedidos-do-site");
   confere("a tela está no menu do vendedor, com a área de quem lança venda", item?.area === "lancar_venda" && setoresDe(["consulta", "lancar_venda", "recuperacao", "time"]).some((s) => s.itens.some((i) => i.href === "/admin/pedidos-do-site")));
 }
