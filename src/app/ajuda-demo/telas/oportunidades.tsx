@@ -22,7 +22,8 @@ const candidatos: Candidato[] = [
   },
   {
     fonte: "contato_sem_compra", chave: "5511900000002", ref: "l00000000-0000-4000-8000-000000000002", cliente: "Cliente Exemplo Dois", telefone: "5511900000002",
-    donos: {}, criadoEm: "2026-11-26T15:00:00Z", momento: "casamento", origem: "loja", campanha: "black",
+    donos: {}, criadoEm: "2026-11-26T15:00:00Z", momento: "casamento", origem: "loja", campanha: "black", toque: 1,
+    olhou: [{ nome: "Par de Alianças de Prata Modelo Exemplo - 3mm", visitas: 2 }],
   },
   {
     fonte: "escada", chave: "5511900000003", ref: "p6187", cliente: "Cliente Exemplo Três", telefone: "5511900000003", cidade: "Cidade Exemplo", uf: "BA",

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { NOME_DA_CHEGADA, type CanalDeChegada } from "@/lib/origem/chegada";
 import { comoLigou, ehAnuncio, lerChegadaCasada, nivelLigado, pelaBio, utmLegivel, type PedidoComOrigem } from "@/lib/origem/pedidos";
 import type { Tom } from "@/lib/painel/tons";
+import { bateComAUtm, lerResposta, nomeDaResposta, type Resposta } from "@/lib/origem/respostas";
 import { createClient } from "@/lib/supabase/client";
 import { SeloDeTom } from "../Pecas";
 import { OutroNavegador } from "./OutroNavegador";
@@ -71,14 +72,44 @@ function Linha({ nome, valor, apoio }: { nome: string; valor: string | null; apo
   );
 }
 
+/** O que o cliente respondeu na página de obrigado (cartão 118). `null` sem resposta ou sem acesso. */
+async function lerResposta_(numero: number): Promise<Resposta | null> {
+  try {
+    const { data, error } = await createClient().rpc("resposta_do_pedido", { p_numero: numero });
+    if (error || !data) return null;
+    return lerResposta((data as { resposta?: unknown }).resposta);
+  } catch {
+    return null;
+  }
+}
+
+/** "O cliente disse: Instagram", com a conferência contra o canal que a UTM deu. */
+function ClienteDisse({ resposta, canal }: { resposta: Resposta; canal: string | null }) {
+  const bate = bateComAUtm(resposta, canal);
+  return (
+    <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-[10px] bg-ink/[0.04] px-2.5 py-2 text-xs text-ink">
+      <span>
+        <span className="font-semibold">O cliente disse:</span> conheceu a JK por {nomeDaResposta(resposta)}
+      </span>
+      {bate === true ? <SeloDeTom tom="bom">Bate com a UTM</SeloDeTom> : null}
+      {bate === false ? <SeloDeTom tom="atencao">A UTM diz {nomeDoCanal(canal)}</SeloDeTom> : null}
+    </p>
+  );
+}
+
 export function OrigemDoPedido({ numero }: { numero: number }) {
   const [lido, setLido] = useState<Lido | null | "erro" | "lendo">("lendo");
+  const [resposta, setResposta] = useState<Resposta | null>(null);
 
   useEffect(() => {
     let vivo = true;
     setLido("lendo");
+    setResposta(null);
     void ler(numero).then((r) => {
       if (vivo) setLido(r);
+    });
+    void lerResposta_(numero).then((r) => {
+      if (vivo) setResposta(r);
     });
     return () => {
       vivo = false;
@@ -86,14 +117,22 @@ export function OrigemDoPedido({ numero }: { numero: number }) {
   }, [numero]);
 
   // Sem acesso, sem pedido ou sem rede: a gaveta já diz por onde veio em uma linha, e este bloco é o detalhe.
-  if (lido === "lendo" || lido === "erro" || lido === null) return null;
+  if (lido === "lendo" || lido === "erro" || lido === null) {
+    return resposta && lido !== "lendo" ? (
+      <section aria-label="De onde veio" className="glass mt-3 rounded-[16px] px-3.5 py-3">
+        <h3 className="eyebrow">De onde veio</h3>
+        <ClienteDisse resposta={resposta} canal={null} />
+      </section>
+    ) : null;
+  }
   const o = lido.origem;
   const carrinhos = lido.carrinhos.length > 0 ? <CarrinhosDoPedido carrinhos={lido.carrinhos} /> : null;
   if (!o.ligado && lido.chegadas.length === 0) {
-    return carrinhos ? (
+    return carrinhos || resposta ? (
       <section aria-label="De qual anúncio veio" className="glass mt-3 rounded-[16px] px-3.5 py-3">
         <h3 className="eyebrow">De qual anúncio veio</h3>
         <p className="mt-1 text-xs leading-snug text-muted">{comoLigou(o)}</p>
+        {resposta ? <ClienteDisse resposta={resposta} canal={o.canal} /> : null}
         {carrinhos}
       </section>
     ) : null;
@@ -119,6 +158,7 @@ export function OrigemDoPedido({ numero }: { numero: number }) {
         {pelaBio(o) ? <span className="text-[0.68rem] font-semibold uppercase tracking-wider text-muted">pelo link da bio</span> : null}
       </p>
       <p className="mt-1 text-xs leading-snug text-muted">{comoLigou(o)}</p>
+      {resposta ? <ClienteDisse resposta={resposta} canal={o.canal} /> : null}
 
       <dl className="mt-2 divide-y divide-ink/[0.06]">
         <Linha nome="Campanha" valor={o.campanhaNome} />

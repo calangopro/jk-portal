@@ -25,7 +25,14 @@ export type ResultadoDosItens = {
 };
 
 const CAMPOS_DO_META =
-  "campaign_id,campaign_name,adset_id,adset_name,ad_id,ad_name,objective,spend,impressions,clicks,inline_link_clicks,actions,action_values";
+  "campaign_id,campaign_name,adset_id,adset_name,ad_id,ad_name,objective,spend,impressions,clicks,inline_link_clicks,actions,action_values,conversions,conversion_values";
+
+/**
+ * As janelas de atribuição que a leitura pede (cartão 117). O total continua
+ * vindo em `value`, na configuração da conta; com elas, cada ação traz também
+ * a parte de quem clicou (7 dias) e a de quem só viu (1 dia).
+ */
+const JANELAS = JSON.stringify(["7d_click", "1d_view"]);
 
 async function itensDoMeta(token: string, de: string, ate: string): Promise<{ linhas: LinhaDeItem[]; avisos: string[] }> {
   const avisos: string[] = [];
@@ -33,7 +40,7 @@ async function itensDoMeta(token: string, de: string, ate: string): Promise<{ li
     listarNoMeta(
       token,
       "insights",
-      { level: "ad", fields: CAMPOS_DO_META, time_increment: "1", time_range: JSON.stringify({ since: de, until: ate }), limit: "500" },
+      { level: "ad", fields: CAMPOS_DO_META, action_attribution_windows: JANELAS, time_increment: "1", time_range: JSON.stringify({ since: de, until: ate }), limit: "500" },
       20,
       (p) => avisos.push(`Os números por anúncio do Meta passaram de ${p} páginas e a leitura ficou incompleta`),
     ),

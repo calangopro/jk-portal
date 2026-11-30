@@ -3,6 +3,7 @@ import { lerChegadasPelaBioDoPeriodo, lerPedidosComOrigemDoPeriodo } from "@/lib
 import { createClient } from "@/lib/supabase/server";
 import { lerNegociosPorOrigem } from "@/lib/kommo/origem";
 import { lerCarrinhos } from "@/lib/kommo/carrinho";
+import { lerRespostasDoBanco } from "@/lib/origem/respostas";
 import { hojeEmSaoPaulo, intervaloDoPeriodo, lerPeriodo } from "@/lib/vendas/periodo";
 import { TelaDeOrigem } from "./Tela";
 
@@ -23,7 +24,7 @@ export default async function OrigemPage({ searchParams }: { searchParams: Promi
   const chave = lerPeriodo(sp.periodo ?? "30d");
   const { de, ate } = intervaloDoPeriodo(chave, hojeEmSaoPaulo());
   const db = await createClient();
-  const [pedidos, bio, kommo, carrinhos] = await Promise.all([
+  const [pedidos, bio, kommo, carrinhos, respostas] = await Promise.all([
     lerPedidosComOrigemDoPeriodo(db, de, ate),
     lerChegadasPelaBioDoPeriodo(db, de, ate),
     // Os negócios da Kommo por origem (0170): anúncio pelo número, UTM, código, sem origem.
@@ -36,6 +37,11 @@ export default async function OrigemPage({ searchParams }: { searchParams: Promi
       if (error) console.error("[origem] kommo_carrinhos_por_origem:", error.message);
       return error ? null : lerCarrinhos(data);
     }),
+    // "Onde você conheceu a JK?", respondido na página de obrigado (0225).
+    db.rpc("respostas_de_origem", { p_de: de, p_ate: ate }).then(({ data, error }) => {
+      if (error) console.error("[origem] respostas_de_origem:", error.message);
+      return error ? null : lerRespostasDoBanco(data);
+    }),
   ]);
   // `busca`, `aba` e `pagos` chegam do link de um item na tabela de campanhas: a lista já abre nos pedidos dele.
   return (
@@ -44,6 +50,7 @@ export default async function OrigemPage({ searchParams }: { searchParams: Promi
       bio={bio}
       kommo={kommo}
       carrinhos={carrinhos}
+      respostas={respostas}
       de={de}
       ate={ate}
       chave={chave}

@@ -144,6 +144,12 @@ export async function lerItensDoPeriodo(db: SupabaseClient, plataforma: "meta" |
       compras: num(i.compras),
       valor: num(i.valor),
       conversas: num(i.conversas),
+      // A separação do Meta só vale com todos os dias do período lidos por janela.
+      ...(Number(i.dias_sem_janela ?? 0) > 0
+        ? { compras_clique: null, valor_clique: null, compras_vista: null, valor_vista: null }
+        : { compras_clique: num(i.compras_clique), valor_clique: num(i.valor_clique), compras_vista: num(i.compras_vista), valor_vista: num(i.valor_vista) }),
+      pagas: num(i.pagas),
+      valor_pagas: num(i.valor_pagas),
     }))
     // Item que não gastou nem apareceu no período só ocupa lugar na lista.
     .filter((i) => i.gasto > 0 || i.impressoes > 0);

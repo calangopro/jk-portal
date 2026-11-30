@@ -1,4 +1,6 @@
 import Link from "next/link";
+import type { RespostaDoPedido } from "@/lib/origem/respostas";
+import { ClienteDisse } from "./ClienteDisse";
 import { Megaphone, MousePointerClick, Receipt, Target } from "lucide-react";
 import { coberturaDaLista, pagosPelaBio, type ChegadasPelaBio, type PedidoComOrigem } from "@/lib/origem/pedidos";
 import { diaCurto, type ChaveDePeriodo } from "@/lib/vendas/periodo";
@@ -85,8 +87,10 @@ function LinkDaBio({ bio, pedidos }: { bio: ChegadasPelaBio; pedidos: PedidoComO
 }
 
 export function TelaDeOrigem({
-  pedidos, bio = null, kommo = null, carrinhos = null, de, ate, chave, busca = "", aba = "anuncio", soPagos = true,
+  pedidos, bio = null, kommo = null, carrinhos = null, respostas = null, de, ate, chave, busca = "", aba = "anuncio", soPagos = true,
 }: {
+  /** As respostas de "Onde você conheceu a JK?" (cartão 118). `null` quando a leitura falhou. */
+  respostas?: RespostaDoPedido[] | null;
   /** Os negócios da Kommo por origem. `null` quando a leitura falhou: o bloco avisa e o resto continua. */
   kommo?: NegociosPorOrigem | null;
   /** Os carrinhos abandonados da Kommo ligados pela sessão (0182). `null` quando a leitura falhou. */
@@ -160,6 +164,8 @@ export function TelaDeOrigem({
       ) : null}
 
       {bio && bio.chegadas > 0 ? <LinkDaBio bio={bio} pedidos={lista} /> : null}
+
+      <ClienteDisse respostas={respostas} />
 
       <ListaDeOrigem pedidos={lista} buscaInicial={busca} abaInicial={aba} soPagosInicial={soPagos} />
 

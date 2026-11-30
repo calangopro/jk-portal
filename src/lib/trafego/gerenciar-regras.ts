@@ -280,8 +280,9 @@ type DadosDaSugestao = {
  * - Ruim e ligado: pausar.
  * - Engajamento ligado que gastou sem nenhuma venda na loja: pausar (é verba
  *   que não volta como pedido).
- * - Bom, ligado, com venda paga na loja acima do empate: subir 20% (o passo
- *   que não reinicia o aprendizado do Meta).
+ * - Bom, ligado, com venda PAGA pela UTM e a volta da loja no empate ou acima:
+ *   subir 20% (o passo que não reinicia o aprendizado do Meta). Sem venda pela
+ *   UTM não sugere subir, por melhor que seja o número da plataforma.
  * - O resto: nenhuma sugestão.
  */
 export function sugerir(d: DadosDaSugestao): Sugestao {
@@ -291,10 +292,13 @@ export function sugerir(d: DadosDaSugestao): Sugestao {
     return { acao: "pausar", porque: "Campanha de engajamento que gastou sem nenhuma venda paga na loja." };
   }
   // Orçamento não mora no anúncio: a sugestão de subir é de campanha ou conjunto.
+  // Subir pede prova da LOJA (cartão 117): venda paga pela UTM e a volta dela no
+  // empate ou acima. Só o número da plataforma não basta: ela conta quem só viu,
+  // pedido não pago e venda que outra campanha trouxe.
   if (d.veredito === "bom" && d.nivel !== "anuncio") {
-    const pagaOAnuncio = d.voltaDaLoja === null || d.empate === null || d.voltaDaLoja >= d.empate;
+    const pagaOAnuncio = d.pagosNaLoja >= 1 && d.voltaDaLoja !== null && d.empate !== null && d.voltaDaLoja >= d.empate;
     if (pagaOAnuncio) {
-      const porque = "Custa abaixo da média da conta. Subir 20% amplia sem fazer o Meta recomeçar o aprendizado.";
+      const porque = `Custa abaixo da média da conta e a loja confirma: ${d.pagosNaLoja} ${d.pagosNaLoja === 1 ? "pedido pago" : "pedidos pagos"} pela UTM, com a volta acima do empate. Subir 20% amplia sem fazer o Meta recomeçar o aprendizado.`;
       if (d.orcamentoDiario === null) return { acao: "orcamento", valor: null, porque };
       const valor = Math.round(d.orcamentoDiario * (1 + SUBIDA_SEGURA));
       if (valor > d.orcamentoDiario && valor <= TETO_DO_DIA) return { acao: "orcamento", valor, porque };
