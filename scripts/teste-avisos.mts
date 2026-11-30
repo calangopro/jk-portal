@@ -83,7 +83,7 @@ const tres = [av(1, "chat"), av(2, "suporte"), av(3, "kommo")];
 confere("só o que escolheu", paraOAparelho(tres, ["chat", "kommo"]).map((a) => a.categoria).join() === "chat,kommo");
 confere("nada escolhido, nada recebe", paraOAparelho(tres, []).length === 0);
 confere("categorias desconhecidas caem fora", lerCategorias(["chat", "spam"]).join() === "chat");
-confere("sem lista, todas", lerCategorias(null).length === 3);
+confere("sem lista, todas (com o resumo da manhã, cartão 110)", lerCategorias(null).length === 4 && lerCategorias(null).includes("manha"));
 
 console.log("\nCarga para o service worker");
 const carga = cargaDoPush({ ...av(1), corpo: "x".repeat(500), url: "/admin/chat?sala=geral&m=1" }, "/guias");
