@@ -2,14 +2,14 @@ import type { Tutorial } from "../tipos.ts";
 
 export const margem: Tutorial = {
   href: "/admin/margem",
-  resumo: "Quanto sobra em cada peça e até quanto dá para dar de desconto.",
+  resumo: "Quanto sobra em cada peça, até quanto dá para dar de desconto e qual preço vale testar.",
   versoes: {
     todos: [
       {
         titulo: "Veja quanto do catálogo tem custo",
         texto: "A cobertura conta os produtos que o painel calcula pelas regras, os que têm peso ou custo gravado e os que ficam sem custo, com o motivo de cada grupo.",
         print: "margem-1.webp",
-        regiao: { x: 24.4, y: 49.8, l: 73.1, a: 48 },
+        regiao: { x: 24.4, y: 23.2, l: 73.1, a: 51.4 },
         alt: "Bloco Cobertura do custo com três cartões e a lista dos motivos de quem está sem custo.",
       },
       {
@@ -21,10 +21,10 @@ export const margem: Tutorial = {
       },
       {
         titulo: "Troque o preço do grama",
-        texto: "Quando o ouro ou a prata mudar, edite o preço do grama e toque em Salvar parâmetros. Todas as margens se recalculam sozinhas.",
+        texto: "Quando o ouro ou a prata mudar, edite o preço do grama e toque em Salvar parâmetros: todas as margens se recalculam. Ao lado, Escolher a planilha importa o .xlsx de custos, e célula vazia nunca apaga um custo.",
         print: "margem-2.webp",
-        regiao: { x: 24.4, y: 23, l: 35.8, a: 13 },
-        alt: "Campos de preço do grama do ouro 18k e 10k nos parâmetros.",
+        regiao: { x: 25.5, y: 26, l: 33.5, a: 12 },
+        alt: "Campos de preço do grama do ouro 18k e 10k nos parâmetros, com o bloco Importar a planilha do dono ao lado.",
       },
       {
         titulo: "Preencha as regras de custo",
@@ -41,11 +41,11 @@ export const margem: Tutorial = {
         alt: "Bloco Taxas do gateway com os campos de tarifa fixa, taxa do cartão, do Pix e da antecipação.",
       },
       {
-        titulo: "Importe a planilha de custos",
-        texto: "Toque em Escolher a planilha e envie o arquivo .xlsx preenchido. Só as células com valor entram, e célula vazia nunca apaga um custo que já está lá.",
-        print: "margem-2.webp",
-        regiao: { x: 61.7, y: 8.6, l: 35.8, a: 22 },
-        alt: "Bloco Importar a planilha do dono com o botão Escolher a planilha.",
+        titulo: "Teste o preço dos que mais vendem",
+        texto: "No Teste de preço, cada peça mostra seis meses de venda, a conversão e o teste que vale a pena. Mude o preço pelo Editar na loja, deixe 14 dias e o painel compara com os 14 dias de antes.",
+        print: "margem-7.webp",
+        regiao: { x: 26, y: 48.3, l: 69.1, a: 39.6 },
+        alt: "Bloco Teste de preço com a venda por mês de uma peça, a última troca de preço e o teste proposto.",
       },
     ],
   },
