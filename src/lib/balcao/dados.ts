@@ -1,6 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { lerItensDoBalcao, type ItemDaListaDoBalcao } from "./lista-do-dia";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { LeadDoBalcao, PedidoDoBalcao, VendedorDaLoja } from "./regras";
 
@@ -118,4 +119,14 @@ export async function enderecoParaSubir(db: SupabaseClient, pedido: string, tipo
     return { ok: false, erro: "Não deu para preparar o envio do arquivo. Tente de novo." };
   }
   return { ok: true, dados: { caminho, token: data.token } };
+}
+
+/** A lista do dia da loja (cartão 116). Nulo quando o banco recusou ou falhou; a tela mostra só o resto. */
+export async function lerListaDoDiaDoBalcao(db: SupabaseClient, loja: string | null): Promise<ItemDaListaDoBalcao[] | null> {
+  const { data, error } = await db.rpc("lista_do_balcao", { p_loja: loja });
+  if (error) {
+    console.error("[balcao] lista_do_balcao:", error.message);
+    return null;
+  }
+  return lerItensDoBalcao(data);
 }

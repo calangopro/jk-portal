@@ -260,3 +260,61 @@ export async function salvarLeadDoBalcao(l: LeadParaSalvar): Promise<{ ok: true;
   if (!r.repetido) after(() => rodarBalcaoNaKommo(createAdminClient(), { lead: r.id, prazoMs: 20_000 }).then(() => undefined));
   return { ok: true, id: r.id };
 }
+
+// ------------------------------------------------------------------ lista do dia (cartão 116)
+
+const RESULTADOS_DO_CONTATO = ["falei", "sem_resposta", "vendeu", "nao_quer", "numero_errado"] as const;
+export type ResultadoDoContato = (typeof RESULTADOS_DO_CONTATO)[number];
+
+const ERRO_DO_CONTATO: Record<string, string> = {
+  sem_acesso: "Esta conta não pode registrar o contato desta loja.",
+  nao_encontrado: "Não achei este cliente. Recarregue a tela.",
+  dados: "Os dados do contato chegaram incompletos. Recarregue a tela.",
+};
+
+/** Registra o contato da lista do dia da loja, pelo mesmo registro da lista dos vendedores (`prospeccao_registrar`). */
+export async function registrarContatoDoBalcao(a: {
+  ref: string;
+  fonte: "balcao_lead" | "balcao_data";
+  ocorrencia: string | null;
+  resultado: ResultadoDoContato;
+  cliente: string;
+  motivo: string;
+}): Promise<{ ok: true; id: number } | { ok: false; erro: string }> {
+  await requireArea("balcao");
+  if (!RESULTADOS_DO_CONTATO.includes(a.resultado) || !/^b[lp][0-9a-f-]{36}$/.test(a.ref)) return { ok: false, erro: ERRO_DO_CONTATO.dados };
+  const db = await createClient();
+  const { data, error } = await db.rpc("prospeccao_registrar", {
+    p_ref: a.ref,
+    p_fonte: a.fonte,
+    p_tipo: null,
+    p_ocorrencia: a.ocorrencia,
+    p_resultado: a.resultado,
+    p_cliente: a.cliente.slice(0, 160),
+    p_motivo: a.motivo.slice(0, 300),
+    p_nota: null,
+  });
+  if (error) {
+    console.error("[balcao] prospeccao_registrar:", error.message);
+    return { ok: false, erro: "Não deu para registrar agora. Tente de novo em alguns segundos." };
+  }
+  const r = (data ?? {}) as { ok?: boolean; id?: number; motivo?: string };
+  if (!r.ok || !r.id) return { ok: false, erro: ERRO_DO_CONTATO[r.motivo ?? ""] ?? "Não deu para registrar agora." };
+  revalidatePath("/admin/balcao");
+  return { ok: true, id: Number(r.id) };
+}
+
+/** Desfaz o contato registrado hoje. */
+export async function desfazerContatoDoBalcao(id: number): Promise<{ ok: true } | { ok: false; erro: string }> {
+  await requireArea("balcao");
+  const db = await createClient();
+  const { data, error } = await db.rpc("prospeccao_desfazer", { p_id: id });
+  if (error) {
+    console.error("[balcao] prospeccao_desfazer:", error.message);
+    return { ok: false, erro: "Não deu para desfazer agora. Tente de novo em alguns segundos." };
+  }
+  const r = (data ?? {}) as { ok?: boolean; motivo?: string };
+  if (!r.ok) return { ok: false, erro: r.motivo === "nao_encontrado" ? "Só dá para desfazer o contato de hoje." : (ERRO_DO_CONTATO[r.motivo ?? ""] ?? "Não deu para desfazer.") };
+  revalidatePath("/admin/balcao");
+  return { ok: true };
+}
