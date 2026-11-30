@@ -31,6 +31,7 @@ import {
   CATEGORIA_DO_GOOGLE, MAIS_VENDIDOS, categoriaDoGoogle, faixaDaMargem, situacaoDeVenda,
   type Categoria, type DetalheDaLoja, type ProdutoDoArquivo,
 } from "../src/lib/catalogo/arquivo.ts";
+import { NOME_DA_TAREFA, ORDEM_DAS_TAREFAS, ordemDaQualidade, tarefasDoProduto } from "../src/lib/catalogo/qualidade.ts";
 import { CAMPOS_CONFERIDOS, CAMPOS_CRITICOS, codificacaoDoXml, compararArquivos, lerArquivo, ondeDifere } from "../src/lib/catalogo/conferencia.ts";
 import { precoVigente } from "../src/lib/tray/preco.ts";
 
@@ -207,6 +208,28 @@ console.log("\nSó no arquivo do Google (cartão 111)");
   const meta = campos(produto({ google: extras }), "meta");
   confere("o arquivo do Meta continua sem nenhum campo novo", !meta.some(([n]) => /custom_label|google_product_category|material|handling|excluded/.test(n)));
   confere("prazo fora do razoável não vai", valor(campos(produto({ google: { ...extras, diasDePreparo: 45 } }), "google"), "max_handling_time").length === 0);
+}
+
+console.log("\nAba Qualidade: as tarefas de cada peça (cartão 111)");
+{
+  const base = { estadoDaFoto: "na_loja" as const, situacao: "vende" as const, diasDePreparo: 2 };
+  confere("peça em dia não tem tarefa", tarefasDoProduto(base).length === 0);
+  const fora = tarefasDoProduto({ ...base, foraDoGoogle: "sem foto" });
+  confere("fora do arquivo do Google vem primeiro, com o motivo", fora[0]?.chave === "fora_do_google" && fora[0].texto.includes("(sem foto)"));
+  const nunca = tarefasDoProduto({ ...base, situacao: "nunca vendeu" });
+  confere("nunca vendeu diz que saiu dos anúncios do Shopping", nunca[0]?.chave === "nunca_vendeu" && nunca[0].texto.includes("fora dos anúncios do Shopping"));
+  confere("parado pede rever preço e foto", tarefasDoProduto({ ...base, situacao: "parado" })[0]?.chave === "parado");
+  confere("cada estado da foto que pede ação vira tarefa", ["falta", "refazer", "aguardando", "aprovada"].every((e) => tarefasDoProduto({ ...base, estadoDaFoto: e as "falta" }).some((t) => t.chave === "foto")) && !tarefasDoProduto({ ...base, estadoDaFoto: "dispensada" }).some((t) => t.chave === "foto"));
+  confere("custo e margem só para quem vê custo", tarefasDoProduto({ ...base, margem: { semCusto: true, abaixoDaMinima: false } })[0]?.chave === "custo" && tarefasDoProduto({ ...base, margem: { semCusto: false, abaixoDaMinima: true } })[0]?.chave === "margem" && !tarefasDoProduto(base).some((t) => t.chave === "custo"));
+  confere("sem prazo de produção vira tarefa", tarefasDoProduto({ ...base, diasDePreparo: null }).some((t) => t.chave === "preparo"));
+  confere("toda tarefa tem nome no filtro e lugar na ordem", ORDEM_DAS_TAREFAS.every((k) => NOME_DA_TAREFA[k]) && ORDEM_DAS_TAREFAS[0] === "fora_do_google");
+  const ord = [
+    { vendidos: 0, nome: "B", situacao: "nunca vendeu" as const },
+    { vendidos: 5, nome: "A", situacao: "vende" as const },
+    { vendidos: 0, nome: "C", situacao: "parado" as const },
+  ].sort(ordemDaQualidade).map((x) => x.nome).join("");
+  confere("a ordem é a venda de 90 dias, e sem venda o parado vem antes do que nunca vendeu", ord === "ACB", ord);
+  confere("nenhum travessão nos textos", ![...fora, ...nunca].some((t) => /[—–]/.test(t.texto)));
 }
 
 console.log("\nO item");

@@ -66,7 +66,7 @@ export function Catalogo({
   exemplo,
 }: {
   /** A situação de venda e o prazo de cada produto, para a aba Qualidade. Nulo: a aba não aparece. */
-  qualidade?: { extras: ExtrasDaQualidade; vendasLidas: boolean } | null;
+  qualidade?: { extras: ExtrasDaQualidade; vendasLidas: boolean; googleLido?: boolean } | null;
   /** Só para a tela de exemplo do Como usar. */
   exemplo?: AcoesDeExemplo;
   itens: ItemDoCatalogo[];
@@ -180,6 +180,7 @@ export function Catalogo({
           estadoDaFoto: p.estado,
           situacao,
           diasDePreparo: x ? x.preparo : 0,
+          foraDoGoogle: x?.foraDoGoogle ?? null,
           margem: margens ? { semCusto: !m || m.custo === null, abaixoDaMinima: Boolean(m?.abaixo) } : undefined,
         }),
       };
@@ -348,6 +349,7 @@ export function Catalogo({
           contagem={naQualidade.contagem}
           situacoes={naQualidade.situacoes}
           vendasLidas={qualidade.vendasLidas}
+          googleLido={qualidade.googleLido !== false}
           comCusto={Boolean(margens)}
           filtro={filtroDeTarefa}
           onFiltro={(f) => {
@@ -665,6 +667,7 @@ function ResumoDaQualidade({
   contagem,
   situacoes,
   vendasLidas,
+  googleLido,
   comCusto,
   filtro,
   onFiltro,
@@ -672,17 +675,23 @@ function ResumoDaQualidade({
   contagem: Partial<Record<ChaveDaTarefa, number>>;
   situacoes: Partial<Record<SituacaoNaQualidade, number>>;
   vendasLidas: boolean;
+  /** A leitura de quem fica fora do arquivo do Google deu certo. */
+  googleLido: boolean;
   comCusto: boolean;
   filtro: ChaveDaTarefa | "todas";
   onFiltro: (f: ChaveDaTarefa | "todas") => void;
 }) {
   const n = (k: SituacaoNaQualidade) => situacoes[k] ?? 0;
+  const total = Object.values(situacoes).reduce((a, b) => a + (b ?? 0), 0);
+  const fora = contagem.fora_do_google ?? 0;
   const conta = (q: number, um: string, varios: string) => `${q.toLocaleString("pt-BR")} ${q === 1 ? um : varios}`;
   return (
     <section className="glass mt-8 rounded-[20px] p-5">
       <p className="text-sm font-semibold text-ink">Qualidade do catálogo</p>
       {vendasLidas ? (
         <p className="mt-1 max-w-3xl text-sm leading-relaxed text-muted">
+          {conta(total, "peça à venda", "peças à venda")}
+          {googleLido ? `, ${(total - fora).toLocaleString("pt-BR")} no arquivo do Google${fora > 0 ? ` (${conta(fora, "fica fora", "ficam fora")}: veja o filtro Fora do Google)` : ""}` : ""}.{" "}
           {conta(n("mais vendido"), "mais vendido", "mais vendidos")} e {conta(n("vende"), "que vende", "que vendem")} nos últimos 90 dias,{" "}
           {conta(n("parado"), "que parou", "que pararam")} e {conta(n("nunca vendeu"), "que nunca vendeu", "que nunca venderam")} desde 2025
           {n("novo") > 0 ? `, além de ${conta(n("novo"), "novo", "novos")} (sem venda, no painel há menos de 60 dias)` : ""}. Quem nunca vendeu sai dos
