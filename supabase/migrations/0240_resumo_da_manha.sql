@@ -1,4 +1,4 @@
--- 0228: o resumo da manhã da diretoria (cartão 110).
+-- 0240: o resumo da manhã da diretoria (cartão 110).
 --
 -- Três frases por dia, por push às 8h e no alto da Visão geral: a venda de
 -- ontem contra o normal do mesmo dia da semana, o que saiu do trilho

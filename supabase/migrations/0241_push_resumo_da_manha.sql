@@ -1,4 +1,4 @@
--- 0229: o resumo da manhã também por push, às 8h, para a diretoria (cartão 110).
+-- 0241: o resumo da manhã também por push, às 8h, para a diretoria (cartão 110).
 --
 -- Categoria nova de aviso, "manha". Os aparelhos que já recebiam tudo passam a
 -- receber o resumo também; quem quiser, desliga na tela de avisos.

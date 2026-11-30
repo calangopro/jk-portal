@@ -4,7 +4,7 @@ import { NOME_DO_CANAL, canalDaOrigem } from "@/lib/vendas/origem";
 import { montarResumo, type ResumoDaManha } from "./resumo-da-manha";
 
 /**
- * Lê os números de ontem (`resumo_da_manha`, 0228) e monta as três frases
+ * Lê os números de ontem (`resumo_da_manha`, 0240) e monta as três frases
  * (`montarResumo`, puro e testado). Serve à Visão geral, com a sessão da
  * pessoa, e ao push das 8h, com a chave de serviço. Erro vira `null`.
  */
