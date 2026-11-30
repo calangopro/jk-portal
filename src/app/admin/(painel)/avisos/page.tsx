@@ -1,6 +1,6 @@
 import { requireArea } from "@/lib/auth/session";
 import { ehAdmin } from "@/lib/auth/acessos";
-import type { Categoria } from "@/lib/avisos/push";
+import { oQueAvisaEmFrase, type Categoria } from "@/lib/avisos/push";
 import { AvisosNoAparelho } from "./AvisosNoAparelho";
 
 export const metadata = { title: "Avisos no celular" };
@@ -30,7 +30,7 @@ export default async function AvisosPage() {
         <p className="eyebrow">Time</p>
         <h1 className="font-display mt-2 text-3xl text-ink sm:text-4xl">Avisos no celular</h1>
         <p className="mt-2 text-sm text-muted sm:text-base">
-          Ligue em cada aparelho que você usa: o celular e o computador avisam de mensagem do time{categorias.length > 1 ? ", de caso de suporte e de cliente esperando na Kommo" : ""} mesmo com o painel fechado.
+          Ligue em cada aparelho que você usa: o celular e o computador avisam {oQueAvisaEmFrase(categorias)} mesmo com o painel fechado.
         </p>
       </header>
       <section className="glass rounded-[18px] p-4">
@@ -39,7 +39,10 @@ export default async function AvisosPage() {
       <section className="glass rounded-[18px] p-4 text-sm leading-relaxed text-muted">
         <h2 className="text-sm font-bold text-ink">Como funciona</h2>
         <ul className="mt-2 list-disc space-y-1.5 pl-5">
-          <li>O aviso chega quando o painel está fechado, em outra aba ou com o celular bloqueado. Com o painel à vista, a tela mostra e toca o som curto.</li>
+          <li>
+            O aviso chega quando o painel está fechado, em outra aba ou com o celular bloqueado. Com o painel à vista, a tela mostra e toca o som curto
+            {categorias.includes("pedidos") ? " (o pedido alto travado é a exceção: chega mesmo com o painel aberto)" : ""}.
+          </li>
           <li>Vale para cada aparelho: ligue no celular e no computador que você usa.</li>
           <li>A tela bloqueada é lida por quem estiver perto, então o aviso mostra só quem escreveu e o começo do texto. Nada de telefone, valor ou nome de cliente.</li>
           <li>Conversa animada vira um aviso só: no máximo quatro por minuto.</li>

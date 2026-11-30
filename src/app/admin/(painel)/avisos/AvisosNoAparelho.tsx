@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { BellOff, BellRing, CircleCheck, Laptop, Loader2, Send, Share, Smartphone, SquarePlus, TriangleAlert, Volume2, VolumeX } from "lucide-react";
 import { COR_DO_TOM } from "@/lib/painel/tons";
-import { CATEGORIAS, NOME_DA_CATEGORIA, type Categoria } from "@/lib/avisos/push";
+import { CATEGORIAS, NOME_DA_CATEGORIA, type Categoria, oQueAvisaEmFrase, AVISAM_COM_O_PAINEL_A_VISTA } from "@/lib/avisos/push";
 import { desligarAparelho, desligarPush, escolherAvisos, ligarPush, ligarSom, testarPush, usePush, useSom, type AparelhoLigado } from "@/lib/avisos/cliente";
 import { botaoCheio, botaoClaro } from "../biblioteca/pecas";
 
@@ -120,7 +120,7 @@ export function AvisosNoAparelho({ compacto = false, categorias = ["chat"] }: { 
           <BellRing size={13} className="painel-cor" aria-hidden="true" /> Avisos neste aparelho
         </p>
         <p className={texto}>
-          Receba aviso de mensagem do time{categorias.length > 1 ? ", de caso de suporte e de cliente esperando" : ""} mesmo com o painel fechado, com o som do aparelho. O aviso mostra só quem escreveu e o começo do texto, nunca telefone ou valor de cliente.
+          Receba aviso {oQueAvisaEmFrase(categorias)} mesmo com o painel fechado, com o som do aparelho. O aviso mostra só quem escreveu e o começo do texto, nunca telefone ou valor de cliente.
         </p>
         <button type="button" disabled={ocupado !== null} onClick={() => rodar("ligar", () => ligarPush(), "Avisos ligados neste aparelho.")} className={`${botaoCheio} mt-2 h-9`}>
           {ocupado === "ligar" ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <BellRing size={13} aria-hidden="true" />}
@@ -134,7 +134,10 @@ export function AvisosNoAparelho({ compacto = false, categorias = ["chat"] }: { 
         <p className={titulo} style={{ color: COR_DO_TOM.bom.texto }}>
           <CircleCheck size={13} aria-hidden="true" /> Avisos ligados neste aparelho
         </p>
-        <p className={texto}>Com o painel fechado ou em segundo plano, o aparelho avisa e toca. Com o painel à vista, não chega aviso: a tela já mostra.</p>
+        <p className={texto}>
+          Com o painel fechado ou em segundo plano, o aparelho avisa e toca. Com o painel à vista, não chega aviso: a tela já mostra
+          {categorias.some((c) => AVISAM_COM_O_PAINEL_A_VISTA.includes(c)) ? ", menos o de pedido alto travado no cartão, que chega mesmo assim" : ""}.
+        </p>
         {!compacto && deste && categorias.length > 1 ? (
           <fieldset className="mt-2">
             <legend className="text-[0.72rem] font-semibold text-ink">O que avisa aqui</legend>
