@@ -5,6 +5,8 @@ import { requireArea } from "@/lib/auth/session";
 import { buscarClientes, marcarOportunidade, salvarFicha, type CamposDaFicha, type ResumoDoCliente } from "@/lib/clientes/dados";
 import { interpretarBusca, lerRef } from "@/lib/clientes/identidade";
 import { lerDataParcial, lerFase, lerTipo } from "@/lib/clientes/oportunidades";
+import { FONTES, RESULTADOS } from "@/lib/clientes/prospeccao";
+import { desfazerContato, registrarContato, type RespostaDoContato } from "@/lib/clientes/prospeccao-dados";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -80,6 +82,50 @@ export async function marcar(ref: string, tipo: string, ocorrencia: string, deci
   if (r.ok) {
     revalidatePath("/admin/oportunidades");
     revalidatePath(`/admin/clientes/${ref}`);
+    revalidatePath("/admin");
+  }
+  return r;
+}
+
+// ------------------------------------------------- a lista do dia (cartão 106)
+
+/** O resultado de um contato feito pela lista do dia. Volta o id, que é o que permite desfazer. */
+export async function registrarContatoDaLista(a: {
+  ref: string; fonte: string; tipo: string | null; ocorrencia: string | null; resultado: string; cliente: string | null; motivo: string | null;
+}): Promise<RespostaDoContato> {
+  await requireArea("lancar_venda");
+  const fonte = FONTES.find((f) => f === a.fonte);
+  const resultado = RESULTADOS.find((r) => r === a.resultado);
+  const ref = String(a.ref ?? "");
+  if (!fonte || !resultado || !(/^k[1-9]\d{0,15}$/.test(ref) || lerRef(ref))) {
+    return { ok: false, erro: "Os dados do contato chegaram incompletos. Recarregue a lista." };
+  }
+  const tipo = fonte === "oportunidade" ? lerTipo(a.tipo) : null;
+  const ocorrencia = fonte === "oportunidade" && /^\d{4}-\d{2}-\d{2}$/.test(String(a.ocorrencia ?? "")) ? String(a.ocorrencia) : null;
+  if (fonte === "oportunidade" && (!tipo || !ocorrencia)) return { ok: false, erro: "Os dados da oportunidade chegaram incompletos." };
+  const r = await registrarContato(await createClient(), {
+    ref,
+    fonte,
+    tipo,
+    ocorrencia,
+    resultado,
+    cliente: String(a.cliente ?? "").slice(0, 160) || null,
+    motivo: String(a.motivo ?? "").slice(0, 300) || null,
+    nota: null,
+  });
+  if (r.ok) {
+    revalidatePath("/admin/oportunidades");
+    revalidatePath("/admin");
+  }
+  return r;
+}
+
+export async function desfazerContatoDaLista(id: number): Promise<Gravacao> {
+  await requireArea("lancar_venda");
+  if (!Number.isSafeInteger(id) || id <= 0) return { ok: false, erro: "Não achei este contato." };
+  const r = await desfazerContato(await createClient(), id);
+  if (r.ok) {
+    revalidatePath("/admin/oportunidades");
     revalidatePath("/admin");
   }
   return r;

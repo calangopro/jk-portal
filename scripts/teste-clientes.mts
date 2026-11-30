@@ -19,6 +19,10 @@ import {
 } from "../src/lib/clientes/oportunidades.ts";
 import { ITENS_POR_VEZ, cortar, instanteDoEvento, lerLinhaDoTempo, montarLinhaDoTempo, negociosDoBloco, type FichaParaALinha } from "../src/lib/clientes/linha-do-tempo.ts";
 import { lerEvento } from "../src/lib/pedidos/historico.ts";
+import {
+  ESPERA, JANELAS as JANELAS_DA_LISTA, POR_DIA, TETO_POR_FONTE, arosDoPedido, donoDe, espalhar, linkDoWhatsapp, mesesDesde, montarListaDoDia,
+  pecaCurta, pesoDe, textos, type Candidato, type ContatoDeHoje,
+} from "../src/lib/clientes/prospeccao.ts";
 
 let falhas = 0;
 function confere(nome: string, ok: boolean, detalhe = "") {
@@ -340,6 +344,88 @@ console.log("\nLinha do tempo do cliente (cartão 54)");
   confere("o bloco tira o apagado e põe o aberto na frente", bloco.length === 2 && bloco[0].id === 10 && bloco[1].id === 11);
   confere("o aberto diz há quanto espera e há quanto está na etapa", bloco[0].esperandoMin === 60 && bloco[0].naEtapaMin === 120);
   confere("negócio fechado não está esperando resposta", bloco[1].esperandoMin === null);
+}
+
+console.log("\nLista do dia (cartão 106)");
+{
+  const HOJE = "2026-11-29";
+  confere("lê os aros do pedido e deixa o solitário de fora", arosDoPedido("Numeração Anel Solitário: 17<br />Numeração - Aro 01: 17<br />Gravação - Aro 01: Ana<br />Numeração - Aro 02: 22<br />").join(",") === "17,22");
+  confere("meses inteiros, como se conta de cabeça", mesesDesde("2026-05-01", HOJE) === 6 && mesesDesde("2026-05-30", HOJE) === 5 && mesesDesde("2025-11-29", HOJE) === 12);
+  confere("nome curto da peça", pecaCurta("Par de Alianças de Prata Eternal Love + Anel Solitário Modelo Diamond para Namoro - 3mm (Disponibilidade: 2 dias)") === "o par de alianças Eternal Love", pecaCurta("Par de Alianças de Prata Eternal Love + Anel"));
+  confere("pedido feito à mão não vira nome de modelo", pecaCurta("PEDIDO PERSONALIZADO SITE") === "a peça personalizada");
+  confere("o dono que é vendedor manda; o que não é, não", donoDe("x", { ficha: "b", kommo: "a" }, ["a", "b"]) === "b" && donoDe("x", { ficha: "gm", kommo: "a" }, ["a", "b"]) === "a");
+  confere("sem dono, a divisão é fixa pela chave", donoDe("5511999990000", {}, ["b", "a"]) === donoDe("5511999990000", {}, ["a", "b"]));
+  const contagem = [0, 0, 0];
+  for (let i = 0; i < 3000; i++) contagem[espalhar(`55119${String(i).padStart(8, "0")}`, 3)]++;
+  confere("a divisão espalha por igual", contagem.every((n) => n > 900 && n < 1100), contagem.join(", "));
+  confere("sem vendedor ativo, ninguém recebe", donoDe("x", { ficha: "a" }, []) === null);
+
+  const op = (chave: string, tipo: "casamento_chegando" | "aniversario_cliente" | "um_ano_da_compra", emDias: number, dono = "a"): Candidato => ({
+    fonte: "oportunidade", chave, ref: `p${chave.slice(-4)}`, cliente: "Ana Souza", telefone: chave, donos: { ficha: dono }, tipo,
+    ocorrencia: "2026-12-01", emDias, titulo: tipo, motivo: "Motivo.", oferecer: "Oferta.",
+  });
+  const escada = (chave: string, dono = "a", dia = "2026-05-01"): Candidato => ({
+    fonte: "escada", chave, ref: `p${chave.slice(-4)}`, cliente: "Bruno Lima", telefone: chave, donos: { ficha: dono }, dia,
+    pecas: [{ pedido: 6187, dia, nome: "Par de Alianças de Prata Modelo para Namoro - 3mm", info: "Numeração - Aro 01: 17<br />Numeração - Aro 02: 20<br />" }],
+  });
+  const contato = (chave: string, dono = "a", dias = 2): Candidato => ({
+    fonte: "contato_sem_compra", chave, ref: "l00000000-0000-4000-8000-000000000001", cliente: "Carla", telefone: chave, donos: { ficha: dono },
+    criadoEm: `2026-11-${String(29 - dias).padStart(2, "0")}T12:00:00Z`, momento: "casamento", origem: "loja", campanha: "black",
+  });
+  const kommo = (chave: string, dono = "a"): Candidato => ({
+    fonte: "kommo_perdido", chave, ref: "k123", cliente: null, telefone: chave, donos: { kommo: dono }, criadoEm: "2026-10-12T20:00:00Z", motivoCompra: "Namoro", perda: "Sem retorno",
+  });
+  const prata = (chave: string, dono = "a"): Candidato => ({
+    fonte: "prata_para_ouro", chave, ref: `p${chave.slice(-4)}`, cliente: "Dora", telefone: chave, donos: { ficha: dono }, dia: "2026-05-20",
+    pecas: [{ pedido: 6400, dia: "2026-05-20", nome: "Par de Alianças de Prata Paris Abaulada - 5mm", info: null }],
+  });
+
+  confere("casamento chegando vem antes de tudo", pesoDe(op("5511900000001", "casamento_chegando", 10), HOJE) > pesoDe(contato("5511900000002", "a", 1), HOJE));
+  confere("contato novo vem antes da escada, a escada antes da Kommo, a Kommo antes da prata",
+    pesoDe(contato("1", "a", 3), HOJE) > pesoDe(escada("2"), HOJE) && pesoDe(escada("2"), HOJE) > pesoDe(kommo("3"), HOJE) && pesoDe(kommo("3"), HOJE) > pesoDe(prata("4"), HOJE));
+
+  const vendedores = [{ id: "a", nome: "Ana" }, { id: "b", nome: "Beto" }];
+  const hojeFeito: ContatoDeHoje = { id: 1, chave: "5511900000099", fonte: "escada", tipo: null, ref: "p1", ocorrencia: null, resultado: "falei", cliente: "X", motivo: null, vendedor: "a", em: "2026-11-29T12:00:00Z" };
+  const l = montarListaDoDia({
+    hoje: HOJE, eu: "Ana", vendedores,
+    candidatos: [
+      escada("5511900000001"), op("5511900000001", "casamento_chegando", 3),
+      contato("5511900000002"), escada("5511900000003", "b"), prata("5511900000004"), kommo("5511900000005"),
+      escada("5511900000006"), escada("5511900000099"), escada("5511900000007"),
+    ],
+    fora: ["5511900000006"],
+    contatosDeHoje: [hojeFeito],
+    porDia: 4,
+  });
+  const fa = l.filas.find((f) => f.vendedor.id === "a")!;
+  const fb = l.filas.find((f) => f.vendedor.id === "b")!;
+  confere("um nome por cliente, com a base de maior peso", fa.pendentes.filter((i) => i.chave === "5511900000001").length === 1 && fa.pendentes[0].fonte === "oportunidade");
+  confere("quem está esperando não entra", !fa.pendentes.some((i) => i.chave === "5511900000006"));
+  confere("quem já foi chamado hoje não entra de novo", !fa.pendentes.some((i) => i.chave === "5511900000099"));
+  confere("o que foi feito hoje conta na meta", fa.meta === 4 && fa.feitos.length === 1 && fa.pendentes.length === 3, `${fa.pendentes.length}`);
+  confere("cada nome vai para o dono", fb.pendentes.length === 1 && fb.pendentes[0].chave === "5511900000003");
+  confere("o que não coube fica como sobra", l.sobra.a === 2, JSON.stringify(l.sobra));
+  confere("a ordem é a do peso", fa.pendentes.every((i, k) => k === 0 || fa.pendentes[k - 1].peso >= i.peso));
+
+  const so = montarListaDoDia({
+    hoje: HOJE, eu: "Ana", vendedores: [{ id: "a", nome: "Ana" }],
+    candidatos: Array.from({ length: 12 }, (_, k) => escada(`55119000001${String(k).padStart(2, "0")}`)).concat([prata("5511900000300")]),
+    fora: [], contatosDeHoje: [], porDia: 8,
+  }).filas[0];
+  confere(`no máximo ${TETO_POR_FONTE} da mesma base, e a base cheia não deixa a lista curta`,
+    so.pendentes.length === 8 && so.pendentes.filter((i) => i.fonte === "prata_para_ouro").length === 1);
+
+  const todos = [op("5511900000001", "aniversario_cliente", 0), op("5511900000001", "um_ano_da_compra", 2), escada("5511900000003"), contato("5511900000002"), kommo("5511900000005"), prata("5511900000004")];
+  const t = todos.map((c) => textos(c, HOJE, "Ana"));
+  confere("nenhum texto tem travessão", t.every((x) => !/[—–]/.test(x.frase + x.motivo + x.oferecer + x.titulo)));
+  confere("a frase se apresenta com o nome de quem manda", t.every((x) => /Aqui é Ana da JK Alianças\./.test(x.frase)));
+  confere("a escada diz os aros e quanto tempo faz", /há 6 meses/.test(t[2].motivo) && /Aros 17 e 20/.test(t[2].motivo) && /maio de 2026/.test(t[2].frase));
+  confere("o contato diz de onde veio, quando e a campanha", /pop-up da loja há 2 dias/.test(t[3].motivo) && /campanha black/.test(t[3].motivo) && /alianças de casamento/.test(t[3].frase));
+  confere("a Kommo diz o mês e o assunto", /outubro de 2026 sobre alianças de namoro/.test(t[4].motivo) && /Oi! Aqui é/.test(t[4].frase));
+  confere("prata para ouro não promete condição", /combine a condição/.test(t[5].oferecer) && !/desconto|grátis|gratis/i.test(t[5].frase));
+  confere("o link do WhatsApp leva a frase e recusa número torto",
+    linkDoWhatsapp("5511999990000", "Oi, Ana!")?.endsWith("?text=Oi%2C%20Ana!") === true && linkDoWhatsapp("11999990000", "x") === null);
+  confere("as premissas que vão ao banco existem", ESPERA.falei > ESPERA.sem_resposta && JANELAS_DA_LISTA.escada_de < JANELAS_DA_LISTA.escada_ate && POR_DIA > 0);
 }
 
 if (falhas > 0) {

@@ -1,45 +1,69 @@
-import type { Tutorial } from "../tipos.ts";
+import type { Passo, Tutorial } from "../tipos.ts";
+
+const lista: Passo = {
+  titulo: "Comece pela lista do dia",
+  texto: "Todo dia o painel monta a sua lista: datas dos clientes, contatos que não compraram, casais que levaram aliança de namoro e conversas da Kommo que pararam. São 15 nomes, e a barra mostra quantos você já fez.",
+  print: "oportunidades-1.webp",
+  regiao: { x: 24.4, y: 40.6, l: 73.1, a: 10.9 },
+  alt: "Título Sua lista de hoje com a barra de quantos contatos foram feitos.",
+};
+
+const motivo: Passo = {
+  titulo: "Cada nome diz por que chamar",
+  texto: "No alto do cartão está de onde o nome veio. Embaixo, o motivo e o que oferecer. Na escada do casal o cartão já traz a numeração dos dois aros. O nome do cliente abre a ficha dele.",
+  print: "oportunidades-1.webp",
+  regiao: { x: 24.4, y: 53, l: 36, a: 47 },
+  alt: "Cartão de um cliente com a base, o motivo e o que oferecer.",
+};
+
+const frase: Passo = {
+  titulo: "Abra o WhatsApp com a frase pronta",
+  texto: "Toque em Abrir no WhatsApp com a frase. A conversa abre com o começo da mensagem já escrito, com o seu nome. Ajuste do seu jeito antes de mandar. Se preferir, copie a frase.",
+  print: "oportunidades-2.webp",
+  regiao: { x: 25.7, y: 53.4, l: 33.4, a: 31 },
+  alt: "Quadro Para começar a conversa e o botão Abrir no WhatsApp com a frase.",
+};
+
+const comoFoi: Passo = {
+  titulo: "Marque como foi",
+  texto: "Depois da conversa, toque em Falei, Sem resposta ou Vendeu. Sem resposta volta em três dias. Em Mais ficam Não quer contato e Número errado, que tiram o cliente de todas as listas.",
+  print: "oportunidades-2.webp",
+  regiao: { x: 25.7, y: 86, l: 32.5, a: 8 },
+  alt: "Botões Falei, Sem resposta, Vendeu e Mais.",
+};
+
+const desfazer: Passo = {
+  titulo: "Errou o botão? Desfaça",
+  texto: "Tudo o que você marcou hoje aparece em Feitos hoje. Tocou no botão errado? Toque em Desfazer e o cliente volta para a lista.",
+  print: "oportunidades-3.webp",
+  regiao: { x: 24.4, y: 48.5, l: 73.1, a: 20 },
+  alt: "Lista Feitos hoje com o resultado de cada contato e o botão Desfazer.",
+};
+
+const porData: Passo = {
+  titulo: "Por data, para planejar a semana",
+  texto: "A aba Por data mostra as datas dos clientes em 7, 30 ou 90 dias, com Já falei e Não vale. Serve para ver o que vem pela frente; o dia a dia é a lista do dia.",
+  print: "oportunidades-5.webp",
+  regiao: { x: 24.4, y: 32, l: 15.6, a: 5.5 },
+  alt: "Abas Lista do dia e Por data, com a aba Por data aberta.",
+};
+
+const deCadaUm: Passo = {
+  titulo: "Veja a lista de cada vendedor",
+  texto: "Em cima ficam os vendedores, com quantos contatos cada um fez de quantos tinha. Toque em um nome para abrir a lista dele. O contato que você registrar ali fica no seu nome.",
+  print: "oportunidades-4.webp",
+  regiao: { x: 24.4, y: 40, l: 26, a: 4.5 },
+  alt: "Botões Todos e o nome de cada vendedor com os contatos feitos.",
+};
+
+const daGerencia = [lista, deCadaUm, motivo, frase, comoFoi, desfazer];
 
 export const oportunidades: Tutorial = {
   href: "/admin/oportunidades",
-  resumo: "Quem vale chamar nos próximos dias: aniversário, data do casal, casamento chegando e um ano da compra.",
+  resumo: "A lista do dia de cada vendedor: quem chamar hoje, por quê, o que dizer e como foi.",
   versoes: {
-    todos: [
-      {
-        titulo: "Escolha a janela de dias",
-        texto: "Em cima, à direita, escolha 7, 30 ou 90 dias. A lista mostra quem tem uma data importante dentro desse prazo. O painel só abre a conversa: quem escreve ao cliente é você.",
-        print: "oportunidades-1.webp",
-        regiao: { x: 24.4, y: 10, l: 73.1, a: 29 },
-        alt: "Título da tela Oportunidades e os botões de 7, 30 e 90 dias.",
-      },
-      {
-        titulo: "Leia os três números",
-        texto: "Nesta semana é o que vence de hoje a sete dias. Passaram da data é o que ninguém marcou ainda: vale chamar com atraso. Resolva primeiro o que está em amarelo.",
-        print: "oportunidades-1.webp",
-        regiao: { x: 24.4, y: 39.5, l: 73.1, a: 20.3 },
-        alt: "Três cartões: nesta semana, em 30 dias e passaram da data.",
-      },
-      {
-        titulo: "Filtre pelo tipo ou só os seus",
-        texto: "Toque em um tipo, como Aniversário de namoro, para ver só ele. Marque Só os meus clientes para ver apenas quem está com você.",
-        print: "oportunidades-1.webp",
-        regiao: { x: 24, y: 60.5, l: 73.5, a: 11.5 },
-        alt: "Filtros por tipo de oportunidade e a caixa Só os meus clientes.",
-      },
-      {
-        titulo: "Abra a conversa no WhatsApp",
-        texto: "Cada cartão diz o motivo e o que oferecer. Toque em Abrir no WhatsApp para falar com o cliente com a mensagem à mão. O nome do cliente abre a ficha dele.",
-        print: "oportunidades-2.webp",
-        regiao: { x: 24.4, y: 42, l: 36, a: 26 },
-        alt: "Cartão de uma oportunidade com o motivo, o que oferecer e o botão do WhatsApp.",
-      },
-      {
-        titulo: "Marque Já falei ou Não vale",
-        texto: "Falou com o cliente? Toque em Já falei e ele sai da lista. Se a data não é do casal, toque em Não vale. A marca vale só para essa data: no ano que vem o aviso volta.",
-        print: "oportunidades-2.webp",
-        regiao: { x: 39.5, y: 60, l: 17, a: 6.5 },
-        alt: "Botões Já falei e Não vale ao lado do botão do WhatsApp.",
-      },
-    ],
+    todos: [lista, motivo, frase, comoFoi, desfazer, porData],
+    diretoria: daGerencia,
+    gerente: daGerencia,
   },
 };
