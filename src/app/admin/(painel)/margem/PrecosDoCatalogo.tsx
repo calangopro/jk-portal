@@ -32,7 +32,7 @@ import { abrirProdutoNaMargem, salvarParametrosDeCusto, type ProdutoNaMargem } f
 
 export type LinhaDePreco = Pick<
   PrecoAvaliado,
-  "id" | "codigo" | "foto" | "modelo" | "url" | "nome" | "vendidos" | "precoCheio" | "precoHoje" | "precoPraticado" | "margem" | "margemCheio" | "veredito" | "prejuizo" | "abaixoDaMinima" | "precoIdeal" | "diferenca"
+  "id" | "codigo" | "foto" | "modelo" | "url" | "nome" | "vendidos" | "precoCheio" | "precoHoje" | "precoPraticado" | "margem" | "margemCheio" | "veredito" | "prejuizo" | "abaixoDaMinima" | "precoIdeal" | "diferenca" | "regra" | "margemDoOuro" | "metal"
 >;
 
 export type PrecosParaTela = {
@@ -386,7 +386,9 @@ function ProdutoAberto({ linha, alvo, exemplo }: { linha: LinhaDePreco; alvo: nu
             </tbody>
           </table>
           <p className="mt-2 text-xs text-muted">
-            {linha.precoIdeal !== null
+            {linha.regra === "ouro" && linha.precoIdeal !== null
+              ? `Peça de ouro: o preço ideal (${reais(linha.precoIdeal)}) sai do peso, pelo preço do grama. É o custo do metal (${reais(linha.metal ?? 0)}) ÷ (1 − ${porcento(linha.margemDoOuro ?? 0, 0)} da margem da fábrica), já arredondado para ,90. A margem acima é o que sobra de verdade para a JK nesse preço.`
+              : linha.precoIdeal !== null
               ? `O preço ideal (${reais(linha.precoIdeal)}) é o que faz esta mesma conta terminar em ${porcento(alvo, 0)}, já arredondado para ,90. O custo fixo não entra no preço de uma peça: ele é pago pela soma das margens de todas as vendas.`
               : `Nenhum preço deixa ${porcento(alvo, 0)}: taxa, imposto e anúncio já levam a margem inteira.`}
           </p>

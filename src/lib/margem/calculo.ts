@@ -147,7 +147,7 @@ export type CustoGravado = {
 };
 
 export type Custo =
-  | { valor: number; detalhe: string; falta: null; origem?: OrigemDoCusto }
+  | { valor: number; detalhe: string; falta: null; origem?: OrigemDoCusto; /** Só o metal (gramas x preço do grama), para o preço do ouro pelo grama (cartão 134). */ metal?: number }
   | { valor: null; detalhe: null; falta: string; motivo?: MotivoDaFalta };
 
 export type Margem = {
@@ -338,6 +338,13 @@ export type RegrasDeCusto = {
   brindeGratis: number | null;
   /** Folga sobre o custo estimado, em fração (0,05 = 5%). */
   folga: number | null;
+  /**
+   * A margem fixa da fábrica no OURO (cartão 134): a peça de ouro se vende pelo peso, a um preço
+   * do grama que é o custo do material dividido por (1 menos esta margem). 10k a 63% e 18k a 70%
+   * deram os R$ 1.350 e R$ 1.750 do grama. Com ela, o preço ideal e o selo das peças de ouro saem
+   * do peso, e não da margem ideal da loja. Vazia: o ouro segue a régua de todos.
+   */
+  margemDoOuro: Record<"ouro_10k" | "ouro_18k", number | null>;
 };
 
 const doTipo = (): Record<TipoDePeca, number | null> => ({ alianca: null, anel: null });
@@ -356,6 +363,7 @@ export const REGRAS_VAZIAS: RegrasDeCusto = {
   caixinhaEspecial: null,
   brindeGratis: null,
   folga: null,
+  margemDoOuro: { ouro_10k: null, ouro_18k: null },
 };
 
 /**
@@ -391,6 +399,7 @@ export function lerRegras(cru: unknown): RegrasDeCusto {
     caixinhaEspecial: num(r.caixinhaEspecial, 100000),
     brindeGratis: num(r.brindeGratis, 100000),
     folga,
+    margemDoOuro: { ouro_10k: num(o(r.margemDoOuro).ouro_10k, 0.95) || null, ouro_18k: num(o(r.margemDoOuro).ouro_18k, 0.95) || null },
   };
 }
 
@@ -679,7 +688,7 @@ function montarCusto(
   if (valorDaFolga > 0) partes.push(`${porcento(folga!, 0)} de folga sobre o estimado (${reais(centavos(valorDaFolga))})`);
   if (fab) partes.push(`${reais(centavos(valorDaFabrica))} de fábrica (${fab.pecas === 1 ? "1 peça" : `${fab.pecas} peças`} x ${reais(fab.porPeca)})`);
   const avisos = ex?.avisos.length ? `. Atenção: ${ex.avisos.join("; ")}` : "";
-  return { valor, detalhe: `${partes.join(" + ")}${avisos}`, falta: null, origem };
+  return { valor, detalhe: `${partes.join(" + ")}${avisos}`, falta: null, origem, metal: centavos(metal.valor) };
 }
 
 /** As gramas por mm que valem para o material e o tipo. Na prata, o número antigo (um só) serve de reserva. */
@@ -1236,6 +1245,24 @@ export function margemAlvo(e: EntradaDoAlvo): Alvo {
 }
 
 /** O veredito de uma margem contra o alvo. */
+/**
+ * O selo da peça de ouro (cartão 134): o preço de hoje contra o preço pelo grama, em porcentagem.
+ * As mesmas larguras das faixas da margem, lidas como diferença de preço.
+ */
+export function vereditoDoPreco(praticado: number, ideal: number): Veredito {
+  const r = Math.round((praticado / ideal - 1) * 10000);
+  if (r < -FAIXAS.barato * 10000) return "barato";
+  if (r < -FAIXAS.bom * 10000) return "bom";
+  if (r > FAIXAS.caro * 10000) return "caro";
+  return "ideal";
+}
+
+/** O preço da peça de ouro pelo grama: o metal dividido por (1 menos a margem da fábrica), em ,90 para cima. */
+export function precoDoOuro(metal: number, margem: number): number | null {
+  if (!(metal > 0) || !(margem > 0 && margem < 1)) return null;
+  return terminadoEm90ParaCima(metal / (1 - margem));
+}
+
 export function vereditoDaMargem(fracao: number, alvo: number): Veredito {
   // Em centésimos de ponto inteiros, para a beira da faixa não cair do lado errado por ponto flutuante.
   const m = Math.round(fracao * 10000);
@@ -1272,6 +1299,9 @@ export type ProdutoParaAvaliar = {
   /** Por que não tem custo, quando não tem. */
   falta: string | null;
   vendidos: number;
+  /** O material e o custo só do metal, para o preço do ouro pelo grama (cartão 134). */
+  material?: Material | null;
+  metal?: number | null;
   /** A foto pequena da loja e o modelo, só para identificar na tela. */
   foto?: string | null;
   modelo?: string | null;
@@ -1308,6 +1338,11 @@ export type PrecoAvaliado = {
   precoIdeal: number | null;
   /** Preço ideal menos o praticado: positivo, subir; negativo, dá para baixar. */
   diferenca: number | null;
+  /** De onde sai o preço ideal: a margem ideal da loja, ou o peso do ouro pelo preço do grama (cartão 134). */
+  regra: "margem" | "ouro";
+  /** Na regra do ouro: a margem da fábrica usada e o custo do metal. */
+  margemDoOuro: number | null;
+  metal: number | null;
 };
 
 export type AvaliacaoDoCatalogo = {
@@ -1348,10 +1383,13 @@ export function avaliarCatalogo(
   const itens: PrecoAvaliado[] = [];
   if (alvo.alvo !== null) {
     for (const { x, m } of margens) {
-      const veredito = vereditoDaMargem(m.fracao, alvo.alvo);
+      // Cartão 134: a peça de ouro tem o preço pelo grama, com a margem fixa da fábrica.
+      const mOuro = x.material === "ouro_10k" || x.material === "ouro_18k" ? (p.regras?.margemDoOuro?.[x.material] ?? null) : null;
+      const pelOuro = mOuro !== null && x.metal ? precoDoOuro(x.metal, mOuro) : null;
+      const veredito = pelOuro !== null ? vereditoDoPreco(praticado(x), pelOuro) : vereditoDaMargem(m.fracao, alvo.alvo);
       const prejuizo = m.fracao < 0;
       const abaixoDaMinima = p.margemMinima !== null && p.margemMinima > 0 && m.fracao < p.margemMinima;
-      const precoIdeal = precoParaMargem(x.custo!, p, alvo.alvo);
+      const precoIdeal = pelOuro ?? precoParaMargem(x.custo!, p, alvo.alvo);
       const temPromo = x.precoHoje !== null && x.precoHoje < x.precoCheio!;
       itens.push({
         id: x.id,
@@ -1374,6 +1412,9 @@ export function avaliarCatalogo(
         abaixoDaMinima,
         precoIdeal,
         diferenca: precoIdeal === null ? null : Math.round((precoIdeal - praticado(x)) * 100) / 100,
+        regra: pelOuro !== null ? "ouro" : "margem",
+        margemDoOuro: pelOuro !== null ? mOuro : null,
+        metal: pelOuro !== null ? (x.metal ?? null) : null,
       });
       resumo[veredito].produtos++;
       resumo[veredito].vendidos += x.vendidos;
