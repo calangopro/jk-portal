@@ -6,6 +6,7 @@ import { ShieldCheck } from "lucide-react";
 import { lerGarantiaPublica } from "@/lib/garantia/dados";
 import { codigoEmBlocos, lerCodigo } from "@/lib/garantia/garantia";
 import { nomeLimpo } from "@/lib/vendas/origem";
+import { comBasePath } from "@/lib/seo/base-path";
 import { abrir, registrar } from "./actions";
 import { AbrirGarantia } from "./AbrirGarantia";
 
@@ -36,7 +37,9 @@ export default async function GarantiaPage({ params }: { params: Promise<{ codig
     <main className="min-h-dvh bg-[#f7f3ec] px-4 py-8 text-[#1a1815]">
       <div className="mx-auto max-w-lg">
         <Link href="/" className="inline-block">
-          <Image src="/logo.png" alt="JK Alianças" width={120} height={40} className="h-10 w-auto" priority />
+          {/* O mesmo logo do cabeçalho do site. O `/logo.png` pelo otimizador respondia 404 no domínio, e a
+              página saía com a imagem quebrada. SVG não passa pelo otimizador, então o prefixo vai à mão. */}
+          <Image src={comBasePath("/logo.svg")} alt="JK Alianças" width={132} height={44} className="h-9 w-auto" priority />
         </Link>
 
         <section className="mt-6 rounded-[22px] bg-white p-5 shadow-[0_10px_30px_rgba(26,24,21,0.08)]">
