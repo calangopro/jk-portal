@@ -1,4 +1,6 @@
 import Link from "next/link";
+import type { RespostaDoPedido } from "@/lib/origem/respostas";
+import { ClienteDisse } from "./ClienteDisse";
 import { Megaphone, MousePointerClick, Receipt, Target } from "lucide-react";
 import { coberturaDaLista, pagosPelaBio, type ChegadasPelaBio, type PedidoComOrigem } from "@/lib/origem/pedidos";
 import { diaCurto, type ChaveDePeriodo } from "@/lib/vendas/periodo";
@@ -85,8 +87,10 @@ function LinkDaBio({ bio, pedidos }: { bio: ChegadasPelaBio; pedidos: PedidoComO
 }
 
 export function TelaDeOrigem({
-  pedidos, bio = null, kommo = null, carrinhos = null, de, ate, chave, busca = "", aba = "anuncio", soPagos = true,
+  pedidos, bio = null, kommo = null, carrinhos = null, respostas = null, de, ate, chave, busca = "", aba = "anuncio", soPagos = true,
 }: {
+  /** As respostas de "Onde você conheceu a JK?" (cartão 118). `null` quando a leitura falhou. */
+  respostas?: RespostaDoPedido[] | null;
   /** Os negócios da Kommo por origem. `null` quando a leitura falhou: o bloco avisa e o resto continua. */
   kommo?: NegociosPorOrigem | null;
   /** Os carrinhos abandonados da Kommo ligados pela sessão (0182). `null` quando a leitura falhou. */
@@ -161,6 +165,8 @@ export function TelaDeOrigem({
 
       {bio && bio.chegadas > 0 ? <LinkDaBio bio={bio} pedidos={lista} /> : null}
 
+      <ClienteDisse respostas={respostas} />
+
       <ListaDeOrigem pedidos={lista} buscaInicial={busca} abaInicial={aba} soPagosInicial={soPagos} />
 
       <ConversasDaKommo dados={kommo} carrinhos={carrinhos} />
@@ -172,6 +178,12 @@ export function TelaDeOrigem({
             <strong className="font-semibold text-ink">O que conta como origem.</strong> Se o visitante clicou num anúncio nos sete dias
             antes do pedido, a venda é do anúncio, mesmo que ele tenha voltado depois pelo Google ou pelo link da bio. Sem clique em
             anúncio, vale a última chegada que não seja acesso direto, até trinta dias antes. Cada pedido entra em um anúncio só.
+          </li>
+          <li>
+            <strong className="font-semibold text-ink">Outro navegador da mesma pessoa.</strong> Quem clica no anúncio dentro do Instagram
+            e compra depois pelo Safari ou pela busca do Google aparece como dois visitantes. Quando o telefone ou o e-mail do pedido já
+            apareceu em outro pedido ou num cadastro (grupo, bio, pop-up) feito em outro navegador, o clique em anúncio de lá nos sete
+            dias antes também conta. Só o clique em anúncio: chegada orgânica do outro navegador não muda nada.
           </li>
           <li>
             <strong className="font-semibold text-ink">Instagram nem sempre é anúncio.</strong> O link da bio também chega como
