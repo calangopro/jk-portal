@@ -4,6 +4,7 @@ import { lerResumoPorFora } from "@/lib/vendas/por-fora";
 import { lerRanking } from "@/lib/vendas/ranking";
 import { lerPlacar } from "@/lib/clientes/prospeccao";
 import { hojeEmSaoPaulo, intervaloDoPeriodo, lerPeriodo } from "@/lib/vendas/periodo";
+import { conferirVendaPorFora } from "./actions";
 import { TelaDeVendedores } from "./Tela";
 
 export const metadata = { title: "Vendedores" };
@@ -32,5 +33,5 @@ export default async function VendedoresPage({ searchParams }: { searchParams: P
       return error ? null : lerPlacar(data);
     }),
   ]);
-  return <TelaDeVendedores atual={atual} anterior={anterior} ranking={ranking} placar={placar} chave={chave} de={de} ate={ate} comparacao={comparacao} />;
+  return <TelaDeVendedores atual={atual} anterior={anterior} ranking={ranking} placar={placar} conferir={conferirVendaPorFora} chave={chave} de={de} ate={ate} comparacao={comparacao} />;
 }

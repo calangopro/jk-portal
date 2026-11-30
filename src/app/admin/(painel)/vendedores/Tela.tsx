@@ -5,6 +5,7 @@ import { NOME_DA_FORMA, type ResumoPorFora } from "@/lib/vendas/por-fora";
 import { diaCurto, type ChaveDePeriodo } from "@/lib/vendas/periodo";
 import type { LinhaDoRanking, Ranking } from "@/lib/vendas/ranking";
 import { SeletorDePeriodo } from "../SeletorDePeriodo";
+import { BotaoConferida } from "./Conferida";
 import { Cartao, Dinheiro, reais } from "../vendas/PainelDeVendas";
 
 /**
@@ -36,8 +37,10 @@ function soPorFora(atual: ResumoPorFora | null): LinhaDoRanking[] {
 const vendasEmPalavra = (n: number, um: string, muitos: string) => `${n} ${n === 1 ? um : muitos}`;
 
 export function TelaDeVendedores({
-  atual, anterior, ranking, placar = null, chave, de, ate, comparacao,
+  atual, anterior, ranking, placar = null, chave, de, ate, comparacao, conferir,
 }: {
+  /** Cartão 104: marcar como conferida uma venda que parecia repetida. Sem ela, a lista só mostra. */
+  conferir?: (id: string) => Promise<{ ok: true } | { ok: false; erro: string }>;
   atual: ResumoPorFora | null;
   anterior: ResumoPorFora | null;
   ranking: Ranking | null;
@@ -52,7 +55,9 @@ export function TelaDeVendedores({
   const maior = Math.max(...lista.map((v) => v.valor), 1);
   const recuperado = lista.reduce((s, v) => s + v.valor_recuperado, 0);
   const d = atual && anterior && anterior.valor > 0 ? Math.round(((atual.valor - anterior.valor) / anterior.valor) * 100) : null;
-  const aConferir = (atual?.ultimas ?? []).filter((v) => v.conferir);
+  // A lista inteira do que ninguém conferiu (cartão 104); banco antigo sem ela cai nas últimas 40.
+  const aConferir = atual?.para_conferir ?? (atual?.ultimas ?? []).filter((v) => v.conferir);
+  const emDobro = atual?.em_dobro && atual.em_dobro.vendas > 0 ? atual.em_dobro : null;
   const semVendedor = ranking?.sem_vendedor ?? null;
 
   const partes = (v: LinhaDoRanking) => (
@@ -196,12 +201,22 @@ export function TelaDeVendedores({
 
           <Placar placar={placar} />
 
+          {emDobro ? (
+            <p className="mt-4 max-w-3xl text-sm text-muted">
+              {vendasEmPalavra(emDobro.vendas, "venda por fora ligada", "vendas por fora ligadas")} a pedido que a loja também recebeu (
+              {reais(emDobro.valor)}) ficaram fora do &quot;Vendido por fora&quot;, para o mesmo dinheiro não contar duas vezes na meta.
+            </p>
+          ) : null}
+
           {aConferir.length > 0 ? (
             <section className="glass mt-6 rounded-[18px] border-l-4 p-5" style={{ borderLeftColor: "#b45309" }} aria-label="Vendas para conferir">
               <p className="flex items-center gap-1.5 text-[0.68rem] font-bold uppercase tracking-wider" style={{ color: "#b45309" }}>
                 <TriangleAlert size={14} aria-hidden /> Para conferir
               </p>
-              <p className="mt-1 text-xs text-muted">Vendas lançadas mesmo parecendo repetidas. Confira se não foram contadas duas vezes.</p>
+              <p className="mt-1 text-xs text-muted">
+                Vendas lançadas mesmo parecendo repetidas. Confira se não foram contadas duas vezes: se estiver certa, toque em Conferida; se
+                for repetida, quem lançou estorna em Registrar venda.
+              </p>
               <ul className="mt-3 divide-y divide-border/60">
                 {aConferir.map((v) => (
                   <li key={v.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 text-sm">
@@ -209,7 +224,10 @@ export function TelaDeVendedores({
                       {diaCurto(v.dia)} · {v.vendedor} · {v.cliente ?? "Sem nome"} · {NOME_DA_FORMA[v.forma] ?? v.forma}
                       <span className="block text-xs text-muted">{v.conferir}</span>
                     </span>
-                    <span className="numeros text-ink">{reais(Number(v.valor))}</span>
+                    <span className="flex items-center gap-3">
+                      <span className="numeros text-ink">{reais(Number(v.valor))}</span>
+                      {conferir ? <BotaoConferida id={v.id} conferir={conferir} /> : null}
+                    </span>
                   </li>
                 ))}
               </ul>

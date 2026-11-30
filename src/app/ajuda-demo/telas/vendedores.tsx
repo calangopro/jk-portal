@@ -34,7 +34,12 @@ const placar: LinhaDoPlacar[] = [
 const demo: Demo = {
   caminho: "/admin/vendedores",
   desenho: () => (
-    <TelaDeVendedores atual={atual} anterior={anterior} ranking={ranking} placar={placar} chave="mes" de="2026-11-01" ate="2026-11-19" comparacao="contra o mês passado" />
+    <TelaDeVendedores atual={atual} anterior={anterior} ranking={ranking} placar={placar}
+      conferir={async () => {
+        "use server";
+        return { ok: true as const };
+      }}
+      chave="mes" de="2026-11-01" ate="2026-11-19" comparacao="contra o mês passado" />
   ),
 };
 export default demo;
