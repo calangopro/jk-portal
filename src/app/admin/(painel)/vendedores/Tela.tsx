@@ -242,7 +242,7 @@ export function TelaDeVendedores({
 /**
  * O placar da lista do dia (cartões 107 e 121): quantos contatos cada pessoa
  * fez, quantos viraram conversa e quantos clientes compraram no site com a
- * última assistência dela (conversa pela lista ou atendimento na Kommo). É
+ * última assistência dela (conversa pela lista ou a última mensagem ao cliente na Kommo). É
  * sugestão, não venda marcada: a coluna do lado diz quantas dessas já estão
  * no nome da pessoa.
  */
