@@ -10,7 +10,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import {
   EVENTOS_DO_WEBHOOK, TIPOS_DE_EVENTO, dataDaKommo, emLotes, janelaDeEventos, lerWebhook, linhaDoContato, linhaDoEvento, linhaDoNegocio,
-  linhasDosFunis, linhasDosUsuarios, proximoCursor, segundos, telefoneDoPainel, type NegocioDaKommo,
+  linhasDosFunis, linhasDosUsuarios, proximoCursor, segundos, situacaoDaLeitura, telefoneDoPainel, type NegocioDaKommo,
 } from "../src/lib/kommo/conta.ts";
 import {
   FASES, PRAZOS_DA_KOMMO, conversao, palpiteDaFase, palpitesDasFases, sinaisDaKommo, tempoPorExtenso, type AlertasDaKommo, type EtapaParaPalpite,
@@ -207,6 +207,23 @@ console.log("\nCursores");
   const j2 = janelaDeEventos("2026-11-18T20:50:00.000Z", "2026-11-18T21:00:00.000Z");
   confere("janela não passa de agora", j2.ate === "2026-11-18T21:00:00.000Z");
   confere("sem ponto, começa uma hora atrás", janelaDeEventos(null, "2026-11-18T21:00:00.000Z").de === "2026-11-18T20:00:00.000Z");
+
+  // Cartão 122: janela que não terminou continua com os mesmos limites, por mais que o relógio ande.
+  const presa = janelaDeEventos("2026-11-21T02:02:02.301Z", "2026-11-30T14:00:00.000Z", "2026-11-21T03:00:02.301Z");
+  confere("janela presa mantém o fim guardado", presa.de === "2026-11-21T02:00:02.301Z" && presa.ate === "2026-11-21T03:00:02.301Z");
+  const mesma = janelaDeEventos("2026-11-21T02:02:02.301Z", "2026-11-30T15:00:00.000Z", "2026-11-21T03:00:02.301Z");
+  confere("janela presa é a mesma na rodada seguinte", mesma.de === presa.de && mesma.ate === presa.ate);
+  confere("sem fim guardado, volta à regra de uma hora", janelaDeEventos("2026-11-21T02:02:02.301Z", "2026-11-30T14:00:00.000Z", null).ate === "2026-11-21T03:00:02.301Z");
+
+  const agoraL = "2026-11-30T14:22:45.000Z";
+  const parada = situacaoDaLeitura({ lidos: 0, emDia: false, cursores: ["2026-11-21T02:02:02.301Z", "2026-11-21T01:40:59.000Z", "2026-11-21T01:14:36.000Z"], agora: agoraL });
+  confere("rodada sem nada lido e fora de dia não andou", !parada.andou);
+  confere("o atraso conta do ponto mais velho", parada.atrasadaDesde === "2026-11-21T01:14:36.000Z");
+  const andando = situacaoDaLeitura({ lidos: 1800, emDia: false, cursores: ["2026-11-21T02:02:02.301Z", null, "2026-11-29T10:00:00.000Z"], agora: agoraL });
+  confere("rodada que leu, mesmo atrasada, andou", andando.andou && andando.atrasadaDesde === "2026-11-21T02:02:02.301Z");
+  const quieta = situacaoDaLeitura({ lidos: 0, emDia: true, cursores: ["2026-11-30T14:20:00.000Z", "2026-11-30T03:00:00.000Z", "2026-11-30T02:00:00.000Z"], agora: agoraL });
+  confere("madrugada sem mudança, em dia: andou e sem atraso", quieta.andou && quieta.atrasadaDesde === null);
+  confere("atraso de menos de uma hora não aparece", situacaoDaLeitura({ lidos: 5, emDia: false, cursores: ["2026-11-30T13:50:00.000Z"], agora: agoraL }).atrasadaDesde === null);
   confere("lotes", emLotes([1, 2, 3, 4, 5], 2).map((l) => l.length).join(",") === "2,2,1");
 }
 

@@ -329,9 +329,11 @@ export async function lerAKommoAgora(_prev: IntegracaoState, _formData: FormData
   try {
     const r = await rodarLeituraDaKommo(db, { prazoMs: 40_000 });
     if (r.estado === "sem_chave") return { erro: "Cole a chave da Kommo primeiro." };
-    await registrarPulso(db, "kommo", true, r.detalhe);
+    // Rodada que não leu nada e está atrasada é leitura parada (cartão 122), não "ok".
+    const bom = r.estado === "ok" || r.andou;
+    await registrarPulso(db, "kommo", bom, r.detalhe);
     revalidatePath("/admin/integracoes");
-    return { ok: `Lido: ${r.detalhe}.` };
+    return bom ? { ok: `Lido: ${r.detalhe}.` } : { erro: `${r.detalhe}.` };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     await registrarPulso(db, "kommo", false, msg);
