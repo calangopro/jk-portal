@@ -104,6 +104,7 @@ console.log("\nA frase das telas de ligar");
 confere("uma categoria só", oQueAvisaEmFrase(["chat"]) === "de mensagem do time");
 confere("várias, com vírgula e o último com e", oQueAvisaEmFrase(["chat", "suporte", "pedidos"]) === "de mensagem do time, de caso de suporte e de pedido alto travado no cartão");
 confere("a ordem é a das categorias, não a da lista", oQueAvisaEmFrase(["pedidos", "chat"]) === "de mensagem do time e de pedido alto travado no cartão");
+confere("o resumo da manhã leva o artigo", oQueAvisaEmFrase(["chat", "manha"]) === "de mensagem do time e do resumo da manhã");
 confere("só o pedido travado avisa com o painel à vista", AVISAM_COM_O_PAINEL_A_VISTA.join() === "pedidos");
 
 console.log("\nTeto por minuto");
