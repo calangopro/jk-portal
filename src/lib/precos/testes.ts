@@ -44,7 +44,11 @@ export const REGRAS_DO_TESTE = {
   quedaQuePedeVoltar: 0.2,
   /** Margem acima da ideal, em pontos, que conta como "caro" (a mesma faixa do veredito). */
   folgaDoCaro: 0.08,
+  /** Subida até a mínima maior que isso vira degraus: o teste começa pelo primeiro passo. */
+  saltoMaximo: 0.15,
 } as const;
+
+const emReais = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
 /** Os dias que contam no mês: o mês inteiro, ou até hoje no mês corrente. */
 export function diasDoMes(mes: string, hoje: string): number {
@@ -179,8 +183,9 @@ export type Proposta = {
 /**
  * O teste que vale a pena para um produto, nesta ordem: sem custo não se testa
  * (não dá para saber se o preço novo paga a peça); abaixo da mínima, subir até
- * ela; subiu e a conversão caiu mais de 20%, testar voltar; caro (8 pontos
- * acima da ideal), testar baixar 5%; no resto, testar subir 5% e medir.
+ * ela (em degraus de 5% quando a subida passa de 15%); subiu e a conversão caiu
+ * mais de 20%, testar voltar; caro (8 pontos acima da ideal), testar baixar 5%;
+ * no resto, testar subir 5% e medir.
  */
 export function propostaDeTeste(e: {
   precoHoje: number | null;
@@ -197,6 +202,14 @@ export function propostaDeTeste(e: {
     return { tipo: "lancar_custo", alvo: null, porque: "Sem custo não dá para saber se o preço novo paga a peça. Lance o custo antes de testar." };
   }
   if (e.minima !== null && e.margem < e.minima && e.precoDaMinima !== null) {
+    const salto = e.precoDaMinima / e.precoHoje - 1;
+    if (salto > REGRAS_DO_TESTE.saltoMaximo) {
+      return {
+        tipo: "subir_ate_minima",
+        alvo: e.precoHoje * (1 + REGRAS_DO_TESTE.passo),
+        porque: `A margem de hoje está abaixo da mínima, que pede ${emReais(e.precoDaMinima)} (${Math.round(salto * 100)}% a mais). Subir tudo de uma vez derruba a venda sem medir: comece com 5% por 14 dias e siga em degraus.`,
+      };
+    }
     return { tipo: "subir_ate_minima", alvo: e.precoDaMinima, porque: "A margem de hoje está abaixo da mínima: subir até ela, e medir 14 dias." };
   }
   const m = e.mudanca;
