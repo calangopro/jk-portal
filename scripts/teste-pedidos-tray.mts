@@ -21,6 +21,7 @@ import { mediaDasCascatas, montarCascata } from "../src/lib/vendas/cascata.ts";
 import { calcularCpaDaMeta, calcularCpaIdeal, calcularMedias, type DespesaParaMedia } from "../src/lib/custos/medias.ts";
 import { parametrosComMedias } from "../src/lib/margem/calculo.ts";
 import { SO_DA_CHEGADA, agruparPorCanal, canalDaOrigem, nomeLimpo } from "../src/lib/vendas/origem.ts";
+import { RESPOSTAS, bateComAUtm, cruzarRespostas, lerResposta, lerRespostasDoBanco } from "../src/lib/origem/respostas.ts";
 import { diasEntre, hojeEmSaoPaulo, intervaloDoPeriodo, lerPeriodo, rotuloDoPeriodo, somarDias } from "../src/lib/vendas/periodo.ts";
 import {
   atalhosDeOrcamento, conferirAcao, conferirOrcamento, descreverMudanca, lerEstadoDoGoogle, lerEstadoDoMeta, linhasDoGoogle, pegou, sugerir,
@@ -1925,6 +1926,33 @@ console.log("\nPadrão de UTM (Links e UTMs)");
   confere("parâmetros: imposto e embalagem vazios caem na lista de Custos, o frete preenchido vence",
     efet.efetivos.imposto === 0.0666 && efet.efetivos.embalagem === 16.6 && efet.efetivos.frete === 5 && efet.origens.imposto === "custos" && efet.origens.frete === "margem" && efet.origens.embalagem === "custos", JSON.stringify(efet.origens));
   confere("parâmetros: sem média e sem valor continua vazio", parametrosComMedias({ cotacao18k: null, cotacao10k: null, cotacaoPrata: null, prataGramasPorMm: null, prataResto: null, taxa: null, imposto: null, frete: null, embalagem: null, margemMinima: null }, null).efetivos.imposto === null);
+}
+
+console.log("\nOnde o cliente conheceu a JK (cartão 118)");
+{
+  confere("resposta: só as da lista", lerResposta("instagram") === "instagram" && lerResposta("orkut") === null && lerResposta(undefined) === null);
+  confere("resposta x UTM: Instagram bate com Meta e com o link da bio; Google com o anúncio e com o orgânico",
+    bateComAUtm("instagram", "meta") === true && bateComAUtm("instagram", "bio") === true && bateComAUtm("google", "google_organico") === true && bateComAUtm("instagram", "google_ads") === false);
+  confere("resposta sem canal (indicação, loja) não é conferida", bateComAUtm("indicacao", "direto") === null && bateComAUtm("loja", null) === null);
+  const lidas = lerRespostasDoBanco([
+    { pedido: 1, resposta: "instagram", situacao: "pago", canal: "google_ads" },
+    { pedido: 2, resposta: "instagram", situacao: "pago", canal: "meta" },
+    { pedido: 3, resposta: "instagram", situacao: "aguardando", canal: "google_ads" },
+    { pedido: 4, resposta: "indicacao", situacao: "pago", canal: "direto" },
+    { pedido: 5, resposta: "xyz", situacao: "pago", canal: "meta" },
+    { pedido: 0, resposta: "google", situacao: "pago", canal: "google_ads" },
+  ]);
+  confere("respostas do banco: resposta fora da lista e pedido inválido ficam de fora", lidas.length === 4);
+  const cruz = cruzarRespostas(lidas);
+  const insta = cruz.find((l) => l.resposta === "instagram")!;
+  confere("cruzamento: a resposta mais dada primeiro, com pagos, quantas batem e o canal da UTM nos outros",
+    cruz[0].resposta === "instagram" && insta.pedidos === 3 && insta.pagos === 2 && insta.batem === 1 && insta.utmMaisComum?.canal === "google_ads" && insta.utmMaisComum.pedidos === 2, JSON.stringify(insta));
+  confere("cruzamento: indicação não tem conferência com a UTM", cruz.find((l) => l.resposta === "indicacao")!.batem === null);
+  confere("respostas sem travessão", !RESPOSTAS.some((r) => /[—–]/.test(r.nome)));
+  // A lista do coletor (public/o.js) é a mesma da lib e do check do banco: mudou uma, mudam as três.
+  const coletor = (await import("node:fs")).readFileSync(new URL("../public/o.js", import.meta.url), "utf8");
+  const doColetor = [...(coletor.match(/var RESPOSTAS = \[([\s\S]*?)\];/)?.[1] ?? "").matchAll(/\["([a-z_]+)",/g)].map((m) => m[1]).sort().join();
+  confere("as respostas do coletor são as mesmas da lib", doColetor === RESPOSTAS.map((r) => r.chave).sort().join(), doColetor);
 }
 
 // A conferência das falhas é a ÚLTIMA coisa do arquivo, de propósito. Ela ficou meses no meio dele
