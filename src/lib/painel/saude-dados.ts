@@ -37,6 +37,15 @@ export async function lerSaude(db: SupabaseClient): Promise<Ligacao[] | null> {
     leituras: Array.isArray(cru.leituras) ? cru.leituras : [],
     destinos: Array.isArray(cru.destinos) ? cru.destinos.map((d) => ({ ...d, ok: Number(d.ok) || 0, erro: Number(d.erro) || 0, sem_chave: Number(d.sem_chave) || 0, ignorado: Number(d.ignorado) || 0, fora_da_fila: Number(d.fora_da_fila) || 0 })) : [],
     contatos: Number(cru.contatos) || 0,
+    coletor: cru.coletor && typeof cru.coletor === "object"
+      ? {
+          chegadas_24h: Number(cru.coletor.chegadas_24h) || 0,
+          ultima_chegada_em: typeof cru.coletor.ultima_chegada_em === "string" ? cru.coletor.ultima_chegada_em : null,
+          pagos_7d: Number(cru.coletor.pagos_7d) || 0,
+          pagos_ligados_7d: Number(cru.coletor.pagos_ligados_7d) || 0,
+        }
+      : null,
+    anuncios: Array.isArray(cru.anuncios) ? cru.anuncios.map((a) => ({ plataforma: String(a.plataforma), gasto: Number(a.gasto) || 0, compras: Number(a.compras) || 0 })) : [],
     pendencias: {
       leads_esperando: Number(cru.pendencias?.leads_esperando) || 0,
       agendados_vencidos: Number(cru.pendencias?.agendados_vencidos) || 0,
