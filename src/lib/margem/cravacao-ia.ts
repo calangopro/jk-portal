@@ -26,6 +26,8 @@ Conte, para o PRODUTO INTEIRO (num par, some as pedras das duas peças):
   Número escrito por extenso vale ("dez zircônias" são 10). "Meia volta" numa aliança fina costuma ter de 14 a 20 pedras,
   "volta completa" de 35 a 45, "duas meias voltas" o dobro de uma: use a foto para chegar perto e diga na nota que estimou.
   Anel solitário que acompanha o par como brinde NÃO entra (ele tem custo próprio).
+  ATENÇÃO: no par, quase sempre só UMA peça tem pedras (a feminina). Se a descrição diz "o aro feminino tem volta completa",
+  conte só essa peça (de 35 a 45), nunca duas. Só some as duas quando a descrição ou a foto mostrar pedras nas duas.
 - gravacao_laser e gravacao_manual: quantas POSIÇÕES da peça têm desenho gravado que faz parte do modelo (por exemplo,
   "gravações a laser nas laterais" de uma aliança são 2 posições por peça; num par em que só uma peça tem, conte só ela).
   NÃO conte a gravação do nome ou da data que o cliente escolhe: essa é opcional e não faz parte do modelo.
