@@ -28,10 +28,11 @@ Conte, para o PRODUTO INTEIRO (num par, some as pedras das duas peças):
   Anel solitário que acompanha o par como brinde NÃO entra (ele tem custo próprio).
   ATENÇÃO: no par, quase sempre só UMA peça tem pedras (a feminina). Se a descrição diz "o aro feminino tem volta completa",
   conte só essa peça (de 35 a 45), nunca duas. Só some as duas quando a descrição ou a foto mostrar pedras nas duas.
-- gravacao_laser e gravacao_manual: quantas PEÇAS do produto têm desenho gravado que faz parte do modelo (num par, 0, 1 ou 2;
-  numa peça só, 0 ou 1). Não conte posições: "gravações a laser nas laterais" das duas alianças do par são 2, não 4.
-  Conte SÓ a gravação de FORA da peça, que é o que encarece: nas laterais, em cima (na face de fora), friso ou desenho
-  gravado por fora. NÃO conte a gravação INTERNA (por dentro do aro), que é normal em toda aliança, nem a gravação do nome
+- gravacao_laser e gravacao_manual: 1 se o produto tem desenho GRAVADO que faz parte do modelo, 0 se não (é 1 mesmo num par
+  em que as duas peças têm).
+  Conte SÓ a gravação de FORA da peça, que é o que encarece: desenho gravado a laser ou à mão nas laterais ou em cima (na
+  face de fora). FRISO, filete, canto, relevo ou acabamento (diamantado, fosco, escovado) NÃO é gravação: faz parte do
+  formato da peça (o "friso grego" é relevo). Só marque 1 quando a descrição falar em gravação ou laser por fora. NÃO conte a gravação INTERNA (por dentro do aro), que é normal em toda aliança, nem a gravação do nome
   ou da data que o cliente escolhe. Na dúvida se a gravação é por dentro ou por fora, responda 0 e diga na nota.
 - torcida: true se o desenho da aliança for torcido ou trançado.
 - nota: uma ou duas frases dizendo de onde tirou os números (o que a descrição diz, ou que contou na foto e estimou).
@@ -63,8 +64,8 @@ export function lerRespostaDaIa(cru: unknown): RespostaDaIa {
   return {
     pedras_pequenas: inteiro(r.pedras_pequenas, 500),
     pedras_grandes: inteiro(r.pedras_grandes, 200),
-    gravacao_laser: inteiro(r.gravacao_laser, 4),
-    gravacao_manual: inteiro(r.gravacao_manual, 4),
+    gravacao_laser: inteiro(r.gravacao_laser, 1),
+    gravacao_manual: inteiro(r.gravacao_manual, 1),
     torcida: r.torcida === true,
     nota: String(r.nota ?? "").replace(/\s*[—–]\s*/g, ", ").replace(/\s+/g, " ").trim().slice(0, 600),
   };

@@ -332,7 +332,7 @@ export type RegrasDeCusto = {
    */
   cravacaoPequena: number | null;
   cravacaoGrande: number | null;
-  /** Gravação que faz parte do MODELO (desenho gravado na peça), por PEÇA que tem essa gravação, não por posição: laser e manual. */
+  /** Gravação de fora que faz parte do MODELO, uma vez por PRODUTO (o par inteiro paga uma vez): laser e manual. */
   gravacaoLaser: number | null;
   gravacaoManual: number | null;
   /** A caixinha das alianças, uma por produto de aliança. */
@@ -600,7 +600,7 @@ type ParaSolitario = { cotacaoPrata: number | null; prataGramasPorMm?: number | 
 export type CravacaoLida = {
   pequenas: number;
   grandes: number;
-  /** Quantas PEÇAS do produto têm gravação a laser e manual no desenho (num par, 0, 1 ou 2). Não é a gravação do nome. */
+  /** O produto tem gravação a laser ou manual de fora no desenho (0 não, 1 ou mais sim). Cobra uma vez, mesmo num par. */
   laser: number;
   manual: number;
   torcida: boolean;
@@ -637,8 +637,8 @@ function extrasDaCravacao(e: Extras, c: CravacaoLida, r: RegrasDeCusto) {
       e.avisos.push(`gravação ${nome} sem valor nas regras, não entrou`);
       continue;
     }
-    e.fixo += qtd * v;
-    e.partes.push(`gravação ${nome} do modelo em ${qtd} ${qtd === 1 ? "peça" : "peças"} x ${reais(v)}${origem}`);
+    e.fixo += v;
+    e.partes.push(`${reais(v)} da gravação ${nome} do modelo${origem}`);
   }
 }
 
