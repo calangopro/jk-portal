@@ -7,6 +7,7 @@ import { diasDeProducao } from "@/lib/vendas/prazos";
 import {
   diasDesdeOComeco,
   faixaDaMargem,
+  materialDoArquivo,
   montarItens,
   situacoesDeVenda,
   xmlDoArquivo,
@@ -216,7 +217,7 @@ async function juntarExtrasDoGoogle(db: SupabaseClient, lista: ProdutoDoArquivo[
     const extras: ExtrasDoGoogle = {
       faixa: margens ? faixaDaMargem(c?.margem ? c.margem.praticado.fracao : null, minima, ideal) : null,
       venda: situacoes?.get(p.trayId) ?? null,
-      material: material ? ROTULO_DO_MATERIAL[material].toLocaleLowerCase("pt-BR") : null,
+      material: materialDoArquivo(p.nome, material ? ROTULO_DO_MATERIAL[material].toLocaleLowerCase("pt-BR") : null),
       diasDePreparo: diasDeProducao(l?.disponibilidade),
     };
     p.google = extras;
