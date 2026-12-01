@@ -125,8 +125,8 @@ export function FormRegrasDeCusto({ inicial, medidas = [] }: { inicial: RegrasDe
   const CRAVACAO: Def[] = [
     { chave: "cravP", rotulo: "Cravação de pedra pequena, por pedra (R$)", ajuda: "Até 1,5 mm. A fábrica não tem esse custo separado: R$ 1,50 saiu do catálogo (pares da mesma largura com e sem pedra)." },
     { chave: "cravG", rotulo: "Cravação de pedra grande, por pedra (R$)", ajuda: "2 mm ou mais, e a pedra central do solitário." },
-    { chave: "gravL", rotulo: "Gravação a laser do modelo, por posição (R$)", ajuda: "Desenho gravado que faz parte da peça (como as laterais da Chloe), não a gravação do nome." },
-    { chave: "gravM", rotulo: "Gravação manual do modelo, por posição (R$)" },
+    { chave: "gravL", rotulo: "Gravação a laser do modelo, por peça (R$)", ajuda: "Por peça que tem o desenho gravado (como as laterais da Chloe), não a gravação do nome que o cliente escolhe." },
+    { chave: "gravM", rotulo: "Gravação manual do modelo, por peça (R$)" },
   ];
   const todos = [...GRAMAS, ...FATORES, ...PEDRAS, ...OUTROS, ...OURO, ...CRAVACAO];
   const fracao = (k: string) => (numero(k) === null ? null : (numero(k) as number) / 100);
@@ -219,7 +219,7 @@ export function FormRegrasDeCusto({ inicial, medidas = [] }: { inicial: RegrasDe
 
       <p className="mt-6 text-xs font-semibold uppercase tracking-wider text-muted">Cravação e gravação do modelo</p>
       <p className="mt-1 text-xs text-muted">
-        A pedra custa centavos; o que encarece é cravar. Quantas pedras e quantas posições de gravação cada peça tem sai da leitura
+        A pedra custa centavos; o que encarece é cravar. Quantas pedras e quantas peças com gravação no desenho cada produto tem sai da leitura
         da peça (descrição e foto, pela IA), conferida na própria lista de preços. Sem leitura, a meia volta e a volta completa usam
         as quantidades acima.
       </p>
