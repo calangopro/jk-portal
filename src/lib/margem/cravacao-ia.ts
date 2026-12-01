@@ -30,7 +30,9 @@ Conte, para o PRODUTO INTEIRO (num par, some as pedras das duas peças):
   conte só essa peça (de 35 a 45), nunca duas. Só some as duas quando a descrição ou a foto mostrar pedras nas duas.
 - gravacao_laser e gravacao_manual: quantas PEÇAS do produto têm desenho gravado que faz parte do modelo (num par, 0, 1 ou 2;
   numa peça só, 0 ou 1). Não conte posições: "gravações a laser nas laterais" das duas alianças do par são 2, não 4.
-  NÃO conte a gravação do nome ou da data que o cliente escolhe: essa é opcional e não faz parte do modelo.
+  Conte SÓ a gravação de FORA da peça, que é o que encarece: nas laterais, em cima (na face de fora), friso ou desenho
+  gravado por fora. NÃO conte a gravação INTERNA (por dentro do aro), que é normal em toda aliança, nem a gravação do nome
+  ou da data que o cliente escolhe. Na dúvida se a gravação é por dentro ou por fora, responda 0 e diga na nota.
 - torcida: true se o desenho da aliança for torcido ou trançado.
 - nota: uma ou duas frases dizendo de onde tirou os números (o que a descrição diz, ou que contou na foto e estimou).
 

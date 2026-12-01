@@ -125,7 +125,7 @@ export function FormRegrasDeCusto({ inicial, medidas = [] }: { inicial: RegrasDe
   const CRAVACAO: Def[] = [
     { chave: "cravP", rotulo: "Cravação de pedra pequena, por pedra (R$)", ajuda: "Até 1,5 mm. A fábrica não tem esse custo separado: R$ 1,50 saiu do catálogo (pares da mesma largura com e sem pedra)." },
     { chave: "cravG", rotulo: "Cravação de pedra grande, por pedra (R$)", ajuda: "2 mm ou mais, e a pedra central do solitário." },
-    { chave: "gravL", rotulo: "Gravação a laser do modelo, por peça (R$)", ajuda: "Por peça que tem o desenho gravado (como as laterais da Chloe), não a gravação do nome que o cliente escolhe." },
+    { chave: "gravL", rotulo: "Gravação a laser do modelo, por peça (R$)", ajuda: "Por peça com desenho gravado por fora (nas laterais, como a Chloe, ou em cima). A gravação interna e a do nome não contam." },
     { chave: "gravM", rotulo: "Gravação manual do modelo, por peça (R$)" },
   ];
   const todos = [...GRAMAS, ...FATORES, ...PEDRAS, ...OUTROS, ...OURO, ...CRAVACAO];

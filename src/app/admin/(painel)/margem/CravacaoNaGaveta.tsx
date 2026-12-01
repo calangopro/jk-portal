@@ -60,7 +60,7 @@ export function CravacaoNaGaveta({ trayId, inicial }: { trayId: string; inicial:
         )}
       </div>
       {inicial?.nota ? <p className="mt-1 text-xs text-muted [overflow-wrap:anywhere]">{inicial.nota}</p> : null}
-      <p className="mt-1 text-xs text-muted">Do produto inteiro: num par, as pedras das duas peças somadas. Gravação conta por peça que tem o desenho gravado (num par, 0, 1 ou 2), não a gravação do nome que o cliente escolhe.</p>
+      <p className="mt-1 text-xs text-muted">Do produto inteiro: num par, as pedras das duas peças somadas. Gravação conta por peça com desenho gravado POR FORA (lateral, em cima), num par 0, 1 ou 2. A gravação interna e a do nome não contam.</p>
       <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
         {campo("pequenas", "Pedras até 1,5 mm")}
         {campo("grandes", "Pedras de 2 mm ou mais")}
