@@ -27,19 +27,34 @@ const so = (process.argv.find((a) => a.startsWith("--so="))?.slice(5) ?? "").spl
 const db = createClient(env.NEXT_PUBLIC_SUPABASE_URL!, env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
 const ia = new OpenAI({ apiKey: env.OPENAI_API_KEY });
 
-let q = db.from("products").select("tray_id, name, main_image_url").eq("is_active", true);
-if (so.length) q = q.in("tray_id", so);
-const { data: produtos, error } = await q.limit(3000);
-if (error) throw new Error(error.message);
+// O banco entrega no máximo 1.000 linhas por pedido: a lista vem em páginas (a primeira rodada perdeu umas 170 peças).
+const produtos: { tray_id: string; name: string; main_image_url: string | null }[] = [];
+for (let de = 0; ; de += 1000) {
+  let q = db.from("products").select("tray_id, name, main_image_url").eq("is_active", true).order("tray_id");
+  if (so.length) q = q.in("tray_id", so);
+  const { data, error } = await q.range(de, de + 999);
+  if (error) throw new Error(error.message);
+  produtos.push(...(data ?? []));
+  if (!data || data.length < 1000) break;
+}
 const ids = (produtos ?? []).map((p) => String(p.tray_id));
-const [{ data: detalhes }, { data: jaLidos }] = await Promise.all([
-  db.from("catalogo_detalhes").select("tray_id, descricao_html").in("tray_id", ids),
-  db.from("produto_cravacao").select("tray_id, fonte, confirmado_em").in("tray_id", ids),
-]);
-const descr = new Map((detalhes ?? []).map((d) => [String(d.tray_id), textoDaDescricao(d.descricao_html)]));
-const lido = new Map((jaLidos ?? []).map((d) => [String(d.tray_id), d]));
+// Em lotes de 200 códigos: a lista inteira num pedido só passa do tamanho de endereço que a API aceita.
+const detalhes: { tray_id: string; descricao_html: string | null }[] = [];
+const jaLidos: { tray_id: string; fonte: string; confirmado_em: string | null }[] = [];
+for (let i = 0; i < ids.length; i += 200) {
+  const lote = ids.slice(i, i + 200);
+  const [d, j] = await Promise.all([
+    db.from("catalogo_detalhes").select("tray_id, descricao_html").in("tray_id", lote),
+    db.from("produto_cravacao").select("tray_id, fonte, confirmado_em").in("tray_id", lote),
+  ]);
+  if (d.error || j.error) throw new Error((d.error ?? j.error)!.message);
+  detalhes.push(...(d.data ?? []));
+  jaLidos.push(...(j.data ?? []));
+}
+const descr = new Map(detalhes.map((d) => [String(d.tray_id), textoDaDescricao(d.descricao_html)]));
+const lido = new Map(jaLidos.map((d) => [String(d.tray_id), d]));
 
-const fila = (produtos ?? []).filter((p) => {
+const fila = produtos.filter((p) => {
   const j = lido.get(String(p.tray_id));
   if (j && (j.confirmado_em || j.fonte === "pessoa")) return false;
   if (j && !deNovo && !so.length) return false;
