@@ -108,6 +108,23 @@ export function medirCapturaEnviada(c: Captura) {
     campanha: c.campanha,
     momento: c.momento || undefined,
   });
+  // Lead do Meta pelo navegador (cartão 136), com o MESMO `event_id` que o
+  // servidor manda à API de Conversões (`enviarParaMeta` em lib/leads/destinos.ts):
+  // o Meta junta os dois e conta um. Só sai onde o pixel carregou, que é a bio
+  // (pelo GTM) e o /grupo (pelo portal, `lib/bio/pixel-do-meta.ts`). Sem o id
+  // não manda, senão o Lead contaria dois.
+  if (c.eventId) {
+    try {
+      window.fbq?.(
+        "track",
+        "Lead",
+        { content_name: "grupo-ofertas-whatsapp", lead_source: c.origem, campanha: c.campanha },
+        { eventID: c.eventId },
+      );
+    } catch {
+      // Medição nunca derruba a página.
+    }
+  }
 }
 
 export function medirGrupoClique(c: Captura) {
