@@ -60,12 +60,20 @@ export function CravacaoNaGaveta({ trayId, inicial }: { trayId: string; inicial:
         )}
       </div>
       {inicial?.nota ? <p className="mt-1 text-xs text-muted [overflow-wrap:anywhere]">{inicial.nota}</p> : null}
-      <p className="mt-1 text-xs text-muted">Do produto inteiro: num par, as pedras das duas peças somadas. Gravação conta por peça com desenho gravado POR FORA (lateral, em cima), num par 0, 1 ou 2. A gravação interna e a do nome não contam.</p>
-      <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <p className="mt-1 text-xs text-muted">Do produto inteiro: num par, as pedras das duas peças somadas. Gravação é só a de FORA (lateral, em cima) e conta uma vez no produto, mesmo no par. Friso em relevo, a gravação interna e a do nome não contam.</p>
+      <div className="mt-2 grid grid-cols-2 gap-2">
         {campo("pequenas", "Pedras até 1,5 mm")}
         {campo("grandes", "Pedras de 2 mm ou mais")}
-        {campo("laser", "Peças com laser")}
-        {campo("manual", "Peças com gravação manual")}
+      </div>
+      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+        <label className="inline-flex items-center gap-2 text-sm text-ink">
+          <input type="checkbox" checked={v.laser > 0} onChange={(e) => setV((x) => ({ ...x, laser: e.target.checked ? 1 : 0 }))} />
+          Gravação a laser por fora
+        </label>
+        <label className="inline-flex items-center gap-2 text-sm text-ink">
+          <input type="checkbox" checked={v.manual > 0} onChange={(e) => setV((x) => ({ ...x, manual: e.target.checked ? 1 : 0 }))} />
+          Gravação manual por fora
+        </label>
       </div>
       <label className="mt-2 inline-flex items-center gap-2 text-sm text-ink">
         <input type="checkbox" checked={v.torcida} onChange={(e) => setV((x) => ({ ...x, torcida: e.target.checked }))} />
