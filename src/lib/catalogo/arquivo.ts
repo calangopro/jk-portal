@@ -568,6 +568,19 @@ export type ExtrasDoGoogle = {
 };
 
 /**
+ * O material que vai para o arquivo do Google. A conta de custo trata toda
+ * prata como 950 (`materialPeloNome`), mas a loja também vende peças de prata
+ * 925 (gargantilhas e brincos), com o 925 no nome. No arquivo vale o que o
+ * nome diz: o Google mostra o material ao comprador, e 950 numa peça 925 é
+ * informação errada sobre o produto (cartão 138). Só a prata 950 muda; o resto
+ * passa igual, e a conta de custo não é tocada.
+ */
+export function materialDoArquivo(nome: string, rotulo: string | null): string | null {
+  if (rotulo === "prata 950" && /(^|\D)925(\D|$)/.test(nome)) return "prata 925";
+  return rotulo;
+}
+
+/**
  * A categoria da taxonomia do Google (o número, que vale em qualquer língua).
  * Pelo NOME do produto primeiro, porque a semijoia mora toda na categoria
  * "Semijoia" da loja; vale a palavra que aparece antes no nome ("Colar com

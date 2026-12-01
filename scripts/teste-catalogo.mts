@@ -28,7 +28,7 @@ import {
   CATEGORIAS_QUE_ENTRAM_SOZINHAS, LIMITE_DE_FOTOS_EXTRAS, MOTIVO_EM_PALAVRAS, PARCEIRO, RAMOS_QUE_ENTRAM, SEPARADOR_DO_TIPO,
   caminhoDaCategoria, categoriaEntra, categoriasDaArvore, cortar, descricaoEmTexto, detalheDaApi, porQueADescricaoDifere,
   itemDoArquivo, linkComParceiro, montarItens, motivoDeFora, quemLer, xmlDoArquivo,
-  CATEGORIA_DO_GOOGLE, MAIS_VENDIDOS, categoriaDoGoogle, faixaDaMargem, situacaoDeVenda,
+  CATEGORIA_DO_GOOGLE, MAIS_VENDIDOS, categoriaDoGoogle, faixaDaMargem, materialDoArquivo, situacaoDeVenda,
   type Categoria, type DetalheDaLoja, type ProdutoDoArquivo,
 } from "../src/lib/catalogo/arquivo.ts";
 import { NOME_DA_TAREFA, ORDEM_DAS_TAREFAS, ordemDaQualidade, tarefasDoProduto } from "../src/lib/catalogo/qualidade.ts";
@@ -207,6 +207,18 @@ console.log("\nSó no arquivo do Google (cartão 111)");
     valor(semExtras, "google_product_category").length === 1 && valor(semExtras, "custom_label_1").length === 0 && valor(semExtras, "excluded_destination").length === 0);
   const meta = campos(produto({ google: extras }), "meta");
   confere("o arquivo do Meta continua sem nenhum campo novo", !meta.some(([n]) => /custom_label|google_product_category|material|handling|excluded/.test(n)));
+  confere("peça com 925 no nome sai como prata 925, não 950 (cartão 138)",
+    materialDoArquivo("Brinco Prata 925 - Modelo Lua", "prata 950") === "prata 925" &&
+    materialDoArquivo("Gargantilha de Prata925 Coração", "prata 950") === "prata 925");
+  confere("prata 950 sem 925 no nome continua 950", materialDoArquivo("Par de Alianças em Prata 950 3mm", "prata 950") === "prata 950");
+  confere("925 só troca a prata 950: ouro, prata com ouro e sem material passam iguais",
+    materialDoArquivo("Anel Ouro 18k Modelo 925", "ouro 18k") === "ouro 18k" &&
+    materialDoArquivo("Aliança Prata com Ouro 925", "prata com ouro") === "prata com ouro" &&
+    materialDoArquivo("Brinco 925 Banhado", null) === null);
+  confere("número que só contém 925 não conta", materialDoArquivo("Pingente Prata Modelo 19250", "prata 950") === "prata 950");
+  const g925 = campos(produto({ google: { ...extras, material: materialDoArquivo("Brinco Prata 925 - Modelo Lua", "prata 950") } }), "google");
+  confere("no arquivo, a peça 925 leva Prata 925 no material e no rótulo",
+    valor(g925, "material")[0] === "Prata 925" && valor(g925, "custom_label_2")[0] === "prata 925");
   confere("prazo fora do razoável não vai", valor(campos(produto({ google: { ...extras, diasDePreparo: 45 } }), "google"), "max_handling_time").length === 0);
 }
 
