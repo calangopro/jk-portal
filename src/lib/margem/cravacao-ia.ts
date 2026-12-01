@@ -28,8 +28,8 @@ Conte, para o PRODUTO INTEIRO (num par, some as pedras das duas peças):
   Anel solitário que acompanha o par como brinde NÃO entra (ele tem custo próprio).
   ATENÇÃO: no par, quase sempre só UMA peça tem pedras (a feminina). Se a descrição diz "o aro feminino tem volta completa",
   conte só essa peça (de 35 a 45), nunca duas. Só some as duas quando a descrição ou a foto mostrar pedras nas duas.
-- gravacao_laser e gravacao_manual: quantas POSIÇÕES da peça têm desenho gravado que faz parte do modelo (por exemplo,
-  "gravações a laser nas laterais" de uma aliança são 2 posições por peça; num par em que só uma peça tem, conte só ela).
+- gravacao_laser e gravacao_manual: quantas PEÇAS do produto têm desenho gravado que faz parte do modelo (num par, 0, 1 ou 2;
+  numa peça só, 0 ou 1). Não conte posições: "gravações a laser nas laterais" das duas alianças do par são 2, não 4.
   NÃO conte a gravação do nome ou da data que o cliente escolhe: essa é opcional e não faz parte do modelo.
 - torcida: true se o desenho da aliança for torcido ou trançado.
 - nota: uma ou duas frases dizendo de onde tirou os números (o que a descrição diz, ou que contou na foto e estimou).
@@ -61,8 +61,8 @@ export function lerRespostaDaIa(cru: unknown): RespostaDaIa {
   return {
     pedras_pequenas: inteiro(r.pedras_pequenas, 500),
     pedras_grandes: inteiro(r.pedras_grandes, 200),
-    gravacao_laser: inteiro(r.gravacao_laser, 20),
-    gravacao_manual: inteiro(r.gravacao_manual, 20),
+    gravacao_laser: inteiro(r.gravacao_laser, 4),
+    gravacao_manual: inteiro(r.gravacao_manual, 4),
     torcida: r.torcida === true,
     nota: String(r.nota ?? "").replace(/\s*[—–]\s*/g, ", ").replace(/\s+/g, " ").trim().slice(0, 600),
   };

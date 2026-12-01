@@ -60,12 +60,12 @@ export function CravacaoNaGaveta({ trayId, inicial }: { trayId: string; inicial:
         )}
       </div>
       {inicial?.nota ? <p className="mt-1 text-xs text-muted [overflow-wrap:anywhere]">{inicial.nota}</p> : null}
-      <p className="mt-1 text-xs text-muted">Do produto inteiro: num par, as pedras das duas peças somadas. Gravação é a do desenho, não a do nome.</p>
+      <p className="mt-1 text-xs text-muted">Do produto inteiro: num par, as pedras das duas peças somadas. Gravação conta por peça que tem o desenho gravado (num par, 0, 1 ou 2), não a gravação do nome que o cliente escolhe.</p>
       <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
         {campo("pequenas", "Pedras até 1,5 mm")}
         {campo("grandes", "Pedras de 2 mm ou mais")}
-        {campo("laser", "Posições a laser")}
-        {campo("manual", "Posições manuais")}
+        {campo("laser", "Peças com laser")}
+        {campo("manual", "Peças com gravação manual")}
       </div>
       <label className="mt-2 inline-flex items-center gap-2 text-sm text-ink">
         <input type="checkbox" checked={v.torcida} onChange={(e) => setV((x) => ({ ...x, torcida: e.target.checked }))} />
