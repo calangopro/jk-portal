@@ -467,6 +467,16 @@ a orientar os lances das campanhas de venda com clique de WhatsApp.
 
 ## Grupo de ofertas: página /grupo e Lead do Meta
 
+> **Desde 01/12/2026 (cartão 136), NÃO publicar a Mudança 1 nem a Mudança 2.**
+> O portal passou a fazer as duas sem o GTM: carrega o pixel do Meta no
+> `/grupo` com PageView (`src/lib/bio/pixel-do-meta.ts`, só quando ninguém
+> carregou antes) e manda o Lead pelo navegador na bio e no grupo, com o
+> `jk_event_id` como ID do evento (`medirCapturaEnviada` em
+> `src/lib/bio/medicao.ts`). Publicar a Mudança 1 faria o PageView do /grupo
+> contar dois; importar o `portal-grupo.json` mandaria um segundo Lead pelo
+> navegador. O motivo: a campanha do grupo virou campanha de cadastro (Lead)
+> em 01/12, e o /grupo estava sem pixel nenhum.
+
 **Estado em 01/10/2026: preparado, NÃO publicado.** O portal já manda tudo que
 o GTM precisa; faltam as duas mudanças abaixo no contêiner, que seguem as
 regras da casa (uma por versão, Visualizar, cartão no RELATÓRIO DE MUDANÇAS).

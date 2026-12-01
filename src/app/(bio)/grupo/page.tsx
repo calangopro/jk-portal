@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { PaginaDoGrupo } from "@/components/bio/PaginaDoGrupo";
+import { PixelDoMeta } from "@/components/bio/PixelDoMeta";
 import { lerBio } from "@/lib/bio/ler";
 import { corDaBarra } from "@/lib/bio/temas";
 import { lerGrupo } from "@/lib/grupo/ler";
@@ -51,6 +52,8 @@ export default async function Grupo() {
           React tirar o estilo ao sair da página. */}
       <style>{`html,body{background:${corDaBarra(dia.tema)}}`}</style>
       <PaginaDoGrupo dia={dia} cabecalho={bio.cabecalho} />
+      {/* O GTM não carrega o pixel do Meta aqui: ver lib/bio/pixel-do-meta.ts. */}
+      <PixelDoMeta />
     </>
   );
 }
