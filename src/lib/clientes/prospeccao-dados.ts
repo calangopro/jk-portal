@@ -5,7 +5,7 @@ import { NOME_DO_TIPO } from "./oportunidades";
 import type { OportunidadeDaLista } from "./dados";
 import {
   ESPERA, FONTES, JANELAS, KOMMO_MOTIVOS, LIMITE_DA_BASE, RESULTADOS, montarListaDoDia,
-  type Candidato, type ContatoDeHoje, type Donos, type Fonte, type ListaDoDia, type Peca, type Reserva, type Resultado, type Vendedor,
+  type Candidato, type Chamado, type ContatoDeHoje, type Donos, type Fonte, type FotoDoItem, type ListaDoDia, type Peca, type Reserva, type Resultado, type Vendedor,
 } from "./prospeccao";
 
 /**
@@ -84,7 +84,9 @@ export async function lerBaseDaListaDoDia(db: SupabaseClient, hoje: string, opor
   ]);
   if (reservasLidas.error) console.error("[prospeccao] prospeccao_reservas_ativas:", reservasLidas.error.message);
   const reservas: Reserva[] = lista(reservasLidas.data).flatMap((r) =>
-    texto(r.chave) && texto(r.vendedor) && texto(r.em) ? [{ chave: texto(r.chave) as string, vendedor: texto(r.vendedor) as string, em: texto(r.em) as string }] : [],
+    texto(r.chave) && texto(r.vendedor) && texto(r.em)
+      ? [{ chave: texto(r.chave) as string, vendedor: texto(r.vendedor) as string, em: texto(r.em) as string, dia: texto(r.dia) }]
+      : [],
   );
   if (error || !data) {
     if (error) console.error("[prospeccao] base_da_prospeccao:", error.message);
@@ -192,9 +194,13 @@ export function listaDoDia(base: BaseDaListaDoDia, extra = 0): DadosDaListaDoDia
   };
 }
 
-/** Segura o cliente para quem vai chamar agora (cartão 121). Devolve quem já está chamando, quando é outra pessoa. */
-export async function reservarContato(db: SupabaseClient, ref: string): Promise<{ ok: true } | { ok: false; erro: string; por?: string }> {
-  const { data, error } = await db.rpc("prospeccao_reservar", { p_ref: ref });
+/**
+ * Registra que a pessoa chamou o cliente (cartões 121 e 139): segura o cliente
+ * para o time e põe na aba "Chamei" dela, com a fotografia do item. Devolve
+ * quem já está chamando, quando é outra pessoa.
+ */
+export async function reservarContato(db: SupabaseClient, ref: string, item: FotoDoItem | null = null): Promise<{ ok: true } | { ok: false; erro: string; por?: string }> {
+  const { data, error } = await db.rpc("prospeccao_reservar", { p_ref: ref, p_item: item });
   if (error) {
     console.error("[prospeccao] prospeccao_reservar:", error.message);
     return { ok: false, erro: "Não deu para avisar o time agora." };
@@ -243,4 +249,46 @@ export async function desfazerContato(db: SupabaseClient, id: number): Promise<{
   }
   const r = (data ?? {}) as { ok?: boolean; motivo?: string };
   return r.ok ? { ok: true } : { ok: false, erro: r.motivo === "nao_encontrado" ? "Só dá para desfazer o contato de hoje." : ERRO[r.motivo ?? ""] ?? "Não deu para desfazer." };
+}
+
+function lerFoto(v: unknown): FotoDoItem | null {
+  if (!v || typeof v !== "object") return null;
+  const i = v as Record<string, unknown>;
+  const fonte = FONTES.find((f) => f === i.fonte);
+  if (!fonte) return null;
+  return {
+    fonte,
+    tipo: texto(i.tipo),
+    ocorrencia: texto(i.ocorrencia),
+    cliente: texto(i.cliente),
+    telefone: texto(i.telefone),
+    titulo: texto(i.titulo),
+    motivo: texto(i.motivo),
+    frase: texto(i.frase),
+  };
+}
+
+/** A aba "Chamei" (cartão 139): quem a pessoa chamou e ainda não registrou. Nulo é falha de leitura. */
+export async function lerMeusChamados(db: SupabaseClient): Promise<Chamado[] | null> {
+  const { data, error } = await db.rpc("prospeccao_meus_chamados");
+  if (error) {
+    console.error("[prospeccao] prospeccao_meus_chamados:", error.message);
+    return null;
+  }
+  return lista(data).flatMap((c) =>
+    texto(c.chave) && texto(c.ref) && texto(c.em)
+      ? [{ chave: texto(c.chave) as string, ref: texto(c.ref) as string, em: texto(c.em) as string, primeiraEm: texto(c.primeira_em) ?? (texto(c.em) as string), item: lerFoto(c.item) }]
+      : [],
+  );
+}
+
+/** "Não chamei": devolve o cliente para a lista do time. */
+export async function soltarChamado(db: SupabaseClient, chave: string): Promise<{ ok: true } | { ok: false; erro: string }> {
+  const { data, error } = await db.rpc("prospeccao_soltar", { p_chave: chave });
+  if (error) {
+    console.error("[prospeccao] prospeccao_soltar:", error.message);
+    return { ok: false, erro: "Não deu para devolver agora. Tente de novo em alguns segundos." };
+  }
+  const r = (data ?? {}) as { ok?: boolean; motivo?: string };
+  return r.ok ? { ok: true } : { ok: false, erro: r.motivo === "nao_encontrado" ? "Este chamado já saiu da sua aba." : ERRO[r.motivo ?? ""] ?? "Não deu para devolver." };
 }

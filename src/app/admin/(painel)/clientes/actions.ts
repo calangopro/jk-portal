@@ -5,8 +5,8 @@ import { requireArea } from "@/lib/auth/session";
 import { buscarClientes, marcarOportunidade, salvarFicha, type CamposDaFicha, type ResumoDoCliente } from "@/lib/clientes/dados";
 import { interpretarBusca, lerRef } from "@/lib/clientes/identidade";
 import { lerDataParcial, lerFase, lerTipo } from "@/lib/clientes/oportunidades";
-import { FONTES, RESULTADOS } from "@/lib/clientes/prospeccao";
-import { desfazerContato, registrarContato, reservarContato, type RespostaDoContato } from "@/lib/clientes/prospeccao-dados";
+import { FONTES, RESULTADOS, SEM_INTERESSE, type FotoDoItem } from "@/lib/clientes/prospeccao";
+import { desfazerContato, registrarContato, reservarContato, soltarChamado, type RespostaDoContato } from "@/lib/clientes/prospeccao-dados";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -92,6 +92,8 @@ export async function marcar(ref: string, tipo: string, ocorrencia: string, deci
 /** O resultado de um contato feito pela lista do dia. Volta o id, que é o que permite desfazer. */
 export async function registrarContatoDaLista(a: {
   ref: string; fonte: string; tipo: string | null; ocorrencia: string | null; resultado: string; cliente: string | null; motivo: string | null;
+  /** Cartão 139: só "Sem interesse", que é uma conversa ("falei") anotada. */
+  nota?: string | null;
 }): Promise<RespostaDoContato> {
   await requireArea("lancar_venda");
   const fonte = FONTES.find((f) => f === a.fonte);
@@ -111,7 +113,7 @@ export async function registrarContatoDaLista(a: {
     resultado,
     cliente: String(a.cliente ?? "").slice(0, 160) || null,
     motivo: String(a.motivo ?? "").slice(0, 300) || null,
-    nota: null,
+    nota: resultado === "falei" && a.nota === SEM_INTERESSE ? SEM_INTERESSE : null,
   });
   if (r.ok) {
     revalidatePath("/admin/oportunidades");
@@ -120,12 +122,28 @@ export async function registrarContatoDaLista(a: {
   return r;
 }
 
-/** Cartão 121: segura o cliente para quem tocou em "Chamar no WhatsApp", para outro vendedor não chamar junto. */
-export async function reservarContatoDaLista(ref: string): Promise<{ ok: true } | { ok: false; erro: string; por?: string }> {
+/**
+ * Cartões 121 e 139: quem tocou em "Chamar no WhatsApp" segura o cliente, para
+ * outro vendedor não chamar junto, e o cliente vai para a aba "Chamei" dela.
+ * O item é a fotografia do que a tela mostrou; o banco limita cada campo.
+ */
+export async function reservarContatoDaLista(ref: string, item?: FotoDoItem | null): Promise<{ ok: true } | { ok: false; erro: string; por?: string }> {
   await requireArea("lancar_venda");
   const r = String(ref ?? "");
   if (!(/^k[1-9]\d{0,15}$/.test(r) || lerRef(r))) return { ok: false, erro: "Não achei este cliente." };
-  return reservarContato(await createClient(), r);
+  const resposta = await reservarContato(await createClient(), r, item && FONTES.includes(item.fonte) ? item : null);
+  if (resposta.ok) revalidatePath("/admin/oportunidades");
+  return resposta;
+}
+
+/** Cartão 139: "Não chamei", o cliente volta para a lista do time. */
+export async function soltarChamadoDaLista(chave: string): Promise<Gravacao> {
+  await requireArea("lancar_venda");
+  const c = String(chave ?? "").slice(0, 200);
+  if (!c) return { ok: false, erro: "Não achei este chamado." };
+  const r = await soltarChamado(await createClient(), c);
+  if (r.ok) revalidatePath("/admin/oportunidades");
+  return r;
 }
 
 export async function desfazerContatoDaLista(id: number): Promise<Gravacao> {

@@ -2,24 +2,27 @@ import Link from "next/link";
 import { CalendarClock, CalendarDays, TriangleAlert } from "lucide-react";
 import type { ListaDeOportunidades as Dados } from "@/lib/clientes/dados";
 import { CARENCIA_DA_GRAVACAO, DIAS_DEPOIS, JANELAS, MESES_DO_NAMORO } from "@/lib/clientes/oportunidades";
-import { ESPERA, JANELAS as JANELAS_DA_LISTA, POR_DIA, RESERVA_MINUTOS, TETO_POR_FONTE } from "@/lib/clientes/prospeccao";
+import { ESPERA, JANELAS as JANELAS_DA_LISTA, POR_DIA, PRAZO_DO_CHAMADO_DIAS, TETO_POR_FONTE, type Chamado } from "@/lib/clientes/prospeccao";
 import type { DadosDaListaDoDia } from "@/lib/clientes/prospeccao-dados";
 import { Cartao } from "../Pecas";
 import type { Marcar } from "../clientes/CartaoDaOportunidade";
 import { ListaDeOportunidades } from "./ListaDeOportunidades";
 import type { PedidoDoSite } from "@/lib/pedidos/do-site";
 import { ListaDoDia, type Desfazer, type MarcarPedido, type Registrar, type Reservar } from "./ListaDoDia";
+import { Chamados, type Soltar } from "./Chamados";
 
 /**
  * As oportunidades de venda, só o desenho. A leitura fica em `page.tsx`, para
  * a tela poder ser vista sem sessão durante o desenvolvimento.
  *
- * Duas abas: a LISTA DO DIA do time (cartões 106 e 121) e a lista POR DATA,
- * a de antes. Embaixo de cada uma, por extenso, de onde a lista sai e quais
+ * Três abas: a LISTA DO DIA do time (cartões 106 e 121), CHAMEI, com quem
+ * a pessoa chamou e ainda não disse como foi (cartão 139), e a lista POR
+ * DATA, a de antes. Embaixo de cada uma, por extenso, de onde a lista sai e quais
  * prazos são premissa nossa e não regra da JK.
  */
-type Props =
+type Props = (
   | { aba: "datas"; dados: Dados | null; dias: number; marcar: Marcar }
+  | { aba: "chamei"; chamados: Chamado[] | null; registrar: Registrar; soltar: Soltar }
   | {
       aba: "lista";
       lista: DadosDaListaDoDia | null;
@@ -29,7 +32,11 @@ type Props =
       reservar?: Reservar;
       compras?: PedidoDoSite[];
       marcarPedido?: MarcarPedido;
-    };
+    }
+) & {
+  /** Quantos chamados da pessoa esperam o resultado (o número da aba Chamei). */
+  chamei?: number;
+};
 
 export function TelaDeOportunidades(props: Props) {
   return (
@@ -46,6 +53,7 @@ export function TelaDeOportunidades(props: Props) {
       <nav aria-label="Abas das oportunidades" className="mt-5 flex w-fit gap-1 rounded-full border border-border bg-surface/60 p-1">
         {[
           { aba: "lista", nome: "Lista do dia", href: "?aba=lista" },
+          { aba: "chamei", nome: "Chamei", href: "?aba=chamei", conta: props.chamei },
           { aba: "datas", nome: "Por data", href: "?aba=datas" },
         ].map((a) => (
           <Link
@@ -56,11 +64,23 @@ export function TelaDeOportunidades(props: Props) {
             className={"whitespace-nowrap rounded-full px-4 py-2 text-xs font-semibold " + (props.aba === a.aba ? "painel-aba-ativa" : "text-muted hover:text-ink")}
           >
             {a.nome}
+            {a.conta ? (
+              <span className="numeros ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-[var(--setor)] px-1.5 py-0.5 text-[0.65rem] font-bold text-white">
+                {a.conta}
+                <span className="sr-only"> esperando dizer como foi</span>
+              </span>
+            ) : null}
           </Link>
         ))}
       </nav>
 
-      {props.aba === "lista" ? <AbaDaLista {...props} /> : <AbaPorData {...props} />}
+      {props.aba === "lista" ? (
+        <AbaDaLista {...props} />
+      ) : props.aba === "chamei" ? (
+        <Chamados chamados={props.chamados} registrar={props.registrar} soltar={props.soltar} />
+      ) : (
+        <AbaPorData {...props} />
+      )}
     </div>
   );
 }
@@ -87,7 +107,8 @@ function AbaDaLista({ lista, mais, registrar, desfazer, reservar, compras, marca
           comprou de noivado nem de casamento; as conversas do e-commerce na Kommo que fecharam sem retorno; e quem comprou em prata
           há {Math.round(JANELAS_DA_LISTA.prata_de / 30)} a {Math.round(JANELAS_DA_LISTA.prata_ate / 30)} meses e nunca em ouro. Cada cliente entra uma vez
           só, e a lista é a MESMA para todos os vendedores: qualquer um atende qualquer cliente. Quem toca em “Chamar no WhatsApp”
-          segura o cliente por {RESERVA_MINUTOS} minutos, e ele sai da lista dos outros enquanto isso. A venda é de quem vendeu (a
+          fica com o cliente até dizer como foi, no máximo {PRAZO_DO_CHAMADO_DIAS} dias, e ele sai da lista dos outros enquanto isso.
+          O cliente chamado vai para a aba Chamei de quem chamou, para marcar o resultado depois. A venda é de quem vendeu (a
           última assistência antes da compra), nunca de quem só chamou.
         </p>
         <p className="mt-2">
@@ -95,7 +116,7 @@ function AbaDaLista({ lista, mais, registrar, desfazer, reservar, compras, marca
           vendedor, e o que o time fez hoje conta. Depois
           de “Falei” o cliente volta em {ESPERA.falei} dias; depois de “Vendeu”, em {ESPERA.vendeu}; sem resposta, em{" "}
           {ESPERA.sem_resposta} dias, e depois de {ESPERA.sem_resposta_seguidas} sem resposta seguidas, em {ESPERA.sem_resposta_longa}.
-          “Não quer contato” e “Número errado” tiram o cliente de todas as listas, as de data também. Esses números são ponto de
+          “Sem interesse” conta como “Falei”, anotado. “Não quer contato” e “Número errado” tiram o cliente de todas as listas, as de data também. Esses números são ponto de
           partida nosso, não regra da JK: dá para trocar.
         </p>
       </section>

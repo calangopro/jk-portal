@@ -20,7 +20,7 @@ import {
 import { ITENS_POR_VEZ, cortar, instanteDoEvento, lerLinhaDoTempo, montarLinhaDoTempo, negociosDoBloco, type FichaParaALinha } from "../src/lib/clientes/linha-do-tempo.ts";
 import { lerEvento } from "../src/lib/pedidos/historico.ts";
 import {
-  ESPERA, JANELAS as JANELAS_DA_LISTA, POR_DIA, RESERVA_MINUTOS, TETO_POR_FONTE, arosDoPedido, linkDoWhatsapp, mesesDesde, montarListaDoDia, quemCuida,
+  ESPERA, JANELAS as JANELAS_DA_LISTA, POR_DIA, PRAZO_DO_CHAMADO_DIAS, RESULTADOS, TETO_POR_FONTE, OPCOES_DE_RESULTADO, SEM_INTERESSE, deOndeCuida, textoDeQuemCuida, situacaoDoChamado, fotoDoItem, arosDoPedido, linkDoWhatsapp, mesesDesde, montarListaDoDia, quemCuida,
   pecaCurta, pesoDe, textos, type Candidato, type ContatoDeHoje, PESO_DO_TOQUE,
   PRAZO_DA_ATRIBUICAO, lerPlacar, taxaDeConversa,
 } from "../src/lib/clientes/prospeccao.ts";
@@ -405,14 +405,34 @@ console.log("\nLista do dia (cartão 106)");
   confere("o que cada um fez hoje é contado", l.feitosPor.a === 1 && !l.feitosPor.b);
 
   const AGORA = Date.parse("2026-11-29T15:00:00Z");
-  const comReserva = (vendedor: string, minutos: number, euId = "a") => montarListaDoDia({
+  const HORA = 3_600_000;
+  const comReserva = (vendedor: string, horas: number, euId = "a", dia: string | null = null) => montarListaDoDia({
     hoje: HOJE, eu: "Ana", euId, vendedores, candidatos: [escada("5511900000201"), escada("5511900000202")], fora: [], contatosDeHoje: [], porDia: 5, agora: AGORA,
-    reservas: [{ chave: "5511900000201", vendedor, em: new Date(AGORA - minutos * 60_000).toISOString() }],
+    reservas: [{ chave: "5511900000201", vendedor, em: new Date(AGORA - horas * HORA).toISOString(), dia }],
   });
-  const r1 = comReserva("b", 5);
-  confere("cliente que outro vendedor está chamando sai da lista e vai para em atendimento", !r1.pendentes.some((i) => i.chave === "5511900000201") && r1.emAtendimento[0]?.vendedor === "b");
-  confere("a reserva da própria pessoa não tira o nome da lista dela", comReserva("a", 5).pendentes.some((i) => i.chave === "5511900000201") && comReserva("a", 5).emAtendimento.length === 0);
-  confere(`reserva com mais de ${RESERVA_MINUTOS} minutos não segura mais`, comReserva("b", RESERVA_MINUTOS + 1).pendentes.some((i) => i.chave === "5511900000201"));
+  const r1 = comReserva("b", 0.1);
+  confere("cliente que outro vendedor chamou sai da lista e vai para os chamados dos outros", !r1.pendentes.some((i) => i.chave === "5511900000201") && r1.emAtendimento[0]?.vendedor === "b");
+  // Cartão 139: o chamado segura o cliente até o resultado, no máximo PRAZO_DO_CHAMADO_DIAS.
+  confere("o chamado de outro vendedor segura por dias, não por minutos", !comReserva("b", 2 * 24).pendentes.some((i) => i.chave === "5511900000201"));
+  confere(`chamado com mais de ${PRAZO_DO_CHAMADO_DIAS} dias não segura mais`, comReserva("b", PRAZO_DO_CHAMADO_DIAS * 24 + 1).pendentes.some((i) => i.chave === "5511900000201"));
+  const meu = comReserva("a", 0.1);
+  confere("o chamado da própria pessoa sai da lista dela (está na aba Chamei) e é contado", !meu.pendentes.some((i) => i.chave === "5511900000201") && meu.emAtendimento.length === 0 && meu.meusChamados === 1);
+  confere("o chamado antigo da própria pessoa também fica só na aba", !comReserva("a", 5 * 24).pendentes.some((i) => i.chave === "5511900000201"));
+  const vagaHoje = (dia: string | null) => montarListaDoDia({
+    hoje: HOJE, eu: "Ana", euId: "a", vendedores: [{ id: "a", nome: "Ana" }], candidatos: [escada("5511900000211"), escada("5511900000212"), escada("5511900000213")],
+    fora: [], contatosDeHoje: [], porDia: 2, agora: AGORA, reservas: [{ chave: "5511900000211", vendedor: "a", em: new Date(AGORA).toISOString(), dia }],
+  });
+  confere("o chamado de hoje ocupa vaga: chamar não enche a lista de novo", vagaHoje(HOJE).pendentes.length === 1 && vagaHoje("2026-11-28").pendentes.length === 2);
+  confere("o prazo do chamado é o da espera do sem resposta", PRAZO_DO_CHAMADO_DIAS === ESPERA.sem_resposta);
+  const sit = situacaoDoChamado({ em: new Date(AGORA - 2 * 24 * HORA).toISOString() }, AGORA);
+  confere("o chamado diz até quando segura", sit.segura && Date.parse(sit.seguraAte) === AGORA + 24 * HORA && !situacaoDoChamado({ em: new Date(AGORA - 4 * 24 * HORA).toISOString() }, AGORA).segura);
+  const semInteresse = OPCOES_DE_RESULTADO.find((o) => o.chave === "sem_interesse");
+  confere("sem interesse é uma conversa (falei), anotada", semInteresse?.resultado === "falei" && semInteresse.nota === SEM_INTERESSE && OPCOES_DE_RESULTADO.every((o) => RESULTADOS.includes(o.resultado)));
+  const foto = fotoDoItem(r1.pendentes[0]);
+  confere("a fotografia do chamado leva o que a aba mostra e o que o registro pede", foto.fonte === "escada" && !!foto.frase && !!foto.motivo && "telefone" in foto);
+  confere("quem cuida diz de onde vem", deOndeCuida({ pedido: "b", kommo: "a" }, ["a", "b"])?.por === "pedido" && deOndeCuida({ ficha: "gm" }, ["a"]) === null);
+  const frase = textoDeQuemCuida("Kevyn", "pedido");
+  confere("a frase de quem cuida explica e não parece que chamou hoje", /Kevyn vendeu o último pedido/.test(frase) && /Não quer dizer que chamou hoje/.test(frase) && !/[—–]/.test(frase), frase);
 
   const so = montarListaDoDia({
     hoje: HOJE, eu: "Ana", vendedores: [{ id: "a", nome: "Ana" }],
