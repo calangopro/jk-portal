@@ -167,6 +167,19 @@ O CAMINHO:
 5. REVISE DEPOIS DE GERAR. Ponha a foto nova ao lado da original e confira item por item da sua leitura. Se qualquer coisa estiver diferente (largura, pedra, formato, acabamento, cor do metal, mão errada), corrija e gere de novo. Só siga quando estiver idêntica. Foto que mostra outra peça é oferta enganosa para o Código de Defesa do Consumidor e vira devolução.
 6. Mostre à pessoa a original e as três novas, e envie as que ela quiser: jk.catalogo.enviar_foto({ produto, url, tipo: "produto" | "face" | "uso", como_foi_feita: "ferramenta, pedido usado e a leitura da peça" }). Cada foto entra como "Para aprovar", e quem aprova é a diretoria. Na recusa, além do motivo (refazer_porque), podem vir fotos da peça de verdade em fotos_reais.
 7. Responda com o link "painel" de cada produto, onde a pessoa aprova (tecla A) ou pede para refazer (tecla R).
+Mandou foto duplicada ou viu um erro depois de mandar: jk.catalogo.retirar_foto({ foto_id }). Só vale para foto sua que ainda espera aprovação.
+
+O MÉTODO QUE FUNCIONOU (refazendo as 380 pratas em 03/12/2026). Modelo: Nano Banana Pro, 2k, quadrado, uma variação por vez.
+- REFERÊNCIAS: suba no Magnific a foto da loja e as fotos_reais como referência da PEÇA. As fotos base vêm em "bases" (fila_de_fotos e catalogo.padrao). estilo_produto e estilo_face entram como referência de ESTILO, nunca como peça.
+- USO DE CASAL: NÃO gere as mãos do zero. O modelo faz mão esquerda quase sempre, mesmo pedindo a direita. EDITE a base indicada em base_de_uso: ela é a PRIMEIRA referência, depois a sua foto de produto e a de face já geradas e o solitário do kit, se houver. Peça: "Edit the FIRST reference image: keep exactly the same hands, pose, fingers, marble, light and framing. Only replace the two rings with the rings from the other references. Do not mirror or flip anything." A base já tem a mão certa: namoro e compromisso nas direitas, casamento nas esquerdas. Par de até 3,5 mm usa a base fina, porque a IA mantém a largura das alianças da base. Em aliança lisa sobre a base fina, escreva "smooth polished surface, no transverse grooves".
+- MÃO SÓ DELA (aliança unitária, anel): não há base confiável. Gere a mão feminina e confira o dedo anelar. Espelhar a foto para virar a mão só vale em peça simétrica, e na dúvida não espelhe. Escreva no como_foi_feita como decidiu a mão.
+- PEDRAS: a IA erra a contagem por uma. Conte num recorte AMPLIADO da foto da loja, use esse recorte (ou uma foto já gerada com a contagem certa) como referência principal e peça "exactly N stones". Confira ampliando antes de mandar.
+- FACE: peça "side view, each band standing upright seen edge-on as a vertical strip showing its full outer face", senão sai em três quartos, igual à de produto.
+- ENQUADRAMENTO: peça em cerca de 80% do quadro. Recortar no Magnific vale, desde que a foto fique com pelo menos 1600 px.
+- PRATA COM OURO: escreva "YELLOW GOLD outer surface" e use a sua foto de produto como segunda referência. Não peça "dark outline", que vira um filete preto no aro.
+- CORRENTE: referência no recorte ampliado do elo. Na foto de produto, "laid flat in a single open U shape, one single chain, one single clasp". Em espiral, a IA dobra a corrente e parece duas. Se o filtro do Magnific barrar, passe a referência para tons de cinza.
+- A IA NÃO ACERTA: elo contado (5x1, 9x3) e pedra solta em diagonal com contagem exata. Depois de duas tentativas erradas, não mande. Diga à pessoa que esse produto pede foto real.
+- Foto de caixa, mão ou fundo de cenário: recorte só a peça antes de usar como referência, senão a caixa aparece na foto nova.
 
 Produto que não precisa de foto nova (caixinha, peça saindo de linha): jk.catalogo.dispensar({ produto, motivo }), só quando a pessoa pedir.
 Situação geral: jk.catalogo.resumo(). Um produto: jk.catalogo.produto({ produto }).
