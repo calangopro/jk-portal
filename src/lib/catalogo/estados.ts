@@ -105,3 +105,53 @@ export function esperandoFotoReal(p: { referenciaRuim?: boolean; referencias?: n
 }
 
 export const ROTULO_REFERENCIA_RUIM = "Imagem de referência ruim";
+
+/**
+ * As fotos base do método das pratas (cartão 141), guardadas no balde `media`
+ * com endereço fixo. O caminho é relativo ao balde; o conector monta a URL.
+ *
+ * A foto de USO de casal não se gera do zero: o modelo de imagem faz mão
+ * esquerda quase sempre, mesmo pedindo a direita. O certo é EDITAR a foto de
+ * uso aprovada da Cherí (1873), trocando só as alianças. A IA também mantém a
+ * largura das alianças da base, então par fino usa a base fina (2887, 3,5 mm).
+ * Casamento usa as mesmas fotos espelhadas, com mãos esquerdas.
+ */
+export const BASES_DE_FOTO = {
+  estilo_produto: "referencias/bases/estilo-produto.jpg",
+  estilo_face: "referencias/bases/estilo-face.jpg",
+  uso_maos_direitas: "referencias/bases/uso-maos-direitas.jpg",
+  uso_maos_esquerdas: "referencias/bases/uso-maos-esquerdas.jpg",
+  uso_fino_maos_direitas: "referencias/bases/uso-fino-maos-direitas.jpg",
+  uso_fino_maos_esquerdas: "referencias/bases/uso-fino-maos-esquerdas.jpg",
+} as const;
+export type BaseDeFoto = keyof typeof BASES_DE_FOTO;
+
+/** Até esta largura (mm) a aliança é "fina" e usa a base fina. */
+export const LARGURA_FINA = 3.5;
+
+const semAcento = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+
+/** A largura escrita no nome ("3mm", "3,5 mm"). Cópia da de `margem/calculo.ts`: módulo puro não importa função de irmão. */
+function larguraEscrita(nome: string): number | null {
+  const m = nome.toLowerCase().match(/(\d+(?:[.,]\d+)?)\s*mm/);
+  if (!m) return null;
+  const v = Number(m[1].replace(",", "."));
+  return Number.isFinite(v) && v > 0 && v <= 20 ? v : null;
+}
+
+/**
+ * Qual base de USO editar para este produto. Só par de alianças tem base
+ * (mãos do casal); aliança unitária, anel e o resto ficam com nulo: a cena se
+ * gera do zero e quem aprova confere a mão e o dedo.
+ */
+export function baseDeUso(nome: string, categoria: string): BaseDeFoto | null {
+  const t = ` ${semAcento(`${nome} ${categoria}`)} `;
+  const n = ` ${semAcento(nome)} `;
+  const par = n.includes(" par ") || n.includes(" aliancas ");
+  if (!par || !t.includes("alianc")) return null;
+  const casamento = t.includes("casamento") && !t.includes("namoro");
+  const largura = larguraEscrita(nome);
+  const fina = largura !== null && largura <= LARGURA_FINA;
+  if (casamento) return fina ? "uso_fino_maos_esquerdas" : "uso_maos_esquerdas";
+  return fina ? "uso_fino_maos_direitas" : "uso_maos_direitas";
+}
