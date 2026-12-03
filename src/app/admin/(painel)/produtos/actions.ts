@@ -26,6 +26,15 @@ import {
   type PedidoComFotos,
 } from "@/lib/catalogo/fotos";
 import { TIPOS_DE_FOTO, type TipoDeFoto } from "@/lib/catalogo/estados";
+import {
+  marcaDaReferencia,
+  marcarReferencia,
+  referenciasDoProduto,
+  registrarReferencias,
+  type ArquivoDeReferencia,
+  type MarcaDaReferencia,
+  type ReferenciaDoProduto,
+} from "@/lib/catalogo/referencias";
 
 export type SyncState = { erro?: string; ok?: string };
 
@@ -77,13 +86,26 @@ async function tentar<T extends object>(fn: () => Promise<T>): Promise<Resposta<
 export async function lerProduto(
   productId: string,
   categoryId: string | null,
-): Promise<Resposta<{ fotos: FotoDoProduto[]; padrao: string; padraoDaCategoria: boolean }>> {
+): Promise<
+  Resposta<{
+    fotos: FotoDoProduto[];
+    padrao: string;
+    padraoDaCategoria: boolean;
+    referencias: ReferenciaDoProduto[];
+    marca: MarcaDaReferencia;
+  }>
+> {
   await requireStaff();
   return tentar(async () => {
     const db = await createClient();
-    const [fotos, padroes] = await Promise.all([fotosDoProduto(db, productId), lerPadroes(db)]);
+    const [fotos, padroes, referencias, marca] = await Promise.all([
+      fotosDoProduto(db, productId),
+      lerPadroes(db),
+      referenciasDoProduto(db, productId),
+      marcaDaReferencia(db, productId),
+    ]);
     const daCategoria = categoryId ? padroes.porCategoria[categoryId] : undefined;
-    return { fotos, padrao: daCategoria?.instrucoes ?? padroes.geral, padraoDaCategoria: Boolean(daCategoria) };
+    return { fotos, padrao: daCategoria?.instrucoes ?? padroes.geral, padraoDaCategoria: Boolean(daCategoria), referencias, marca };
   });
 }
 
@@ -105,11 +127,52 @@ export async function registrarFoto(a: {
   });
 }
 
-export async function decidir(a: { fotoId: string; aprovar: boolean; nota?: string }): Promise<Resposta> {
+/**
+ * Aprovar ou recusar é da diretoria (cartão 140): a foto nova só vai para a
+ * loja depois que a dona confere que a peça é a mesma. Na recusa, o motivo é
+ * obrigatório e dá para anexar fotos da peça de verdade, que o navegador já
+ * subiu para o balde; elas ficam ligadas à foto recusada.
+ */
+export async function decidir(a: {
+  fotoId: string;
+  aprovar: boolean;
+  nota?: string;
+  referencias?: ArquivoDeReferencia[];
+}): Promise<Resposta> {
+  const perfil = await requireStaff();
+  return tentar(async () => {
+    if (!ehAdmin(perfil.role)) throw new ErroDeFoto("Quem aprova ou recusa a foto nova é a diretoria.");
+    const db = await createClient();
+    const { productId } = await decidirFoto(db, { fotoId: a.fotoId, aprovar: a.aprovar, nota: a.nota, quem: perfil.id });
+    if (!a.aprovar && a.referencias?.length) {
+      await registrarReferencias(db, { productId, arquivos: a.referencias, nota: a.nota, fotoId: a.fotoId, quem: perfil.id });
+    }
+    revalidatePath("/admin/produtos");
+    return {};
+  });
+}
+
+/** Fotos da peça de verdade, mandadas pelo botão "Enviar" do aviso ou pela gaveta. */
+export async function enviarReferencias(a: {
+  productId: string;
+  arquivos: ArquivoDeReferencia[];
+  nota?: string;
+}): Promise<Resposta<{ registradas: number }>> {
   const perfil = await requireStaff();
   return tentar(async () => {
     const db = await createClient();
-    await decidirFoto(db, { ...a, quem: perfil.id });
+    const r = await registrarReferencias(db, { productId: a.productId, arquivos: a.arquivos, nota: a.nota, quem: perfil.id });
+    revalidatePath("/admin/produtos");
+    return r;
+  });
+}
+
+/** Liga ou tira o aviso de imagem de referência ruim. */
+export async function marcarReferenciaRuim(a: { productId: string; ruim: boolean; nota?: string }): Promise<Resposta> {
+  const perfil = await requireStaff();
+  return tentar(async () => {
+    const db = await createClient();
+    await marcarReferencia(db, { productId: a.productId, ruim: a.ruim, nota: a.nota, quem: perfil.id });
     revalidatePath("/admin/produtos");
     return {};
   });

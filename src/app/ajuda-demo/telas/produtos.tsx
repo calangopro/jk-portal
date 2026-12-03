@@ -18,7 +18,8 @@ const itens: ItemDoCatalogo[] = [
   item(5, "Par de alianças de prata lisas", "Alianças de prata", 600, 30, "aprovada"),
   item(6, "Anel solitário de prata", "Anéis", 400, 20),
   item(7, "Anel de formatura de prata", "Anéis", 450, 0, "aprovada"),
-  item(8, "Anel de noivado de prata com zircônias", "Anéis", 380, 0),
+  // Cartão 140: foto da loja ruim e sem foto real, fora da geração até alguém mandar.
+  { ...item(8, "Anel de noivado de prata com zircônias", "Anéis", 380, 0), referenciaRuim: true, referenciaNota: "Não dá para contar as pedras", referencias: 0 },
 ];
 
 /** A aba Qualidade (cartão 111): a situação de venda e o prazo de produção de cada peça. */
@@ -45,9 +46,12 @@ const atual: EstadoNaLoja = {
 };
 
 const exemplo: AcoesDeExemplo = {
-  lerProduto: async () => {
+  lerProduto: async (productId) => {
     "use server";
-    return { ok: true as const, fotos: [], padrao: "", padraoDaCategoria: false };
+    const marca = productId === "exemplo-8"
+      ? { ruim: true, nota: "Não dá para contar as pedras", por: "Filipe", em: "2026-12-03T13:00:00Z" }
+      : { ruim: false, nota: null, por: null, em: null };
+    return { ok: true as const, fotos: [], padrao: "", padraoDaCategoria: false, referencias: [], marca };
   },
   lerNaLoja: async () => {
     "use server";
