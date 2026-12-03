@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import {
   Clapperboard,
+  ClipboardCheck,
   Factory,
   Gauge,
   Activity, Banknote, CircleHelp, BellRing, BookCheck, Bot, Cable, CalendarDays, Contact, Crosshair, FileText, Filter, Flame, Globe, Hammer, HandCoins,
@@ -122,6 +123,7 @@ export const SETORES: Setor[] = [
     itens: [
       { href: "/admin/trafego", area: "trafego", label: "Gasto e retorno", curto: "Resumo", Icone: Activity, desc: "Quanto saiu e quanto voltou" },
       { href: "/admin/trafego/plano", area: "trafego", label: "Plano de criativos", curto: "Plano", Icone: Clapperboard, desc: "Estrutura, peças e o check de cada uma" },
+      { href: "/admin/trafego/criativos", area: "trafego", label: "Criativos para aprovar", curto: "Criativos", Icone: ClipboardCheck, desc: "A peça pronta, aprovar ou recusar" },
       { href: "/admin/trafego/campanhas", area: "trafego", label: "Campanhas e anúncios", curto: "Anúncios", Icone: Table2, desc: "Campanha, conjunto e anúncio" },
       { href: "/admin/trafego/origem", area: "trafego", label: "Origem dos pedidos", curto: "Origem", Icone: Route, desc: "De qual anúncio veio cada venda" },
       { href: "/admin/trafego/utms", area: "trafego", label: "Links e UTMs", curto: "UTMs", Icone: Tags, desc: "O padrão de etiqueta para copiar" },
