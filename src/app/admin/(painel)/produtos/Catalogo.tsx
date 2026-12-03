@@ -1,11 +1,12 @@
 "use client";
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Camera, ChevronDown, ChevronRight, ExternalLink, ListChecks, Package, Search, Clock } from "lucide-react";
+import { AlertTriangle, Camera, ChevronDown, ChevronRight, ExternalLink, ListChecks, Package, Search, Clock } from "lucide-react";
 import type { ItemDoCatalogo, Padroes } from "@/lib/catalogo/fotos";
 import { NOME_DA_TAREFA, ORDEM_DAS_TAREFAS, ordemDaQualidade, tarefasDoProduto, type ChaveDaTarefa, type SituacaoNaQualidade, type Tarefa } from "@/lib/catalogo/qualidade";
 import type { ExtrasDaQualidade } from "@/lib/catalogo/qualidade-dados";
-import { COR, ESTADOS, PONTO, RESOLVIDO, ROTULO, type EstadoDoProduto } from "@/lib/catalogo/estados";
+import { COR, ESTADOS, PONTO, RESOLVIDO, ROTULO, ROTULO_REFERENCIA_RUIM, esperandoFotoReal, type EstadoDoProduto } from "@/lib/catalogo/estados";
+import { EnviarReferencia } from "./EnviarReferencia";
 import { Gaveta, type AbaDaGaveta, type AcoesDeExemplo } from "./Gaveta";
 import { LevarParaLoja } from "./LevarParaLoja";
 import { ComoGerar } from "./ComoGerar";
@@ -13,7 +14,11 @@ import { digitando, reais, pct, type MargemNaLista } from "./util";
 
 type Ordem = "vendidos" | "nome" | "preco-maior" | "preco-menor" | "menor-margem";
 type FiltroDeMargem = "todas" | "sem_custo" | "abaixo" | "hoje_passa";
-type Filtro = "todos" | EstadoDoProduto;
+/** `referencia`: foto da loja ruim e sem foto real ainda (cartão 140). */
+type Filtro = "todos" | "referencia" | EstadoDoProduto;
+
+const casaFiltro = (p: ItemDoCatalogo, filtro: Filtro) =>
+  filtro === "todos" || (filtro === "referencia" ? esperandoFotoReal(p) : p.estado === filtro);
 
 /**
  * A tela faz dois trabalhos, e cada um tem a sua aba:
@@ -64,7 +69,10 @@ export function Catalogo({
   loja = null,
   qualidade = null,
   exemplo,
+  podeDecidir = true,
 }: {
+  /** Aprovar e recusar foto nova é da diretoria (cartão 140). */
+  podeDecidir?: boolean;
   /** A situação de venda e o prazo de cada produto, para a aba Qualidade. Nulo: a aba não aparece. */
   qualidade?: { extras: ExtrasDaQualidade; vendasLidas: boolean; googleLido?: boolean } | null;
   /** Só para a tela de exemplo do Como usar. */
@@ -130,7 +138,7 @@ export function Catalogo({
   }, [noEscopo]);
 
   const visiveis = useMemo(
-    () => noEscopo.filter((p) => filtro === "todos" || p.estado === filtro),
+    () => noEscopo.filter((p) => casaFiltro(p, filtro)),
     [noEscopo, filtro],
   );
 
@@ -142,7 +150,7 @@ export function Catalogo({
       g.total++;
       g.vendidos += p.vendidos;
       if (RESOLVIDO.has(p.estado)) g.resolvidos++;
-      if (filtro === "todos" || p.estado === filtro) g.itens.push(p);
+      if (casaFiltro(p, filtro)) g.itens.push(p);
       mapa.set(p.categoria, g);
     }
     return Array.from(mapa.values())
@@ -280,6 +288,7 @@ export function Catalogo({
   }, [itens]);
 
   const total = noEscopo.length;
+  const semReferencia = useMemo(() => noEscopo.filter(esperandoFotoReal).length, [noEscopo]);
   const resolvidos = contagem.aprovada + contagem.na_loja + contagem.dispensada;
 
   return (
@@ -338,6 +347,15 @@ export function Catalogo({
                   cor={PONTO[e]}
                 />
               ))}
+              {semReferencia > 0 || filtro === "referencia" ? (
+                <Chip
+                  ativo={filtro === "referencia"}
+                  onClick={() => setFiltro(filtro === "referencia" ? "todos" : "referencia")}
+                  rotulo={ROTULO_REFERENCIA_RUIM}
+                  numero={semReferencia}
+                  cor="bg-wine"
+                />
+              ) : null}
             </div>
           </div>
           <LevarParaLoja aprovados={contagem.aprovada} />
@@ -514,6 +532,7 @@ export function Catalogo({
           aba={abaDaGaveta}
           onAba={setAbaDaGaveta}
           exemplo={exemplo}
+          podeDecidir={podeDecidir}
         />
       ) : null}
     </>
@@ -646,6 +665,19 @@ const Linha = memo(function Linha({
           </a>
         ) : null}
       </div>
+      {comFoto && esperandoFotoReal(p) ? (
+        // Fora do botão da linha: "Enviar" abre a escolha de fotos sem abrir a gaveta.
+        <div className="flex flex-wrap items-start gap-x-3 gap-y-2 px-5 pb-3 sm:pl-[4.75rem]">
+          <span
+            className="inline-flex items-center gap-1.5 rounded-full bg-wine/10 px-2.5 py-1.5 text-xs font-semibold text-wine"
+            title={p.referenciaNota ?? undefined}
+          >
+            <AlertTriangle size={12} aria-hidden /> {ROTULO_REFERENCIA_RUIM}
+          </span>
+          <EnviarReferencia produto={p} rotulo="Enviar" compacto />
+          {p.referenciaNota ? <span className="min-w-0 basis-full text-xs text-muted [overflow-wrap:anywhere] sm:basis-auto sm:self-center">{p.referenciaNota}</span> : null}
+        </div>
+      ) : null}
     </li>
   );
 });

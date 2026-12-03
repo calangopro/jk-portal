@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Check, ChevronDown, ChevronUp, ExternalLink, ImagePlus, Loader2, RotateCcw, X } from "lucide-react";
+import { AlertTriangle, Check, ChevronDown, ChevronUp, ExternalLink, ImagePlus, Loader2, Paperclip, RotateCcw, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import type { FotoDoProduto, ItemDoCatalogo } from "@/lib/catalogo/fotos";
 import {
@@ -11,12 +11,15 @@ import {
   ROTULO,
   ROTULO_DA_FOTO,
   ROTULO_DO_TIPO,
+  ROTULO_REFERENCIA_RUIM,
   TIPOS_DE_FOTO,
   type EstadoDoProduto,
   type TipoDeFoto,
 } from "@/lib/catalogo/estados";
 import { nomeDeArquivo, paraJpeg } from "@/lib/catalogo/jpeg-no-navegador";
-import { decidir, devolver, dispensar, gravarNaLoja, lerNaLoja, lerProduto, levarFotosDoProduto, preverFotosDoProduto, preverNaLoja, registrarFoto } from "./actions";
+import { decidir, devolver, dispensar, gravarNaLoja, lerNaLoja, lerProduto, levarFotosDoProduto, marcarReferenciaRuim, preverFotosDoProduto, preverNaLoja, registrarFoto } from "./actions";
+import type { MarcaDaReferencia, ReferenciaDoProduto } from "@/lib/catalogo/referencias";
+import { EnviarReferencia, FOTOS_POR_ENVIO, subirFotosReais } from "./EnviarReferencia";
 import { EditarNaLoja } from "./EditarNaLoja";
 import { FotosNaLoja } from "./FotosNaLoja";
 import { digitando, reais, type MargemNaLista } from "./util";
@@ -30,6 +33,15 @@ const MOTIVOS = [
   "A peça entortou",
   "Fundo fora do padrão",
   "Reflexo estranho",
+];
+
+/** Por que a foto da loja não serve de base, para quem marca não precisar digitar. */
+export const MOTIVOS_DA_REFERENCIA = [
+  "Não dá para contar as pedras",
+  "Foto escura ou borrada",
+  "Peça muito pequena na foto",
+  "Não dá para ver o friso ou o acabamento",
+  "Ângulo esconde a face da peça",
 ];
 
 const quando = (iso: string | null) =>
@@ -77,7 +89,10 @@ export function Gaveta({
   aba,
   onAba,
   exemplo,
+  podeDecidir = true,
 }: {
+  /** Aprovar e recusar é da diretoria (cartão 140). Sem isso, a gaveta mostra que a foto espera a diretoria. */
+  podeDecidir?: boolean;
   produto: ItemDoCatalogo;
   /** Só para a tela de exemplo do Como usar: no lugar das ações que leem o banco e a Tray. */
   exemplo?: AcoesDeExemplo;
@@ -103,6 +118,11 @@ export function Gaveta({
   const [enviando, setEnviando] = useState(false);
   const [dispensando, setDispensando] = useState(false);
   const [motivo, setMotivo] = useState("");
+  const [referencias, setReferencias] = useState<ReferenciaDoProduto[]>([]);
+  const [marca, setMarca] = useState<MarcaDaReferencia | null>(null);
+  const [anexos, setAnexos] = useState<File[]>([]);
+  const [marcando, setMarcando] = useState(false);
+  const [motivoDaReferencia, setMotivoDaReferencia] = useState("");
   const [pendente, comecar] = useTransition();
   const painel = useRef<HTMLDivElement>(null);
 
@@ -121,6 +141,8 @@ export function Gaveta({
     }
     setFotos(r.fotos);
     setPadrao({ texto: r.padrao, daCategoria: r.padraoDaCategoria });
+    setReferencias(r.referencias ?? []);
+    setMarca(r.marca ?? { ruim: false, nota: null, por: null, em: null });
     return r.fotos;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [produto.id, produto.categoriaId]);
@@ -160,14 +182,36 @@ export function Gaveta({
   const recusar = (f: FotoDoProduto) =>
     comecar(async () => {
       setErro(null);
-      const r = await decidir({ fotoId: f.id, aprovar: false, nota });
-      if (!r.ok) {
-        setErro(r.erro);
+      try {
+        // As fotos da peça de verdade sobem antes; a recusa só é gravada com elas no balde.
+        const subidos = anexos.length ? await subirFotosReais({ trayId: produto.trayId, nome: produto.nome }, anexos) : [];
+        const r = await decidir({ fotoId: f.id, aprovar: false, nota, referencias: subidos });
+        if (!r.ok) {
+          setErro(r.erro);
+          return;
+        }
+      } catch (e) {
+        setErro(e instanceof Error ? e.message : "Não deu para enviar as fotos.");
         return;
       }
       setRecusando(null);
       setNota("");
+      setAnexos([]);
       await depois();
+    });
+
+  const marcarReferencia = (ruim: boolean) =>
+    comecar(async () => {
+      setErro(null);
+      const r = await marcarReferenciaRuim({ productId: produto.id, ruim, nota: motivoDaReferencia });
+      if (!r.ok) {
+        setErro(r.erro);
+        return;
+      }
+      setMarcando(false);
+      setMotivoDaReferencia("");
+      await carregar();
+      router.refresh();
     });
 
   const enviar = async (lista: FileList | null) => {
@@ -221,6 +265,8 @@ export function Gaveta({
         // Fora da aba de fotos, A e R não fazem nada: aprovar uma foto que
         // não está na tela seria aprovar sem olhar.
         return;
+      } else if (!podeDecidir) {
+        return;
       } else if (k === "a" && paraOlhar && !pendente) {
         e.preventDefault();
         aprovar(paraOlhar);
@@ -232,7 +278,7 @@ export function Gaveta({
     };
     window.addEventListener("keydown", tecla);
     return () => window.removeEventListener("keydown", tecla);
-  }, [onFechar, onAndar, aprovar, paraOlhar, pendente, recusando, nasFotos]);
+  }, [onFechar, onAndar, aprovar, paraOlhar, pendente, recusando, nasFotos, podeDecidir]);
 
   return (
     <div
@@ -253,7 +299,7 @@ export function Gaveta({
         </button>
         <span className="text-xs text-muted">
           {posicao.i + 1} de {posicao.de}
-          <span className="ml-2 hidden sm:inline">{nasFotos ? "J e K andam, A aprova, R pede para refazer" : "J e K andam entre os produtos"}</span>
+          <span className="ml-2 hidden sm:inline">{nasFotos && podeDecidir ? "J e K andam, A aprova, R pede para refazer" : "J e K andam entre os produtos"}</span>
         </span>
         <button
           type="button"
@@ -370,9 +416,37 @@ export function Gaveta({
           </div>
 
 
+          {marca?.ruim ? (
+            <div className="mt-4 rounded-[14px] border border-wine/30 bg-wine/[0.06] p-4">
+              <p className="flex items-center gap-2 text-sm font-semibold text-wine">
+                <AlertTriangle size={15} aria-hidden /> {ROTULO_REFERENCIA_RUIM}
+              </p>
+              <p className="mt-1 text-sm text-ink [overflow-wrap:anywhere]">
+                {marca.nota ? `“${marca.nota}”` : null}
+                {marca.por ? <span className="text-muted"> Marcado por {marca.por}{marca.em ? `, ${quando(marca.em)}` : ""}.</span> : null}
+              </p>
+              <p className="mt-1 text-xs text-muted">
+                {referencias.length
+                  ? `Com ${referencias.length === 1 ? "1 foto real" : `${referencias.length} fotos reais`}, o produto voltou para a fila de geração, e quem gera parte delas.`
+                  : "Fora da fila de geração até chegar foto da peça de verdade: gerar daqui seria inventar a peça."}
+              </p>
+              <div className="mt-3 flex flex-wrap items-start gap-3">
+                <EnviarReferencia produto={produto} onFeito={() => void carregar()} />
+                <button
+                  type="button"
+                  disabled={pendente}
+                  onClick={() => marcarReferencia(false)}
+                  className="px-1 py-2 text-xs font-semibold text-muted hover:text-ink hover:underline disabled:opacity-60"
+                >
+                  A foto da loja serve: tirar o aviso
+                </button>
+              </div>
+            </div>
+          ) : null}
+
           {/* Antes e depois, do mesmo tamanho: é aqui que se vê se a IA mudou a peça. */}
           <div className="mt-5 grid grid-cols-2 gap-3">
-            <Quadro rotulo="Na loja agora" url={produto.imagem} />
+            <Quadro rotulo={marca?.ruim ? "Na loja agora (referência ruim)" : "Na loja agora"} url={produto.imagem} />
             {fotos === null ? (
               <div className="flex aspect-square items-center justify-center rounded-[14px] border border-border bg-white">
                 <Loader2 size={18} className="animate-spin text-brand-nav" />
@@ -387,7 +461,13 @@ export function Gaveta({
           </div>
 
           {/* Decisão sobre a foto em destaque */}
-          {paraOlhar ? (
+          {paraOlhar && !podeDecidir ? (
+            <p className="mt-4 rounded-[14px] border border-brand/40 bg-brand/[0.06] px-4 py-3 text-sm text-ink">
+              Foto nova esperando a diretoria aprovar. Ela só vai para a loja depois disso.
+            </p>
+          ) : null}
+
+          {paraOlhar && podeDecidir ? (
             <div className="mt-4 rounded-[14px] border border-brand/40 bg-brand/[0.06] p-4">
               <p className="text-sm text-ink">
                 A peça é a mesma? Confira pedra, largura, cor do metal e acabamento.
@@ -418,6 +498,43 @@ export function Gaveta({
                     maxLength={500}
                     className="mt-1 w-full rounded-[10px] border border-border bg-white px-3 py-2 text-sm text-ink outline-none focus:border-wine"
                   />
+                  <div className="mt-3 rounded-[10px] border border-dashed border-border bg-white/70 p-3">
+                    <p className="text-xs font-semibold text-ink">Fotos da peça de verdade (opcional)</p>
+                    <p className="mt-0.5 text-xs text-muted">
+                      Mostram o que a IA errou e viram base para a próxima foto. Até {FOTOS_POR_ENVIO}.
+                    </p>
+                    <label className="mt-2 inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-ink/20 bg-white px-3 py-1.5 text-xs font-semibold text-ink hover:border-ink/40">
+                      <Paperclip size={13} aria-hidden /> Anexar fotos
+                      <input
+                        type="file"
+                        multiple
+                        accept="image/jpeg,image/png,image/webp,image/heic"
+                        className="sr-only"
+                        onChange={(e) => {
+                          const novos = Array.from(e.target.files ?? []);
+                          setAnexos((a) => [...a, ...novos].slice(0, FOTOS_POR_ENVIO));
+                          e.target.value = "";
+                        }}
+                      />
+                    </label>
+                    {anexos.length ? (
+                      <ul className="mt-2 space-y-1">
+                        {anexos.map((f, i) => (
+                          <li key={`${f.name}-${i}`} className="flex items-center gap-2 text-xs text-ink">
+                            <span className="min-w-0 flex-1 truncate">{f.name}</span>
+                            <button
+                              type="button"
+                              onClick={() => setAnexos((a) => a.filter((_, j) => j !== i))}
+                              className="shrink-0 text-muted hover:text-wine"
+                              aria-label={`Tirar ${f.name}`}
+                            >
+                              <X size={13} />
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </div>
                   <div className="mt-2 flex gap-2">
                     <button
                       type="button"
@@ -425,9 +542,16 @@ export function Gaveta({
                       onClick={() => recusar(paraOlhar)}
                       className="rounded-full bg-wine px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
                     >
-                      Pedir para refazer
+                      {pendente ? "Enviando…" : "Pedir para refazer"}
                     </button>
-                    <button type="button" onClick={() => setRecusando(null)} className="rounded-full px-3 py-2 text-sm text-muted">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRecusando(null);
+                        setAnexos([]);
+                      }}
+                      className="rounded-full px-3 py-2 text-sm text-muted"
+                    >
                       Cancelar
                     </button>
                   </div>
@@ -464,7 +588,7 @@ export function Gaveta({
               <p className="eyebrow">Fotos novas deste produto</p>
               <ul className="mt-3 space-y-3">
                 {ativas.map((f) => (
-                  <CartaoDaFoto key={f.id} f={f} destaque={f.id === destaque?.id} onAprovar={aprovar} pendente={pendente} />
+                  <CartaoDaFoto key={f.id} f={f} destaque={f.id === destaque?.id} onAprovar={podeDecidir ? aprovar : null} pendente={pendente} />
                 ))}
               </ul>
             </section>
@@ -497,6 +621,81 @@ export function Gaveta({
               </ul>
             </details>
           ) : null}
+
+          {/* Fotos da peça de verdade (cartão 140) */}
+          <section className="mt-6 rounded-[14px] border border-border bg-white/60 p-4">
+            <p className="text-sm font-semibold text-ink">Fotos da peça de verdade</p>
+            <p className="mt-1 text-xs text-muted">
+              Foto de celular da peça, no balcão ou na fábrica. Não vai para a loja: é a base para a IA quando a foto da loja não
+              deixa ver pedras, friso e acabamento.
+            </p>
+            {referencias.length ? (
+              <ul className="mt-3 grid grid-cols-4 gap-2">
+                {referencias.map((r) => (
+                  <li key={r.id} className="min-w-0">
+                    <a href={r.url} target="_blank" rel="noopener noreferrer" title={r.nota ?? "Abrir em tamanho real"}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={r.url} alt="" loading="lazy" className="aspect-square w-full rounded-[10px] border border-border bg-white object-cover" />
+                    </a>
+                    <p className="mt-1 truncate text-[0.65rem] text-muted">
+                      {r.fotoId ? "Na recusa" : (r.enviadaPor ?? "Equipe")}, {quando(r.criadaEm)}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            <div className="mt-3 flex flex-wrap items-start gap-3">
+              <EnviarReferencia produto={produto} compacto onFeito={() => void carregar()} />
+              {marca && !marca.ruim && !marcando ? (
+                <button
+                  type="button"
+                  onClick={() => setMarcando(true)}
+                  className="px-1 py-1.5 text-xs font-semibold text-wine hover:underline"
+                >
+                  A foto da loja é ruim para gerar
+                </button>
+              ) : null}
+            </div>
+            {marcando ? (
+              <div className="mt-3">
+                <div className="flex flex-wrap gap-1.5">
+                  {MOTIVOS_DA_REFERENCIA.map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setMotivoDaReferencia((n) => (n ? `${n}. ${m}` : m))}
+                      className="rounded-full border border-border bg-white px-2.5 py-1 text-xs text-ink hover:border-wine"
+                    >
+                      {m}
+                    </button>
+                  ))}
+                </div>
+                <label htmlFor="motivo-referencia" className="mt-2 block text-xs font-semibold text-ink">
+                  O que não dá para ver na foto da loja
+                </label>
+                <input
+                  id="motivo-referencia"
+                  value={motivoDaReferencia}
+                  onChange={(e) => setMotivoDaReferencia(e.target.value)}
+                  maxLength={500}
+                  className="mt-1 h-10 w-full rounded-[10px] border border-border bg-white px-3 text-sm outline-none focus:border-wine"
+                />
+                <div className="mt-2 flex gap-2">
+                  <button
+                    type="button"
+                    disabled={pendente || motivoDaReferencia.trim().length < 3}
+                    onClick={() => marcarReferencia(true)}
+                    className="rounded-full bg-wine px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                  >
+                    Marcar referência ruim
+                  </button>
+                  <button type="button" onClick={() => setMarcando(false)} className="px-3 text-sm text-muted">
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </section>
 
           {/* Envio feito fora do Claude */}
           <section className="mt-6 rounded-[14px] border border-dashed border-border bg-white/60 p-4">
@@ -650,7 +849,7 @@ function CartaoDaFoto({
 }: {
   f: FotoDoProduto;
   destaque: boolean;
-  onAprovar: (f: FotoDoProduto) => void;
+  onAprovar: ((f: FotoDoProduto) => void) | null;
   pendente: boolean;
 }) {
   const corDoStatus =
@@ -691,7 +890,7 @@ function CartaoDaFoto({
             <p className="mt-1 whitespace-pre-line text-muted">{f.comoFoiFeita}</p>
           </details>
         ) : null}
-        {f.status === "aguardando" && !destaque ? (
+        {f.status === "aguardando" && !destaque && onAprovar ? (
           <button
             type="button"
             disabled={pendente}

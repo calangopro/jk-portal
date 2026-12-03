@@ -92,6 +92,7 @@ export default async function ProdutosPage() {
         margens={margens}
         loja={perfil.areas.includes("loja") ? { podePreco: ehAdmin(perfil.role) } : null}
         qualidade={qualidade}
+        podeDecidir={ehAdmin(perfil.role)}
       />
 
       <details className="glass mt-10 rounded-[18px] p-5">
