@@ -272,10 +272,29 @@ export function pesoDe(c: Candidato, hoje: string): number {
  * lista é uma só e qualquer vendedor atende qualquer cliente.
  */
 export function quemCuida(donos: Donos | undefined, vendedores: string[]): string | null {
-  for (const id of [donos?.ficha, donos?.pedido, donos?.por_fora, donos?.kommo]) {
-    if (id && vendedores.includes(id)) return id;
+  return deOndeCuida(donos, vendedores)?.id ?? null;
+}
+
+export type PorOndeCuida = keyof Donos;
+
+/** O mesmo que `quemCuida`, dizendo de onde veio (cartão 139: "já atendido" sozinho parecia "já chamou hoje"). */
+export function deOndeCuida(donos: Donos | undefined, vendedores: string[]): { id: string; por: PorOndeCuida } | null {
+  for (const por of ["ficha", "pedido", "por_fora", "kommo"] as const) {
+    const id = donos?.[por];
+    if (id && vendedores.includes(id)) return { id, por };
   }
   return null;
+}
+
+/** A frase de quem cuida, com o motivo. `nome` é o primeiro nome do vendedor. */
+export function textoDeQuemCuida(nome: string, por: PorOndeCuida | null): string {
+  const motivo: Record<PorOndeCuida, string> = {
+    ficha: `${nome} cuida deste cliente (está na ficha)`,
+    pedido: `${nome} vendeu o último pedido deste cliente`,
+    por_fora: `${nome} lançou a última venda por fora deste cliente`,
+    kommo: `${nome} é o responsável por este cliente na Kommo`,
+  };
+  return `${por ? motivo[por] : `${nome} já atendeu este cliente`}. Não quer dizer que chamou hoje: qualquer vendedor pode chamar.`;
 }
 
 export type ItemDaLista = {
@@ -300,6 +319,8 @@ export type ItemDaLista = {
   frase: string;
   /** Quem já cuida do cliente (informação; não reserva nada). */
   cuida: string | null;
+  /** De onde vem quem cuida (cartão 139). */
+  cuidaPor: PorOndeCuida | null;
   peso: number;
 };
 
@@ -421,19 +442,72 @@ export function linkDoWhatsapp(telefone: string | null, frase: string): string |
 // ------------------------------------------------------------- a lista
 
 /**
- * Quanto tempo o cliente fica segurado para quem tocou em "Chamar no
- * WhatsApp", para dois vendedores não chamarem o mesmo cliente ao mesmo
- * tempo. O mesmo número mora em `prospeccao_reservar` (0245). PREMISSA.
+ * O CHAMADO (cartão 139; até ali era a reserva de 30 minutos do cartão 121).
+ * Quem toca em "Chamar no WhatsApp" segura o cliente até registrar como foi,
+ * no máximo `PRAZO_DO_CHAMADO_DIAS` desde o último toque: quem já recebeu
+ * mensagem está esperando a resposta, e outro vendedor chamando no meio é
+ * contato em dobro. São os dias da espera do "sem resposta". O chamado fica na
+ * aba "Chamei" de quem chamou por `CHAMADO_NA_ABA_DIAS`. Os dois números moram
+ * também em `prospeccao_reservar` e `prospeccao_reservas_ativas` (0256).
+ * PREMISSA.
  */
-export const RESERVA_MINUTOS = 30;
+export const PRAZO_DO_CHAMADO_DIAS = ESPERA.sem_resposta;
+export const CHAMADO_NA_ABA_DIAS = 14;
+const DIA_MS = 86_400_000;
 
-export type Reserva = { chave: string; vendedor: string; em: string };
+/** `dia` é o dia de São Paulo do primeiro toque: o chamado de hoje conta como feito na lista de hoje. */
+export type Reserva = { chave: string; vendedor: string; em: string; dia?: string | null };
+
+/** O que o chamado guarda do item, para a aba mostrar o cliente mesmo quando ele sai da conta da lista. */
+export type FotoDoItem = {
+  fonte: Fonte;
+  tipo: string | null;
+  ocorrencia: string | null;
+  cliente: string | null;
+  telefone: string | null;
+  titulo: string | null;
+  motivo: string | null;
+  frase: string | null;
+};
+
+export const fotoDoItem = (i: ItemDaLista): FotoDoItem => ({
+  fonte: i.fonte, tipo: i.tipo, ocorrencia: i.ocorrencia, cliente: i.cliente, telefone: i.telefone, titulo: i.titulo, motivo: i.motivo, frase: i.frase,
+});
+
+export type Chamado = {
+  chave: string;
+  ref: string;
+  /** Último toque em "Chamar". */
+  em: string;
+  /** Primeiro toque. */
+  primeiraEm: string;
+  /** Nulo nos chamados de antes do cartão 139, que não guardavam o item. */
+  item: FotoDoItem | null;
+};
+
+/** Até quando o chamado segura o cliente para o resto do time, e se ainda segura. */
+export function situacaoDoChamado(c: Pick<Chamado, "em">, agora = Date.now()): { seguraAte: string; segura: boolean } {
+  const ate = Date.parse(c.em) + PRAZO_DO_CHAMADO_DIAS * DIA_MS;
+  return { seguraAte: new Date(ate).toISOString(), segura: Number.isFinite(ate) && ate > agora };
+}
+
+/** Os resultados que a tela oferece. "Sem interesse" é uma conversa (vale como "Falei"), anotada. */
+export type OpcaoDeResultado = { chave: string; resultado: Resultado; nome: string; nota?: string };
+export const SEM_INTERESSE = "Sem interesse";
+export const OPCOES_DE_RESULTADO: OpcaoDeResultado[] = [
+  { chave: "falei", resultado: "falei", nome: "Falei" },
+  { chave: "sem_interesse", resultado: "falei", nome: SEM_INTERESSE, nota: SEM_INTERESSE },
+  { chave: "sem_resposta", resultado: "sem_resposta", nome: "Sem resposta" },
+  { chave: "vendeu", resultado: "vendeu", nome: "Vendeu" },
+];
 
 export type ListaDoDia = {
   /** A lista de hoje, a MESMA para todo o time (cartão 121): qualquer vendedor atende qualquer cliente. */
   pendentes: ItemDaLista[];
-  /** Quem outro vendedor está chamando agora (reserva de `RESERVA_MINUTOS`). Sai da lista enquanto isso. */
+  /** Quem outro vendedor chamou e ainda espera o resultado (até `PRAZO_DO_CHAMADO_DIAS`). Sai da lista enquanto isso. */
   emAtendimento: { item: ItemDaLista; vendedor: string; em: string }[];
+  /** Quantos clientes da lista a própria pessoa chamou e ainda não registrou (estão na aba "Chamei"). */
+  meusChamados: number;
   /** O tamanho da lista de hoje: o padrão por vendedor vezes os vendedores, mais o que foi puxado a mais. */
   tamanho: number;
   /** O padrão de contatos por vendedor no dia (a meta de cada um). */
@@ -481,11 +555,15 @@ export function montarListaDoDia(e: {
   const ids = e.vendedores.map((v) => v.id);
   const n = Math.max(1, e.vendedores.length);
   const agora = e.agora ?? Date.now();
+  // Cartão 139: o chamado da própria pessoa está na aba "Chamei" e sai da lista dela; o dos outros segura o
+  // cliente por PRAZO_DO_CHAMADO_DIAS. O chamado de hoje, de qualquer um, já conta como feito.
+  const meus = new Set((e.reservas ?? []).filter((r) => r.vendedor === e.euId).map((r) => r.chave));
   const reservas = new Map(
     (e.reservas ?? [])
-      .filter((r) => r.vendedor !== e.euId && Date.parse(r.em) > agora - RESERVA_MINUTOS * 60_000)
+      .filter((r) => r.vendedor !== e.euId && Date.parse(r.em) > agora - PRAZO_DO_CHAMADO_DIAS * DIA_MS)
       .map((r) => [r.chave, r]),
   );
+  const feitosHoje = new Set([...chamadosHoje, ...(e.reservas ?? []).filter((r) => r.dia === e.hoje).map((r) => r.chave)]);
 
   const melhores = new Map<string, { c: Candidato; peso: number }>();
   const porFonte = Object.fromEntries(FONTES.map((f) => [f, 0])) as Record<Fonte, number>;
@@ -494,7 +572,7 @@ export function montarListaDoDia(e: {
     // O contato sem compra está em cadência (cartão 108): a espera dele é a do toque, que o banco já
     // conferiu, e não a espera geral. Só o "não quer contato" e o "número errado" o tiram.
     const espera = c.fonte === "contato_sem_compra" ? bloqueados : fora;
-    if (!chave || espera.has(chave) || (c.telefone && espera.has(c.telefone)) || chamadosHoje.has(chave)) continue;
+    if (!chave || espera.has(chave) || (c.telefone && espera.has(c.telefone)) || chamadosHoje.has(chave) || meus.has(chave)) continue;
     porFonte[c.fonte]++;
     const peso = pesoDe(c, e.hoje);
     const atual = melhores.get(chave);
@@ -519,6 +597,7 @@ export function montarListaDoDia(e: {
         abreFicha: /^[pvl]/.test(c.ref),
         ...t,
         cuida: quemCuida(c.donos, ids),
+        cuidaPor: deOndeCuida(c.donos, ids)?.por ?? null,
         peso,
       };
     })
@@ -526,7 +605,7 @@ export function montarListaDoDia(e: {
 
   const tamanho = porDia * n + Math.max(0, e.extra ?? 0);
   const teto = TETO_POR_FONTE * n;
-  const vagas = Math.max(tamanho - chamadosHoje.size, 0);
+  const vagas = Math.max(tamanho - feitosHoje.size, 0);
   const daFonte: Record<string, number> = {};
   for (const c of e.contatosDeHoje) daFonte[c.fonte] = (daFonte[c.fonte] ?? 0) + 1;
 
@@ -555,7 +634,7 @@ export function montarListaDoDia(e: {
   const feitosPor: Record<string, number> = {};
   for (const c of e.contatosDeHoje) feitosPor[c.vendedor] = (feitosPor[c.vendedor] ?? 0) + 1;
 
-  return { pendentes, emAtendimento, tamanho, porVendedor: porDia, feitosPor, sobra: naFila.length - pendentes.length, porFonte };
+  return { pendentes, emAtendimento, meusChamados: meus.size, tamanho, porVendedor: porDia, feitosPor, sobra: naFila.length - pendentes.length, porFonte };
 }
 
 // ------------------------------------------- a venda de quem chamou (cartão 107)

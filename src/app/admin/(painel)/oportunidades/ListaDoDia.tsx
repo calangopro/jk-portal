@@ -2,12 +2,12 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, ChevronDown, Copy, Hourglass, Loader2, MessageCircle, PhoneOff, Plus, ShoppingBag, Undo2, UserCheck, UserX, X } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, Copy, Hourglass, Loader2, MessageCircle, PhoneOff, Plus, ShoppingBag, ThumbsDown, Undo2, UserCheck, UserX, X } from "lucide-react";
 import { LinkRapido } from "@/components/ui/LinkRapido";
 import { prazoEmPalavra, tomDoPrazo } from "@/lib/clientes/oportunidades";
 import {
-  MAIS, NOME_DO_RESULTADO, RESERVA_MINUTOS, linkDoWhatsapp,
-  type ContatoDeHoje, type ItemDaLista, type Resultado,
+  MAIS, NOME_DO_RESULTADO, OPCOES_DE_RESULTADO, PRAZO_DO_CHAMADO_DIAS, fotoDoItem, linkDoWhatsapp, textoDeQuemCuida,
+  type ContatoDeHoje, type FotoDoItem, type ItemDaLista, type OpcaoDeResultado, type Resultado,
 } from "@/lib/clientes/prospeccao";
 import type { DadosDaListaDoDia, RespostaDoContato } from "@/lib/clientes/prospeccao-dados";
 import { textoDaSugestao, type PedidoDoSite } from "@/lib/pedidos/do-site";
@@ -19,9 +19,10 @@ import { SeloDeTom } from "../Pecas";
  * A lista do dia do time (cartões 106 e 121): quem chamar hoje, por quê, o
  * que dizer e o que oferecer, e o resultado de cada contato. A lista é UMA SÓ
  * para todos os vendedores: qualquer um atende qualquer cliente, e quem toca
- * em "Chamar no WhatsApp" segura o cliente por alguns minutos, para outro não
- * chamar junto. A venda é de quem vendeu (a última assistência), não de quem
- * só chamou.
+ * em "Chamar no WhatsApp" segura o cliente até dizer como foi (no máximo
+ * `PRAZO_DO_CHAMADO_DIAS`), para outro não chamar junto. O cliente chamado
+ * sai da lista e vai para a aba "Chamei" de quem chamou (cartão 139). A venda
+ * é de quem vendeu (a última assistência), não de quem só chamou.
  *
  * Como nas oportunidades, QUEM MANDA NA TELA É O QUE FOI FEITO NESTA VISITA:
  * o painel reaproveita por 30 segundos a página que já buscou, e o contato
@@ -36,21 +37,32 @@ import { SeloDeTom } from "../Pecas";
 
 export type Registrar = (a: {
   ref: string; fonte: string; tipo: string | null; ocorrencia: string | null; resultado: string; cliente: string | null; motivo: string | null;
+  /** Cartão 139: "Sem interesse" vai como "falei" com esta nota. */
+  nota?: string | null;
 }) => Promise<RespostaDoContato>;
 export type Desfazer = (id: number) => Promise<{ ok: true } | { ok: false; erro: string }>;
 export type MarcarPedido = (numero: number) => Promise<{ ok: true } | { ok: false; erro: string }>;
-export type Reservar = (ref: string) => Promise<{ ok: true } | { ok: false; erro: string; por?: string }>;
+export type Reservar = (ref: string, item?: FotoDoItem | null) => Promise<{ ok: true } | { ok: false; erro: string; por?: string }>;
 
-type FeitoAgora = { item: ItemDaLista; resultado: Resultado; id: number };
+type FeitoAgora = { item: ItemDaLista; resultado: Resultado; id: number; nota?: string | null };
 
 const botao = "painel-toque inline-flex h-10 items-center justify-center gap-1.5 rounded-full px-4 text-xs font-semibold disabled:opacity-60";
 const claro = `${botao} border border-ink/12 bg-white text-ink`;
 
 const ICONE: Record<Resultado, typeof Check> = { falei: Check, sem_resposta: PhoneOff, vendeu: ShoppingBag, nao_quer: UserX, numero_errado: X };
+const ICONE_DA_OPCAO: Record<string, typeof Check> = { ...ICONE, sem_interesse: ThumbsDown };
 
 function hora(instante: string): string {
   const d = new Date(instante);
   return Number.isNaN(d.getTime()) ? "" : d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
+}
+
+/** "hoje às 14:55" ou "em 28/11 às 14:55": o chamado dos outros agora segura o cliente por dias. */
+function quandoFoi(instante: string): string {
+  const d = new Date(instante);
+  if (Number.isNaN(d.getTime())) return "";
+  const dia = (x: Date) => x.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+  return dia(d) === dia(new Date()) ? `hoje às ${hora(instante)}` : `em ${dia(d).slice(0, 5)} às ${hora(instante)}`;
 }
 
 export function ListaDoDia({
@@ -72,22 +84,25 @@ export function ListaDoDia({
   const [emCurso, setEmCurso] = useState<string | null>(null);
   const [erro, setErro] = useState<{ id: string; texto: string } | null>(null);
   const [chamando, setChamando] = useState<string[]>([]);
+  // O cartão chamado nesta visita continua na tela, mesmo depois de o servidor tirá-lo da lista (ele foi para "Chamei").
+  const [guardados, setGuardados] = useState<ItemDaLista[]>([]);
 
   const nomeDe = (id: string) => dados.vendedores.find((v) => v.id === id)?.nome ?? "outra pessoa";
   const primeiroDe = (id: string) => (id === dados.eu ? "Você" : nomeDe(id).split(" ")[0]);
 
-  const aoRegistrar = async (item: ItemDaLista, resultado: Resultado) => {
+  const aoRegistrar = async (item: ItemDaLista, resultado: Resultado, nota: string | null = null) => {
     setEmCurso(item.id);
     setErro(null);
     const r = await registrar({
-      ref: item.ref, fonte: item.fonte, tipo: item.tipo, ocorrencia: item.ocorrencia, resultado, cliente: item.cliente, motivo: item.motivo,
+      ref: item.ref, fonte: item.fonte, tipo: item.tipo, ocorrencia: item.ocorrencia, resultado, cliente: item.cliente, motivo: item.motivo, nota,
     }).catch(() => ({ ok: false as const, erro: "Não deu para registrar agora. Tente de novo em alguns segundos." }));
     setEmCurso(null);
     if (!r.ok) {
       setErro({ id: item.id, texto: r.erro });
       return;
     }
-    setAgora((l) => [...l, { item, resultado, id: r.id }]);
+    setChamando((l) => l.filter((x) => x !== item.id));
+    setAgora((l) => [...l, { item, resultado, id: r.id, nota }]);
     avisarQueAsContagensMudaram();
     router.refresh();
   };
@@ -107,12 +122,18 @@ export function ListaDoDia({
     router.refresh();
   };
 
-  // O toque no WhatsApp abre a conversa na hora (o navegador não deixa abrir depois de esperar) e avisa o time em seguida.
+  // O toque no WhatsApp abre a conversa na hora (o navegador não deixa abrir depois de esperar) e registra o
+  // chamado em seguida (cartão 139). O cartão continua nesta visita, com "como foi" à mão; na próxima, ele
+  // está na aba "Chamei".
   const aoChamar = async (item: ItemDaLista) => {
     setChamando((l) => (l.includes(item.id) ? l : [...l, item.id]));
+    setGuardados((l) => (l.some((x) => x.id === item.id) ? l : [...l, item]));
     if (!reservar) return;
-    const r = await reservar(item.ref).catch(() => null);
-    if (r && !r.ok) setErro({ id: item.id, texto: r.erro });
+    const r = await reservar(item.ref, fotoDoItem(item)).catch(() => null);
+    if (r && !r.ok) {
+      setChamando((l) => l.filter((x) => x !== item.id));
+      setErro({ id: item.id, texto: r.erro });
+    }
   };
 
   if (dados.vendedores.length === 0) {
@@ -128,7 +149,8 @@ export function ListaDoDia({
   const feitosAgora = new Set(agora.map((f) => f.item.id));
   const doServidor = dados.contatosDeHoje.filter((f) => !desfeitos.includes(f.id) && !agora.some((a) => a.id === f.id));
   const feitos: (ContatoDeHoje | FeitoAgora)[] = [...doServidor, ...agora];
-  const pendentes = l.pendentes.filter((i) => !feitosAgora.has(i.id));
+  const doServidorIds = new Set(l.pendentes.map((i) => i.id));
+  const pendentes = [...l.pendentes, ...guardados.filter((g) => !doServidorIds.has(g.id) && chamando.includes(g.id))].filter((i) => !feitosAgora.has(i.id));
   const total = new Set([...doServidor.map((f) => f.chave), ...agora.map((a) => a.item.chave)]).size;
   const meta = Math.max(l.tamanho, total);
   const pct = meta > 0 ? Math.min(total / meta, 1) : 0;
@@ -151,8 +173,8 @@ export function ListaDoDia({
             <div className="h-full rounded-full bg-[var(--setor)]" style={{ width: `${pct * 100}%` }} />
           </div>
           <p className="mt-2.5 text-xs text-muted">
-            A mesma lista para todo o time: qualquer vendedor atende qualquer cliente. Quem toca em “Chamar no WhatsApp” segura o cliente por{" "}
-            {RESERVA_MINUTOS} minutos. A venda é de quem vendeu, não de quem só chamou.
+            A mesma lista para todo o time: qualquer vendedor atende qualquer cliente. Quem toca em “Chamar no WhatsApp” fica com o cliente até
+            dizer como foi (no máximo {PRAZO_DO_CHAMADO_DIAS} dias), e ele vai para a aba Chamei. A venda é de quem vendeu, não de quem só chamou.
           </p>
           <ul className="mt-2.5 flex flex-wrap gap-1.5" aria-label="Contatos de hoje por vendedor">
             {dados.vendedores.map((v) => (
@@ -189,7 +211,7 @@ export function ListaDoDia({
                 aoRegistrar={aoRegistrar}
                 aoChamar={aoChamar}
                 chamando={chamando.includes(i.id)}
-                cuida={i.cuida && i.cuida !== dados.eu ? nomeDe(i.cuida).split(" ")[0] : null}
+                cuida={i.cuida && i.cuida !== dados.eu ? textoDeQuemCuida(nomeDe(i.cuida).split(" ")[0], i.cuidaPor) : null}
               />
             ))}
           </ul>
@@ -197,13 +219,13 @@ export function ListaDoDia({
 
         {l.emAtendimento.length > 0 ? (
           <div className="mt-4">
-            <h3 className="text-sm font-semibold text-ink">Em atendimento agora</h3>
+            <h3 className="text-sm font-semibold text-ink">Chamados por outros vendedores, esperando resposta</h3>
             <ul className="mt-2 space-y-2">
               {l.emAtendimento.map((a) => (
                 <li key={a.item.id} className="glass flex items-start gap-2 rounded-[14px] px-4 py-2.5 text-xs text-muted">
                   <Hourglass size={13} className="mt-0.5 shrink-0 text-ink" aria-hidden="true" />
                   <p className="min-w-0">
-                    <span className="font-semibold text-ink">{a.item.cliente ?? "Cliente"}</span>: {primeiroDe(a.vendedor)} está chamando desde {hora(a.em)}.
+                    <span className="font-semibold text-ink">{a.item.cliente ?? "Cliente"}</span>: {primeiroDe(a.vendedor)} chamou {quandoFoi(a.em)}.
                   </p>
                 </li>
               ))}
@@ -216,14 +238,14 @@ export function ListaDoDia({
             <h3 className="text-sm font-semibold text-ink">Feitos hoje</h3>
             <ul className="mt-2 space-y-2">
               {feitos.map((f) => {
-                const c = "item" in f ? { id: f.id, chave: f.item.chave, cliente: f.item.cliente, resultado: f.resultado, vendedor: dados.eu ?? "", em: "" } : f;
+                const c = "item" in f ? { id: f.id, chave: f.item.chave, cliente: f.item.cliente, resultado: f.resultado, vendedor: dados.eu ?? "", em: "", nota: f.nota ?? null } : { ...f, nota: null };
                 const Icone = ICONE[c.resultado];
                 const pode = c.vendedor === dados.eu || dados.verTodos;
                 return (
                   <li key={c.id} className="glass flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-[14px] px-4 py-2.5">
                     <p className="min-w-0 text-xs text-muted">
                       <Icone size={13} className="mr-1 inline align-[-2px] text-ink" aria-hidden="true" />
-                      <span className="font-semibold text-ink">{c.cliente ?? "Cliente"}</span>: {NOME_DO_RESULTADO[c.resultado].toLowerCase()}
+                      <span className="font-semibold text-ink">{c.cliente ?? "Cliente"}</span>: {(c.nota ?? NOME_DO_RESULTADO[c.resultado]).toLowerCase()}
                       {c.em ? `, às ${hora(c.em)}` : ", agora"}
                       {c.vendedor ? `, por ${c.vendedor === dados.eu ? "você" : nomeDe(c.vendedor)}` : ""}
                     </p>
@@ -250,11 +272,11 @@ function CartaoDaLista({
   item: ItemDaLista;
   emCurso: string | null;
   erro: { id: string; texto: string } | null;
-  aoRegistrar: (item: ItemDaLista, resultado: Resultado) => void;
+  aoRegistrar: (item: ItemDaLista, resultado: Resultado, nota?: string | null) => void;
   aoChamar: (item: ItemDaLista) => void;
   /** Esta pessoa já tocou em "Chamar no WhatsApp" nesta visita. */
   chamando: boolean;
-  /** O primeiro nome de outro vendedor que já cuida do cliente (informação). */
+  /** A frase de quem já cuida do cliente (informação), quando é outro vendedor. */
   cuida: string | null;
 }) {
   const [maisOpcoes, setMaisOpcoes] = useState(false);
@@ -302,7 +324,7 @@ function CartaoDaLista({
         )}
         {lugar ? <span className="ml-2 text-xs text-muted">{lugar}</span> : null}
       </p>
-      {cuida ? <p className="mt-1 text-xs text-muted">Já atendido por {cuida}. Qualquer vendedor pode chamar.</p> : null}
+      {cuida ? <p className="mt-1 text-xs text-muted">{cuida}</p> : null}
 
       <p className="mt-2 text-sm font-semibold leading-snug text-ink">{item.motivo}</p>
       <p className="mt-1.5 text-sm leading-relaxed text-ink/80">
@@ -321,21 +343,34 @@ function CartaoDaLista({
       <div className="mt-auto pt-3.5">
         {link ? (
           <a href={link} target="_blank" rel="noreferrer" onClick={() => aoChamar(item)} className={`${botao} painel-aba-ativa w-full sm:w-auto`}>
-            <MessageCircle size={15} aria-hidden="true" /> {chamando ? "Você está chamando: abrir de novo" : "Chamar no WhatsApp com a frase"}
+            <MessageCircle size={15} aria-hidden="true" /> {chamando ? "Abrir a conversa de novo" : "Chamar no WhatsApp com a frase"}
           </a>
         ) : (
           <p className="text-xs text-muted">Sem WhatsApp válido. Confira o telefone na ficha.</p>
         )}
+        {chamando ? (
+          <p className="mt-2.5 rounded-[10px] bg-[var(--setor)]/10 px-3 py-2 text-xs text-ink">
+            <Check size={13} className="mr-1 inline align-[-2px]" aria-hidden="true" />
+            Chamado. O cliente fica com você e está na aba{" "}
+            <LinkRapido href="?aba=chamei" scroll={false} className="font-semibold underline decoration-ink/30 underline-offset-2">
+              Chamei
+              <ArrowRight size={11} className="ml-0.5 inline align-[-1px]" aria-hidden="true" />
+            </LinkRapido>
+            . Marque como foi agora ou depois, por lá.
+          </p>
+        ) : null}
         <p className="mt-3 text-[0.68rem] font-bold uppercase tracking-wide text-muted">Como foi</p>
-        <div className="mt-1.5 flex flex-wrap gap-2">
-          {(["falei", "sem_resposta", "vendeu"] as const).map((r) => {
-            const Icone = ICONE[r];
+        <div className="mt-1.5 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+          {OPCOES_DE_RESULTADO.map((o: OpcaoDeResultado) => {
+            const Icone = ICONE_DA_OPCAO[o.chave];
             return (
-              <button key={r} type="button" disabled={ocupado} onClick={() => aoRegistrar(item, r)} className={`${claro} flex-1 sm:flex-none`}>
-                {emCurso === item.id ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <Icone size={14} aria-hidden="true" />} {NOME_DO_RESULTADO[r]}
+              <button key={o.chave} type="button" disabled={ocupado} onClick={() => aoRegistrar(item, o.resultado, o.nota ?? null)} className={claro}>
+                {emCurso === item.id ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <Icone size={14} aria-hidden="true" />} {o.nome}
               </button>
             );
           })}
+        </div>
+        <div className="mt-2 flex flex-wrap gap-2">
           <button type="button" onClick={() => setMaisOpcoes((v) => !v)} aria-expanded={maisOpcoes} className={`${botao} px-3 text-muted hover:text-ink`}>
             Mais <ChevronDown size={13} className={maisOpcoes ? "rotate-180" : ""} aria-hidden="true" />
           </button>

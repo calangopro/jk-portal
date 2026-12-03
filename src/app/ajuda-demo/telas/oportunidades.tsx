@@ -60,7 +60,7 @@ function dados(diretoria: boolean): DadosDaListaDoDia {
     verTodos: diretoria,
     vendedores,
     contatosDeHoje,
-    // Cartão 121: a lista é uma só para o time; a Vendedora está chamando o Cliente Exemplo Seis agora.
+    // Cartão 121: a lista é uma só para o time; a Vendedora chamou o Cliente Exemplo Seis e espera a resposta.
     lista: montarListaDoDia({
       hoje: HOJE, eu: euNome, euId: eu, vendedores, candidatos, fora: [], contatosDeHoje, porDia: 6,
       reservas: [{ chave: "5511900000006", vendedor: "b", em: new Date(Date.now() - 5 * 60_000).toISOString() }],
@@ -89,6 +89,7 @@ const demo: Demo = {
     return (
       <TelaDeOportunidades
         aba="lista"
+        chamei={2}
         lista={dados(diretoria)}
         mais={0}
         compras={diretoria ? [] : compras}
