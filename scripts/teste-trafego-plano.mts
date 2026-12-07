@@ -3,6 +3,10 @@
  * diversidade, os ângulos travados, os textos e o menu. Roda sem banco:
  *   node --experimental-strip-types scripts/teste-trafego-plano.mts
  */
+import {
+  caminhoValido, conferirArquivo as conferirArquivoDoCriativo, conferirArquivosDaFicha, conferirDecisao, conferirFicha, contar as contarCriativos,
+  duracaoLegivel, nomeParaBaixar, ordenar as ordenarCriativos,
+} from "../src/lib/trafego/criativos.ts";
 import { existsSync, readFileSync } from "node:fs";
 import {
   ANGULOS, FORMATOS, casaComOCodigo, estruturaSugerida, exigenciasQueFaltam, medirDiversidade, montarPlano, nomeCurto,
@@ -89,6 +93,51 @@ console.log("Menu e tela");
 confere("a tela está no setor Tráfego", SETORES.some((s) => s.id === "trafego" && s.itens.some((i) => i.href === "/admin/trafego/plano" && i.area === "trafego")));
 const pagina = readFileSync(new URL("../src/app/admin/(painel)/trafego/plano/page.tsx", import.meta.url), "utf8");
 confere("a página pede a área trafego", pagina.includes('requireArea("trafego")'));
+
+console.log("Criativos para aprovar");
+{
+  const base = { titulo: "Loja física como prova", tipo: "video", objetivo: "vendas", estilo: "produzido", motivo: "Quem tem receio de comprar online vê a loja." };
+  const ok = conferirFicha(base);
+  confere("ficha completa passa", ok.ok);
+  confere("sem motivo não passa", !conferirFicha({ ...base, motivo: " " }).ok);
+  confere("sem estilo não passa", !conferirFicha({ ...base, estilo: "outro" }).ok);
+  confere("link sem https não passa", !conferirFicha({ ...base, link: "http://jk.com" }).ok);
+  const comTravessao = conferirFicha({ ...base, titulo: "Loja — prova" });
+  confere("travessão vira vírgula", comTravessao.ok && comTravessao.ficha.titulo === "Loja, prova");
+  confere("arquivo acima de 50 MB é recusado", conferirArquivoDoCriativo({ mime: "video/mp4", tamanho: 60 * 1024 * 1024, proporcao: "9x16" }) !== null);
+  confere("arquivo de tipo estranho é recusado", conferirArquivoDoCriativo({ mime: "application/pdf", tamanho: 100, proporcao: "9x16" }) !== null);
+  confere("vídeo em dois formatos passa", conferirArquivosDaFicha("video", [{ mime: "video/mp4", proporcao: "9x16" }, { mime: "video/mp4", proporcao: "4x5" }]) === null);
+  confere("vídeo com dois 9:16 não passa", conferirArquivosDaFicha("video", [{ mime: "video/mp4", proporcao: "9x16" }, { mime: "video/mp4", proporcao: "9x16" }]) !== null);
+  confere("vídeo com imagem não passa", conferirArquivosDaFicha("video", [{ mime: "image/png", proporcao: "9x16" }]) !== null);
+  confere("carrossel de uma imagem não passa", conferirArquivosDaFicha("carrossel", [{ mime: "image/png", proporcao: "4x5" }]) !== null);
+  confere("carrossel repete a proporção", conferirArquivosDaFicha("carrossel", [{ mime: "image/png", proporcao: "4x5" }, { mime: "image/png", proporcao: "4x5" }]) === null);
+  const id = "3f0c1f9e-2b8a-4c55-9d2e-0a1b2c3d4e5f";
+  confere("caminho na pasta da peça vale", caminhoValido(id, `${id}/9x16.mp4`));
+  confere("caminho de outra pasta não vale", !caminhoValido(id, `0f0c1f9e-2b8a-4c55-9d2e-0a1b2c3d4e5f/9x16.mp4`));
+  confere("caminho com subida de pasta não vale", !caminhoValido(id, `${id}/../x.mp4`));
+  confere("recusa sem o que melhorar não passa", !conferirDecisao({ estado: "recusado", motivo: "legenda cobre a mão", melhorar: "" }).ok);
+  confere("recusa completa passa", conferirDecisao({ estado: "recusado", motivo: "legenda cobre a mão", melhorar: "subir a legenda" }).ok);
+  confere("aprovação sem nota passa", conferirDecisao({ estado: "aprovado" }).ok);
+  confere("decisão desconhecida não passa", !conferirDecisao({ estado: "no_ar" }).ok);
+  const fila = ordenarCriativos([
+    { estado: "para_aprovar" as const, criadoEm: "2026-12-03T10:00:00Z", decididoEm: null },
+    { estado: "para_aprovar" as const, criadoEm: "2026-12-01T10:00:00Z", decididoEm: null },
+  ]);
+  confere("para aprovar: o mais antigo primeiro", fila[0].criadoEm.startsWith("2026-12-01"));
+  const decididos = ordenarCriativos([
+    { estado: "aprovado" as const, criadoEm: "2026-12-01T10:00:00Z", decididoEm: "2026-12-02T10:00:00Z" },
+    { estado: "aprovado" as const, criadoEm: "2026-12-01T09:00:00Z", decididoEm: "2026-12-03T10:00:00Z" },
+  ]);
+  confere("aprovados: a decisão mais recente primeiro", decididos[0].decididoEm!.startsWith("2026-12-03"));
+  confere("contagem por estado", contarCriativos([{ estado: "aprovado" }, { estado: "aprovado" }, { estado: "recusado" }]).aprovado === 2);
+  confere("duração legível", duracaoLegivel(28.4) === "28 s" && duracaoLegivel(65) === "1 min 05 s");
+  confere("nome para baixar sem acento", nomeParaBaixar("Segurança: loja física", { proporcao: "4x5", mime: "video/mp4", ordem: 1 }) === "jk-seguranca-loja-fisica-4x5.mp4");
+  confere("a tela está no setor Tráfego", SETORES.some((s) => s.id === "trafego" && s.itens.some((i) => i.href === "/admin/trafego/criativos" && i.area === "trafego")));
+  const paginaCriativos = readFileSync(new URL("../src/app/admin/(painel)/trafego/criativos/page.tsx", import.meta.url), "utf8");
+  confere("a página pede a área trafego", paginaCriativos.includes('requireArea("trafego")'));
+  const acoesCriativos = readFileSync(new URL("../src/app/admin/(painel)/trafego/criativos/actions.ts", import.meta.url), "utf8");
+  confere("aprovar e recusar pedem a diretoria", /export async function decidir[\s\S]*?ehAdmin\(perfil\.role\)/.test(acoesCriativos));
+}
 
 if (falhas) {
   console.log(`\n${falhas} falha(s).`);

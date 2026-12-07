@@ -94,3 +94,14 @@ export const RESOLVIDO: ReadonlySet<EstadoDoProduto> = new Set(["aprovada", "na_
 
 /** Ordem de quem pega a fila: primeiro o que foi recusado (alguém já começou), depois o que falta. */
 export const ESTADOS_DA_FILA: EstadoDoProduto[] = ["refazer", "falta"];
+
+/**
+ * Referência ruim (cartão 140): a foto da loja não deixa a IA ler a peça
+ * (pedras, friso, acabamento). Marcado e sem foto da peça de verdade, o
+ * produto fica fora da geração, para não gastar geração com peça inventada.
+ */
+export function esperandoFotoReal(p: { referenciaRuim?: boolean; referencias?: number }): boolean {
+  return Boolean(p.referenciaRuim) && !(p.referencias ?? 0);
+}
+
+export const ROTULO_REFERENCIA_RUIM = "Imagem de referência ruim";

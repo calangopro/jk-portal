@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { lerVendidos } from "./vendidos";
 import { precoVigente } from "@/lib/tray/preco";
 import type { PedidoDeFoto } from "./planilha-tray";
-import type { EstadoDaFoto, EstadoDoProduto, TipoDeFoto } from "./estados";
+import { esperandoFotoReal, type EstadoDaFoto, type EstadoDoProduto, type TipoDeFoto } from "./estados";
 
 /**
  * O núcleo das fotos novas do catálogo.
@@ -53,6 +53,11 @@ export type ItemDoCatalogo = {
   estado: EstadoDoProduto;
   nota: string | null;
   reservadoAte: string | null;
+  /** A foto da loja é ruim demais para a IA ler a peça (cartão 140). */
+  referenciaRuim?: boolean;
+  referenciaNota?: string | null;
+  /** Quantas fotos da peça de verdade a equipe mandou. */
+  referencias?: number;
 };
 
 export type FotoDoProduto = {
@@ -127,10 +132,16 @@ type LinhaDaLista = {
   inicio: string | null;
   fim: string | null;
   categoria: { id: string; name: string } | { id: string; name: string }[] | null;
-  fila:
-    | { status: EstadoDoProduto; nota: string | null; reservado_ate: string | null }
-    | { status: EstadoDoProduto; nota: string | null; reservado_ate: string | null }[]
-    | null;
+  fila: LinhaDaFila | LinhaDaFila[] | null;
+  refs: { count: number }[] | null;
+};
+
+type LinhaDaFila = {
+  status: EstadoDoProduto;
+  nota: string | null;
+  reservado_ate: string | null;
+  referencia_ruim: boolean | null;
+  referencia_nota: string | null;
 };
 
 /** O catálogo ativo inteiro, já com preço do dia e estado de foto. */
@@ -142,7 +153,8 @@ export async function listarCatalogo(db: SupabaseClient): Promise<ItemDoCatalogo
         "id, tray_id, name, url, status, price, promotional_price, main_image_url, " +
           "vendidos:raw->>quantity_sold, modelo:raw->>model, inicio:raw->>start_promotion, fim:raw->>end_promotion, " +
           "categoria:categories!products_category_id_fkey(id, name), " +
-          "fila:produto_foto_fila(status, nota, reservado_ate)",
+          "fila:produto_foto_fila(status, nota, reservado_ate, referencia_ruim, referencia_nota), " +
+          "refs:produto_referencias(count)",
       )
       .eq("is_active", true)
       .order("id")
@@ -186,6 +198,9 @@ export async function listarCatalogo(db: SupabaseClient): Promise<ItemDoCatalogo
       estado: fila?.status ?? "falta",
       nota: fila?.nota ?? null,
       reservadoAte: fila?.reservado_ate && new Date(fila.reservado_ate) > new Date() ? fila.reservado_ate : null,
+      referenciaRuim: Boolean(fila?.referencia_ruim),
+      referenciaNota: fila?.referencia_ruim ? (fila.referencia_nota ?? null) : null,
+      referencias: p.refs?.[0]?.count ?? 0,
     };
   });
 }
@@ -204,6 +219,8 @@ export async function proximosDaFila(
   const elegiveis = todos
     .filter((p) => opcoes.estados.includes(p.estado))
     .filter((p) => !p.reservadoAte)
+    // Foto da loja ruim e nenhuma foto real ainda: gerar agora seria inventar a peça.
+    .filter((p) => !esperandoFotoReal(p))
     .filter((p) => !opcoes.soDisponiveis || p.disponivel)
     .filter((p) => !opcoes.categoriaId || p.categoriaId === opcoes.categoriaId)
     .sort((a, b) => peso(a.estado) - peso(b.estado) || b.vendidos - a.vendidos);
