@@ -77,9 +77,13 @@ for (const p of escolhidos) {
   const url = `${BASE}/ajuda-demo/${p.demo}?nivel=${p.nivel ?? "vendas"}${p.consulta ? `&${p.consulta}` : ""}`;
   // AJUDA_ESPERA=load: espera a página carregar e mais 2,5 s, para servidor de desenvolvimento lento em que a rede não fica quieta a tempo.
   const soCarregar = process.env.AJUDA_ESPERA === "load";
-  const r = await page.goto(url, { waitUntil: soCarregar ? "load" : "networkidle", timeout: soCarregar ? 90000 : 30000 });
+  const r = await page.goto(url, { waitUntil: "load", timeout: soCarregar ? 90000 : 30000 });
   if (soCarregar) await page.waitForTimeout(2500);
   if (!r || !r.ok()) throw new Error(`${url} respondeu ${r?.status()}. O servidor está ligado e é de desenvolvimento?`);
+  // A rede pode nunca ficar parada: o pedido de `/api/painel/push` (avisos) fica
+  // aberto no Chromium sem tela, e esperar por "networkidle" no `goto` estourava
+  // os 30 s. Espera a rede sossegar por até 5 s e segue de qualquer jeito.
+  await page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => {});
   // Sem o indicador do Next, que não faz parte da tela.
   await page.addStyleTag({ content: "nextjs-portal, [data-nextjs-toast] { display: none !important }" });
   await page.waitForTimeout(500);
