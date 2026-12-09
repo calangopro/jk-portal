@@ -7,6 +7,7 @@ import { MapPin, Navigation, MessageCircle, Clock } from "lucide-react";
 import { linkDoMaps, linkDoWaze, linkDoWhatsapp } from "@/lib/data/rotas";
 import { grade } from "@/components/ui/grade";
 import type { Location } from "@/lib/content/types";
+import { enquadramento } from "./enquadramento";
 
 /**
  * Índice de lojas em grade contínua, com filtro por cidade.
@@ -118,6 +119,7 @@ export function ListaDeLojas({ lojas }: { lojas: Location[] }) {
       <ul className={`mt-5 grid gap-6 ${grade(visiveis.length, 3)}`}>
         {visiveis.map((l, i) => {
           const capa = l.fotos?.[0];
+          const quadro = capa ? enquadramento(capa) : null;
           const horario = resumoDoHorario(l);
           const whats = linkDoWhatsapp(l);
           const acao =
@@ -126,7 +128,12 @@ export function ListaDeLojas({ lojas }: { lojas: Location[] }) {
             <li key={l.id} className="rise" style={{ animationDelay: `${i * 70}ms` }}>
               <article className="glass-card flex h-full flex-col overflow-hidden rounded-lg">
                 <Link href={`/lojas/${l.slug}`} className="group block">
-                  <div className="relative aspect-[3/2] overflow-hidden bg-media">
+                  {/* O quadro tem a forma da foto (ver `enquadramento`): com 3:2
+                      fixo, fachada em pé perdia o letreiro. Sem foto, 3:2. */}
+                  <div
+                    className="relative aspect-[3/2] overflow-hidden bg-media"
+                    style={quadro ? { aspectRatio: quadro.proporcao } : undefined}
+                  >
                     {capa ? (
                       <Image
                         src={capa.url}
@@ -134,6 +141,7 @@ export function ListaDeLojas({ lojas }: { lojas: Location[] }) {
                         fill
                         sizes="(min-width: 1024px) 360px, (min-width: 640px) 50vw, 100vw"
                         className="object-cover transition-transform duration-[600ms] ease-[cubic-bezier(0.2,0.75,0.25,1)] group-hover:scale-[1.04]"
+                        style={quadro?.posicao ? { objectPosition: quadro.posicao } : undefined}
                       />
                     ) : (
                       // Sem foto ainda: em vez de um retângulo cinza, um cartão
