@@ -92,16 +92,16 @@ export function GaleriaLoja({
           indice={0}
           aoAbrir={setAberta}
           nomeDaLoja={nomeDaLoja}
-          // No celular a capa tem a forma da foto. No computador ela acompanha a
-          // altura da coluna ao lado ou, sozinha, ganha a largura toda numa
-          // altura fixa. Em qualquer caso a foto entra INTEIRA (ver BotaoFoto).
+          // No celular a capa tem a forma da foto (entre 4:5 e 16:9). No
+          // computador ela acompanha a altura da coluna ao lado ou, sozinha,
+          // fica numa altura fixa. A foto vai presa pelo topo (ver BotaoFoto).
           className={
             resto.length > 0
               ? "aspect-[var(--proporcao)] sm:aspect-auto sm:h-full sm:min-h-72"
-              : "aspect-[var(--proporcao)] sm:col-span-2 sm:aspect-auto sm:h-[32rem]"
+              : "aspect-[var(--proporcao)] sm:aspect-auto sm:h-[28rem]"
           }
           proporcao={enquadramento(capa).proporcao}
-          sizes={resto.length > 0 ? "(min-width: 640px) 720px, 100vw" : "(min-width: 640px) 1100px, 100vw"}
+          sizes="(min-width: 640px) 720px, 100vw"
           prioridade
         />
 
@@ -208,18 +208,9 @@ function BotaoFoto({
       className={`group relative block overflow-hidden rounded-lg bg-media ${className}`}
       style={proporcao ? ({ "--proporcao": proporcao } as CSSProperties) : undefined}
     >
-      {/* A foto entra INTEIRA (contain): a fachada é o que a pessoa veio ver,
-          e com cover o quadro do computador cortava a loja numa faixa. O
-          que sobra do quadro é a mesma foto, pequena e desfocada, para não
-          virar tarja vazia. Essa cópia é decoração e pede a menor versão. */}
-      <Image
-        src={foto.url}
-        alt=""
-        aria-hidden
-        fill
-        sizes="64px"
-        className="scale-110 object-cover opacity-60 blur-xl"
-      />
+      {/* Quadro de tamanho fixo, com a foto presa pelo TOPO: o letreiro da
+          fachada fica sempre à vista, e o que sobra embaixo (piso) é o que
+          sai do quadro. A foto inteira aparece ao clicar, no visor. */}
       <Image
         src={foto.url}
         alt={foto.alt}
@@ -228,7 +219,7 @@ function BotaoFoto({
         priority={prioridade}
         placeholder={foto.placeholder ? "blur" : "empty"}
         blurDataURL={foto.placeholder ?? undefined}
-        className="object-contain transition-transform duration-[600ms] ease-[cubic-bezier(0.2,0.75,0.25,1)] group-hover:scale-[1.04]"
+        className="object-cover object-top transition-transform duration-[600ms] ease-[cubic-bezier(0.2,0.75,0.25,1)] group-hover:scale-[1.04]"
       />
       {restantes > 0 ? (
         <span className="absolute inset-0 flex items-center justify-center bg-ink/55 font-display text-titulo-secao text-white">
