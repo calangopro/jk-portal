@@ -28,6 +28,7 @@ import { conferirDecisao, estadoDaRevisao, lerNotas, rotuloDaNota, versaoDoPost 
 import { limiteEmPalavras, operacaoLiberada, podeUsarConector, USAM_EM_PARTE } from "../src/lib/conector/quem-usa.ts";
 import { dataDoPost, emPartes, mimeDaMidia, montarPacote, nomeDoArquivo, rotuloDoSalvar, slugDoPost } from "../src/lib/redes/baixar.ts";
 import { ehEquipeDeConteudo, FORA_DO_CONTEUDO, NIVEIS, ROLE_LABEL } from "../src/lib/auth/acessos.ts";
+import { acharPost, ehTurbinado, montarTurbinados, normalizar as normalizarTurbinado, textoDoTurbinado, type LinhaDoTurbinado } from "../src/lib/redes/turbinados.ts";
 
 let falhas = 0;
 function confere(nome: string, ok: boolean, detalhe = "") {
@@ -488,6 +489,55 @@ console.log("\nRevisão do post: aprovar ou recusar com nota no card");
   confere("só sai mídia do nosso armazenamento", /ehEnderecoNosso/.test(dados));
   confere("o texto do botão não tem travessão", !temTravessao(readFileSync("src/components/redes/BaixarPost.tsx", "utf8")));
 }
+
+console.log("\nTurbinados (cartão 144)");
+{
+  confere("reconhece o nome que o Business Suite dá", ehTurbinado("Post do Instagram: Em qual mão vai a aliança? 💍...") && ehTurbinado("Reel do Instagram turbinado") && !ehTurbinado("[Natal] Cadastro | Grupo de ofertas"));
+  confere("o texto sai sem prefixo e sem reticências", textoDoTurbinado("Post do Instagram: Eu sempre vou escolher você....") === "Eu sempre vou escolher você.");
+  confere("a comparação ignora acento e emoji", normalizarTurbinado("Em qual mão vai a aliança? 💍") === "em qual mao vai a alianca");
+  const posts = [
+    { id: "a", rede: "instagram", legenda: "Eu sempre vou escolher você. 🤍💍 Em todas as fases", link: "https://x/a", miniatura_url: null, publicado_em: "2026-09-17T15:00:00Z" },
+    { id: "b", rede: "instagram", legenda: "Eu sempre vou escolher você. De novo", link: "https://x/b", miniatura_url: null, publicado_em: "2026-12-20T15:00:00Z" },
+    { id: "c", rede: "facebook", legenda: "Eu sempre vou escolher você.", link: "https://x/c", miniatura_url: null, publicado_em: "2026-09-17T15:00:00Z" },
+  ];
+  confere("acha o post da mesma rede publicado antes do turbinado", acharPost("Eu sempre vou escolher você.", "instagram", "2026-12-09", posts)?.id === "a");
+  confere("texto curto demais não casa com nada", acharPost("Eu", "instagram", "2026-12-09", posts) === null);
+
+  const l = (dia: string, id: string, nome: string, gasto: number, cliques: number, ativo: boolean | null = true): LinhaDoTurbinado => ({ dia, item_id: id, nome, ativo, gasto, impressoes: 100, cliques });
+  const linhas: LinhaDoTurbinado[] = [];
+  for (let d = 9; d <= 16; d++) {
+    const dia = `2026-12-${String(d).padStart(2, "0")}`;
+    linhas.push(l(dia, "1", "Post do Instagram: Eu sempre vou escolher você....", 8.7, 10));
+    linhas.push(l(dia, "2", "Post do Instagram: Em qual mão vai a aliança?...", 8.7, 10));
+    linhas.push(l(dia, "3", "Reel do Instagram: Caro demais...", 8.7, 2));
+  }
+  linhas.push(l("2026-12-09", "9", "[Natal] Cadastro | Grupo", 50, 40));
+  const seguidores = [
+    { dia: "2026-12-01", seguidores: 1000 }, { dia: "2026-12-08", seguidores: 1070 }, { dia: "2026-12-16", seguidores: 1230 },
+  ];
+  const r = montarTurbinados({ linhas, posts, seguidores, hoje: "2026-12-16", imposto: 0.138 });
+  confere("só entra campanha de turbinado", r.turbinados.length === 3 && !r.turbinados.some((t) => t.id === "9"));
+  const caro = r.turbinados.find((t) => t.id === "3");
+  const bom = r.turbinados.find((t) => t.id === "1");
+  confere("o gasto leva o imposto da fatura", bom?.gastoComImposto === Math.round(8.7 * 8 * 1.138 * 100) / 100, String(bom?.gastoComImposto));
+  confere("a visita ao perfil é o clique, e o custo leva o imposto", bom?.visitas === 80 && bom?.custoPorVisita === Math.round((bom.gastoComImposto / 80) * 100) / 100);
+  confere("o caro ganha Pausar? com o motivo, e o bom não", caro?.sugestao === "pausar" && /média dos outros/.test(caro?.motivo ?? "") && bom?.sugestao === null);
+  const novo = montarTurbinados({ linhas: linhas.filter((x) => x.dia <= "2026-12-12"), posts, seguidores, hoje: "2026-12-12", imposto: 0.138 });
+  confere("antes de 7 dias ninguém é julgado", novo.turbinados.every((t) => t.sugestao === null));
+  const parado = montarTurbinados({ linhas: linhas.map((x) => (x.item_id === "3" ? { ...x, ativo: false } : x)), posts, seguidores, hoje: "2026-12-16", imposto: 0.138 });
+  confere("turbinado pausado não ganha sugestão e vai para o fim", parado.turbinados.find((t) => t.id === "3")?.sugestao === null && parado.turbinados.at(-1)?.id === "3");
+  confere("o gasto do mês soma só os turbinados, com imposto", r.mes.gastoComImposto === Math.round(8.7 * 24 * 1.138 * 100) / 100, String(r.mes.gastoComImposto));
+  const ritmo = Math.round(8.7 * 3 * 1.138 * 100) / 100;
+  confere("o ritmo é o dos dias fechados, e a projeção troca hoje pelo dia cheio", r.mes.ritmoPorDia === ritmo && r.mes.projecao === Math.round((Math.round(8.7 * 21 * 1.138 * 100) / 100 + ritmo * 16) * 100) / 100, `${r.mes.ritmoPorDia} ${r.mes.projecao}`);
+  confere("seguidores por dia antes e depois do primeiro turbinado", r.seguidores.desde === "2026-12-09" && r.seguidores.antesPorDia === 10 && r.seguidores.desdePorDia === 20 && r.seguidores.ganhoDesde === 160, JSON.stringify(r.seguidores));
+  const cedo = montarTurbinados({ linhas: linhas.filter((x) => x.dia <= "2026-12-10"), posts, seguidores: [...seguidores.slice(0, 2), { dia: "2026-12-10", seguidores: 1075 }], hoje: "2026-12-10", imposto: 0.138 });
+  confere("com menos de 3 dias, o ganho por dia ainda não compara, mas o ganho aparece", cedo.seguidores.desdePorDia === null && cedo.seguidores.ganhoDesde === 5, JSON.stringify(cedo.seguidores));
+  const semLeitura = montarTurbinados({ linhas, posts, seguidores: [], hoje: "2026-12-16", imposto: 0.138 });
+  confere("sem leitura de seguidores, o número fica nulo e não zero", semLeitura.seguidores.antesPorDia === null && semLeitura.seguidores.desdePorDia === null);
+  confere("o post certo fica ligado ao turbinado", bom?.post?.id === "a");
+  confere("os textos da conta não têm travessão", !temTravessao(readFileSync("src/lib/redes/turbinados.ts", "utf8")));
+}
+
 
 if (falhas > 0) {
   console.error(`\n${falhas} ${falhas === 1 ? "conferência falhou" : "conferências falharam"}.`);

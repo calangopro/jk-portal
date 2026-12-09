@@ -7,7 +7,7 @@ import {
   Activity, Banknote, CircleHelp, BellRing, BookCheck, Bot, Cable, CalendarDays, Contact, Crosshair, FileText, Filter, Flame, Globe, Hammer, HandCoins,
   Handshake, HeartPulse, Kanban, History, ImageIcon, LayoutDashboard, LayoutTemplate, LibraryBig, LifeBuoy, Lightbulb, ListChecks, MapPin, MessageCircle,
   MessageSquareText, MessagesSquare, Milestone, Package, PackageSearch, Palette, PenLine, Percent, Plug, QrCode, RotateCcw, Route, Send, Settings,
-  Share2, ShoppingBag, Layers, Funnel as FunnelIcon, Waypoints, Smartphone, Sparkles, Star, Store, Table2, Tags, TrendingUp, Trophy, Users, UsersRound, Wallet, Workflow,
+  Share2, ShoppingBag, Rocket, Layers, Funnel as FunnelIcon, Waypoints, Smartphone, Sparkles, Star, Store, Table2, Tags, TrendingUp, Trophy, Users, UsersRound, Wallet, Workflow,
 } from "lucide-react";
 import type { Area } from "@/lib/auth/acessos";
 
@@ -146,6 +146,7 @@ export const SETORES: Setor[] = [
       { href: "/admin/redes/calendario", area: "redes", label: "Calendário", Icone: CalendarDays, desc: "O que sai e o que saiu, dia a dia" },
       { href: "/admin/redes/publicar", area: "redes", label: "Posts e stories", curto: "Posts", Icone: Send, desc: "Criar, agendar e acompanhar o que sai" },
       { href: "/admin/redes/conteudos", area: "redes", label: "Em alta", Icone: Flame, desc: "O que mais viralizou, post a post" },
+      { href: "/admin/redes/turbinados", area: "redes", label: "Turbinados", Icone: Rocket, desc: "Posts turbinados: gasto, visitas ao perfil e seguidores" },
       { href: "/admin/redes/ideias", area: "redes", label: "Ideias", Icone: Lightbulb, desc: "O que postar: guardado, sugerido e planejado" },
       { href: "/admin/redes/comentarios", area: "redes", label: "Comentários", Icone: MessageSquareText, desc: "O que comentaram, e a resposta da JK" },
       { href: "/admin/redes/automacoes", area: "redes", label: "Automações", Icone: Workflow, desc: "Resposta pronta a comentário, por palavra" },
