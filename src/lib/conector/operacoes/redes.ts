@@ -6,6 +6,8 @@ import { listarAutomacoes } from "@/lib/redes/automacoes";
 import { contarComentarios, listarComentarios, marcarComentario, responderComentario } from "@/lib/redes/comentarios";
 import { listarContas } from "@/lib/redes/contas";
 import { lerConteudos } from "@/lib/redes/conteudos-dados";
+import { lerTurbinados } from "@/lib/redes/turbinados-dados";
+import { CUSTO_ACIMA, DIAS_PARA_JULGAR } from "@/lib/redes/turbinados";
 import { CRITERIOS, ordenarConteudos, type Criterio } from "@/lib/redes/conteudos";
 import { criarIdeia, fontesDeIdeia, listarIdeias } from "@/lib/redes/ideias";
 import { processarFila } from "@/lib/redes/fila";
@@ -133,6 +135,30 @@ export const OPERACOES_REDES = [
           taxa: c.taxa === null ? null : Math.round(c.taxa * 10) / 10, fator: c.fator === null ? null : Math.round(c.fator * 10) / 10, acima_do_normal: c.acima, link: c.link,
         })),
         painel: painel(ctx, "/redes/conteudos"),
+      };
+    },
+  }),
+  operacao({
+    nome: "redes.turbinados",
+    resumo: "Os posts turbinados pelo Business Suite (campanhas \"Post do Instagram: ...\"): gasto com o imposto da fatura do Meta, visitas ao perfil, custo por visita, o gasto do mês contra o teto de R$ 1.500 e os seguidores por dia antes e depois.",
+    detalhe: "Só lê. A visita ao perfil é o clique que o Meta conta no turbinado de \"visitas ao perfil\". `sugestao: pausar` sai depois de 7 dias quando a visita custa 1,5 vez a média dos outros, ou mais: é sugestão, pausar é no Business Suite. Seguidores por dia não prova que foi o turbinado.",
+    entrada: z.object({}),
+    retorno: "{ mes: { mes, gasto_com_imposto, teto, ritmo_por_dia, projecao }, custo_medio_por_visita, seguidores: { desde, antes_por_dia, desde_por_dia, ganho_desde }, turbinados: Array<{ id, texto, ativo, inicio, dias, gasto_com_imposto, visitas, custo_por_visita, impressoes, sugestao, motivo, post_link }>, regras, painel }",
+    risco: "leitura",
+    async executar(_a, ctx) {
+      await exigirArea(ctx);
+      const r = await lerTurbinados(ctx.db);
+      if (!r) return falhar("Não deu para ler os turbinados agora.");
+      return {
+        mes: { mes: r.mes.mes, gasto_com_imposto: r.mes.gastoComImposto, teto: r.mes.teto, ritmo_por_dia: r.mes.ritmoPorDia, projecao: r.mes.projecao, dias_restantes: r.mes.diasRestantes },
+        custo_medio_por_visita: r.custoMedioPorVisita,
+        seguidores: { desde: r.seguidores.desde, antes_por_dia: r.seguidores.antesPorDia, desde_por_dia: r.seguidores.desdePorDia, ganho_desde: r.seguidores.ganhoDesde },
+        turbinados: r.turbinados.map((t) => ({
+          id: t.id, texto: t.texto, ativo: t.ativo, inicio: t.inicio, dias: t.dias, gasto_com_imposto: t.gastoComImposto, visitas: t.visitas,
+          custo_por_visita: t.custoPorVisita, impressoes: t.impressoes, sugestao: t.sugestao, motivo: t.motivo, post_link: t.post?.link ?? null,
+        })),
+        regras: `Teto do mês com imposto (premissa). Julga depois de ${DIAS_PARA_JULGAR} dias; caro é ${CUSTO_ACIMA} vez a média dos outros.`,
+        painel: painel(ctx, "/redes/turbinados"),
       };
     },
   }),
