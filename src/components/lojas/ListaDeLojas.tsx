@@ -5,8 +5,8 @@ import Link from "next/link";
 import Image from "next/image";
 import { MapPin, Navigation, MessageCircle, Clock } from "lucide-react";
 import { linkDoMaps, linkDoWaze, linkDoWhatsapp } from "@/lib/data/rotas";
-import { grade } from "@/components/ui/grade";
 import type { Location } from "@/lib/content/types";
+import { enquadramento } from "./enquadramento";
 
 /**
  * Índice de lojas em grade contínua, com filtro por cidade.
@@ -27,6 +27,17 @@ import type { Location } from "@/lib/content/types";
  */
 
 const TODAS = "todas";
+
+/**
+ * Quantas colunas o masonry tem, pela mesma régua de `grade` (ui/grade.ts):
+ * lista curta não desenha coluna vazia, e um cartão só não estica pela tela.
+ * As classes vão por extenso para o Tailwind achar.
+ */
+function colunas(itens: number): string {
+  if (itens <= 1) return "max-w-[27rem]";
+  if (itens === 2) return "max-w-[54rem] sm:columns-2";
+  return "sm:columns-2 lg:columns-3";
+}
 
 function resumoDoHorario(l: Location): string | null {
   if (!l.openingHours?.length) return null;
@@ -115,18 +126,28 @@ export function ListaDeLojas({ lojas }: { lojas: Location[] }) {
       {/* A grade acompanha o que sobrou do filtro. Cidade com uma loja só
           desenharia duas colunas vazias ao lado, que é exatamente o buraco que
           esta página tinha antes, de volta pela porta do filtro. */}
-      <ul className={`mt-5 grid gap-6 ${grade(visiveis.length, 3)}`}>
+      {/* Masonry em colunas de CSS: cada foto tem a altura da própria forma
+          (ver `enquadramento`), e numa grade de fileiras isso desalinhava o
+          nome das lojas de um cartão para o outro. Em colunas, cada cartão
+          encosta no de cima e nada fica desalinhado nem vazio. */}
+      <ul className={`mt-5 gap-6 ${colunas(visiveis.length)}`}>
         {visiveis.map((l, i) => {
           const capa = l.fotos?.[0];
+          const quadro = capa ? enquadramento(capa) : null;
           const horario = resumoDoHorario(l);
           const whats = linkDoWhatsapp(l);
           const acao =
             "inline-flex min-h-9 items-center gap-1.5 rounded-full border border-ink/15 px-3 text-nota font-semibold text-ink transition-colors hover:border-brand hover:text-brand-nav";
           return (
-            <li key={l.id} className="rise" style={{ animationDelay: `${i * 70}ms` }}>
-              <article className="glass-card flex h-full flex-col overflow-hidden rounded-lg">
+            <li key={l.id} className="rise mb-6 break-inside-avoid" style={{ animationDelay: `${i * 70}ms` }}>
+              <article className="glass-card flex flex-col overflow-hidden rounded-lg">
                 <Link href={`/lojas/${l.slug}`} className="group block">
-                  <div className="relative aspect-[3/2] overflow-hidden bg-media">
+                  {/* O quadro tem a forma da foto (ver `enquadramento`): com 3:2
+                      fixo, fachada em pé perdia o letreiro. Sem foto, 3:2. */}
+                  <div
+                    className="relative aspect-[3/2] overflow-hidden bg-media"
+                    style={quadro ? { aspectRatio: quadro.proporcao } : undefined}
+                  >
                     {capa ? (
                       <Image
                         src={capa.url}
@@ -134,6 +155,7 @@ export function ListaDeLojas({ lojas }: { lojas: Location[] }) {
                         fill
                         sizes="(min-width: 1024px) 360px, (min-width: 640px) 50vw, 100vw"
                         className="object-cover transition-transform duration-[600ms] ease-[cubic-bezier(0.2,0.75,0.25,1)] group-hover:scale-[1.04]"
+                        style={quadro?.posicao ? { objectPosition: quadro.posicao } : undefined}
                       />
                     ) : (
                       // Sem foto ainda: em vez de um retângulo cinza, um cartão

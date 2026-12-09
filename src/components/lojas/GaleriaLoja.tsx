@@ -1,9 +1,10 @@
 "use client";
 
 import Image from "next/image";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
 import { X, ChevronLeft, ChevronRight, Camera } from "lucide-react";
 import type { Imagem } from "@/lib/content/types";
+import { enquadramento } from "./enquadramento";
 
 /**
  * Galeria de fotos da unidade.
@@ -91,7 +92,10 @@ export function GaleriaLoja({
           indice={0}
           aoAbrir={setAberta}
           nomeDaLoja={nomeDaLoja}
-          className="aspect-[4/3] sm:aspect-auto sm:h-full sm:min-h-72"
+          // No celular a capa tem a forma da foto (fachada em pé não perde o
+          // letreiro); no computador ela acompanha a altura da coluna ao lado.
+          className="aspect-[var(--proporcao)] sm:aspect-auto sm:h-full sm:min-h-72"
+          proporcao={enquadramento(capa).proporcao}
           sizes="(min-width: 640px) 520px, 100vw"
           prioridade
         />
@@ -179,6 +183,7 @@ function BotaoFoto({
   sizes,
   prioridade = false,
   restantes = 0,
+  proporcao,
 }: {
   foto: Imagem;
   indice: number;
@@ -188,6 +193,7 @@ function BotaoFoto({
   sizes: string;
   prioridade?: boolean;
   restantes?: number;
+  proporcao?: number;
 }) {
   return (
     <button
@@ -195,6 +201,7 @@ function BotaoFoto({
       onClick={() => aoAbrir(indice)}
       aria-label={`Abrir foto ${indice + 1} da loja ${nomeDaLoja}`}
       className={`group relative block overflow-hidden rounded-lg bg-media ${className}`}
+      style={proporcao ? ({ "--proporcao": proporcao } as CSSProperties) : undefined}
     >
       <Image
         src={foto.url}
