@@ -92,11 +92,16 @@ export function GaleriaLoja({
           indice={0}
           aoAbrir={setAberta}
           nomeDaLoja={nomeDaLoja}
-          // No celular a capa tem a forma da foto (fachada em pé não perde o
-          // letreiro); no computador ela acompanha a altura da coluna ao lado.
-          className="aspect-[var(--proporcao)] sm:aspect-auto sm:h-full sm:min-h-72"
+          // No celular a capa tem a forma da foto. No computador ela acompanha a
+          // altura da coluna ao lado ou, sozinha, ganha a largura toda numa
+          // altura fixa. Em qualquer caso a foto entra INTEIRA (ver BotaoFoto).
+          className={
+            resto.length > 0
+              ? "aspect-[var(--proporcao)] sm:aspect-auto sm:h-full sm:min-h-72"
+              : "aspect-[var(--proporcao)] sm:col-span-2 sm:aspect-auto sm:h-[32rem]"
+          }
           proporcao={enquadramento(capa).proporcao}
-          sizes="(min-width: 640px) 520px, 100vw"
+          sizes={resto.length > 0 ? "(min-width: 640px) 720px, 100vw" : "(min-width: 640px) 1100px, 100vw"}
           prioridade
         />
 
@@ -203,6 +208,18 @@ function BotaoFoto({
       className={`group relative block overflow-hidden rounded-lg bg-media ${className}`}
       style={proporcao ? ({ "--proporcao": proporcao } as CSSProperties) : undefined}
     >
+      {/* A foto entra INTEIRA (contain): a fachada é o que a pessoa veio ver,
+          e com cover o quadro do computador cortava a loja numa faixa. O
+          que sobra do quadro é a mesma foto, pequena e desfocada, para não
+          virar tarja vazia. Essa cópia é decoração e pede a menor versão. */}
+      <Image
+        src={foto.url}
+        alt=""
+        aria-hidden
+        fill
+        sizes="64px"
+        className="scale-110 object-cover opacity-60 blur-xl"
+      />
       <Image
         src={foto.url}
         alt={foto.alt}
@@ -211,14 +228,7 @@ function BotaoFoto({
         priority={prioridade}
         placeholder={foto.placeholder ? "blur" : "empty"}
         blurDataURL={foto.placeholder ?? undefined}
-        className="object-cover transition-transform duration-[600ms] ease-[cubic-bezier(0.2,0.75,0.25,1)] group-hover:scale-[1.04]"
-        style={
-          foto.focalX != null || foto.focalY != null
-            ? {
-                objectPosition: `${(foto.focalX ?? 0.5) * 100}% ${(foto.focalY ?? 0.5) * 100}%`,
-              }
-            : undefined
-        }
+        className="object-contain transition-transform duration-[600ms] ease-[cubic-bezier(0.2,0.75,0.25,1)] group-hover:scale-[1.04]"
       />
       {restantes > 0 ? (
         <span className="absolute inset-0 flex items-center justify-center bg-ink/55 font-display text-titulo-secao text-white">
