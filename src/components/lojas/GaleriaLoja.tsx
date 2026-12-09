@@ -92,11 +92,16 @@ export function GaleriaLoja({
           indice={0}
           aoAbrir={setAberta}
           nomeDaLoja={nomeDaLoja}
-          // No celular a capa tem a forma da foto (fachada em pé não perde o
-          // letreiro); no computador ela acompanha a altura da coluna ao lado.
-          className="aspect-[var(--proporcao)] sm:aspect-auto sm:h-full sm:min-h-72"
+          // No celular a capa tem a forma da foto (entre 4:5 e 16:9). No
+          // computador ela acompanha a altura da coluna ao lado ou, sozinha,
+          // fica numa altura fixa. A foto vai presa pelo topo (ver BotaoFoto).
+          className={
+            resto.length > 0
+              ? "aspect-[var(--proporcao)] sm:aspect-auto sm:h-full sm:min-h-72"
+              : "aspect-[var(--proporcao)] sm:aspect-auto sm:h-[28rem]"
+          }
           proporcao={enquadramento(capa).proporcao}
-          sizes="(min-width: 640px) 520px, 100vw"
+          sizes="(min-width: 640px) 720px, 100vw"
           prioridade
         />
 
@@ -203,6 +208,9 @@ function BotaoFoto({
       className={`group relative block overflow-hidden rounded-lg bg-media ${className}`}
       style={proporcao ? ({ "--proporcao": proporcao } as CSSProperties) : undefined}
     >
+      {/* Quadro de tamanho fixo, com a foto presa pelo TOPO: o letreiro da
+          fachada fica sempre à vista, e o que sobra embaixo (piso) é o que
+          sai do quadro. A foto inteira aparece ao clicar, no visor. */}
       <Image
         src={foto.url}
         alt={foto.alt}
@@ -211,14 +219,7 @@ function BotaoFoto({
         priority={prioridade}
         placeholder={foto.placeholder ? "blur" : "empty"}
         blurDataURL={foto.placeholder ?? undefined}
-        className="object-cover transition-transform duration-[600ms] ease-[cubic-bezier(0.2,0.75,0.25,1)] group-hover:scale-[1.04]"
-        style={
-          foto.focalX != null || foto.focalY != null
-            ? {
-                objectPosition: `${(foto.focalX ?? 0.5) * 100}% ${(foto.focalY ?? 0.5) * 100}%`,
-              }
-            : undefined
-        }
+        className="object-cover object-top transition-transform duration-[600ms] ease-[cubic-bezier(0.2,0.75,0.25,1)] group-hover:scale-[1.04]"
       />
       {restantes > 0 ? (
         <span className="absolute inset-0 flex items-center justify-center bg-ink/55 font-display text-titulo-secao text-white">
