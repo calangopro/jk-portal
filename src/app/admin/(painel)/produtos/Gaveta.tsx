@@ -131,6 +131,7 @@ export function Gaveta({
   const abaAtual: AbaDaGaveta = abas.includes(aba) ? aba : "fotos";
   const nasFotos = abaAtual === "fotos";
   const campoDaNota = useRef<HTMLTextAreaElement>(null);
+  const caixaDaDecisao = useRef<HTMLDivElement>(null);
   const arquivo = useRef<HTMLInputElement>(null);
 
   const carregar = useCallback(async () => {
@@ -166,7 +167,10 @@ export function Gaveta({
   const ativas = (fotos ?? []).filter((f) => f.status !== "substituida");
   const historico = (fotos ?? []).filter((f) => f.status === "substituida");
   const paraOlhar = ativas.find((f) => f.status === "aguardando") ?? null;
-  const destaque = paraOlhar ?? ativas.find((f) => f.status === "aprovada") ?? ativas[0] ?? null;
+  // Foto aprovada que a diretoria mandou refazer depois de aprovar (ainda não foi para a loja).
+  const aprovadaParaRefazer = recusando ? (ativas.find((f) => f.id === recusando && f.status === "aprovada") ?? null) : null;
+  const emDecisao = aprovadaParaRefazer ?? paraOlhar;
+  const destaque = emDecisao ?? ativas.find((f) => f.status === "aprovada") ?? ativas[0] ?? null;
 
   const aprovar = useCallback(
     (f: FotoDoProduto) =>
@@ -199,6 +203,17 @@ export function Gaveta({
       setAnexos([]);
       await depois();
     });
+
+  /** Abre o mesmo formulário da recusa para uma foto já aprovada. */
+  const pedirParaRefazer = (f: FotoDoProduto) => {
+    setNota("");
+    setAnexos([]);
+    setRecusando(f.id);
+    requestAnimationFrame(() => {
+      caixaDaDecisao.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      campoDaNota.current?.focus({ preventScroll: true });
+    });
+  };
 
   const marcarReferencia = (ruim: boolean) =>
     comecar(async () => {
@@ -467,12 +482,14 @@ export function Gaveta({
             </p>
           ) : null}
 
-          {paraOlhar && podeDecidir ? (
-            <div className="mt-4 rounded-[14px] border border-brand/40 bg-brand/[0.06] p-4">
+          {emDecisao && podeDecidir ? (
+            <div ref={caixaDaDecisao} className="mt-4 rounded-[14px] border border-brand/40 bg-brand/[0.06] p-4">
               <p className="text-sm text-ink">
-                A peça é a mesma? Confira pedra, largura, cor do metal e acabamento.
+                {aprovadaParaRefazer
+                  ? `Desfazer a aprovação da foto ${ROTULO_DO_TIPO[aprovadaParaRefazer.tipo]}: ela sai de aprovada e não vai para a loja. O que você escrever orienta a próxima foto.`
+                  : "A peça é a mesma? Confira pedra, largura, cor do metal e acabamento."}
               </p>
-              {recusando === paraOlhar.id ? (
+              {recusando === emDecisao.id ? (
                 <div className="mt-3">
                   <div className="flex flex-wrap gap-1.5">
                     {MOTIVOS.map((m) => (
@@ -539,7 +556,7 @@ export function Gaveta({
                     <button
                       type="button"
                       disabled={pendente || nota.trim().length < 3}
-                      onClick={() => recusar(paraOlhar)}
+                      onClick={() => recusar(emDecisao)}
                       className="rounded-full bg-wine px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
                     >
                       {pendente ? "Enviando…" : "Pedir para refazer"}
@@ -556,7 +573,7 @@ export function Gaveta({
                     </button>
                   </div>
                 </div>
-              ) : (
+              ) : paraOlhar ? (
                 <div className="mt-3 flex flex-wrap gap-2">
                   <button
                     type="button"
@@ -578,7 +595,7 @@ export function Gaveta({
                     Refazer <kbd className="text-xs text-wine/60">R</kbd>
                   </button>
                 </div>
-              )}
+              ) : null}
             </div>
           ) : null}
 
@@ -588,7 +605,14 @@ export function Gaveta({
               <p className="eyebrow">Fotos novas deste produto</p>
               <ul className="mt-3 space-y-3">
                 {ativas.map((f) => (
-                  <CartaoDaFoto key={f.id} f={f} destaque={f.id === destaque?.id} onAprovar={podeDecidir ? aprovar : null} pendente={pendente} />
+                  <CartaoDaFoto
+                    key={f.id}
+                    f={f}
+                    destaque={f.id === destaque?.id}
+                    onAprovar={podeDecidir ? aprovar : null}
+                    onRefazer={podeDecidir ? pedirParaRefazer : null}
+                    pendente={pendente}
+                  />
                 ))}
               </ul>
             </section>
@@ -845,11 +869,13 @@ function CartaoDaFoto({
   f,
   destaque,
   onAprovar,
+  onRefazer,
   pendente,
 }: {
   f: FotoDoProduto;
   destaque: boolean;
   onAprovar: ((f: FotoDoProduto) => void) | null;
+  onRefazer: ((f: FotoDoProduto) => void) | null;
   pendente: boolean;
 }) {
   const corDoStatus =
@@ -898,6 +924,17 @@ function CartaoDaFoto({
             className="mt-2 rounded-full border border-brand px-3 py-1 font-semibold text-brand-strong hover:bg-brand/10 disabled:opacity-60"
           >
             Aprovar esta
+          </button>
+        ) : null}
+        {/* Aprovou e viu depois que a peça não é a mesma: enquanto não foi para a loja, dá para voltar atrás. */}
+        {f.status === "aprovada" && onRefazer ? (
+          <button
+            type="button"
+            disabled={pendente}
+            onClick={() => onRefazer(f)}
+            className="mt-2 rounded-full border border-wine/40 px-3 py-1 font-semibold text-wine hover:bg-wine/5 disabled:opacity-60"
+          >
+            Desfazer aprovação e pedir para refazer
           </button>
         ) : null}
       </div>

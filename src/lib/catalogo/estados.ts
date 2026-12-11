@@ -96,6 +96,28 @@ export const RESOLVIDO: ReadonlySet<EstadoDoProduto> = new Set(["aprovada", "na_
 export const ESTADOS_DA_FILA: EstadoDoProduto[] = ["refazer", "falta"];
 
 /**
+ * Os tipos de foto que precisam ser refeitos (cartão 147): recusado, e sem
+ * outra foto do mesmo tipo esperando, aprovada ou na loja. O estado do produto
+ * é um só e "Aprovada" ganha de "Refazer" (gatilho da 0047), então um produto
+ * com a face aprovada e o uso recusado aparecia como Aprovada e o uso nunca
+ * voltava para a fila de geração. A fila passa a olhar foto por foto.
+ * A nota é a da recusa mais recente daquele tipo.
+ */
+export function tiposParaRefazer(
+  fotos: ReadonlyArray<{ tipo: TipoDeFoto; status: EstadoDaFoto; nota: string | null; revisadaEm: string | null }>,
+): Array<{ tipo: TipoDeFoto; nota: string | null }> {
+  const resolvido = new Set(fotos.filter((f) => f.status === "aguardando" || f.status === "aprovada" || f.status === "na_loja").map((f) => f.tipo));
+  return TIPOS_DE_FOTO.filter((t) => !resolvido.has(t))
+    .map((tipo) => {
+      const recusadas = fotos
+        .filter((f) => f.tipo === tipo && f.status === "recusada")
+        .sort((a, b) => (b.revisadaEm ?? "").localeCompare(a.revisadaEm ?? ""));
+      return recusadas.length ? { tipo, nota: recusadas[0].nota } : null;
+    })
+    .filter((x): x is { tipo: TipoDeFoto; nota: string | null } => x !== null);
+}
+
+/**
  * Referência ruim (cartão 140): a foto da loja não deixa a IA ler a peça
  * (pedras, friso, acabamento). Marcado e sem foto da peça de verdade, o
  * produto fica fora da geração, para não gastar geração com peça inventada.

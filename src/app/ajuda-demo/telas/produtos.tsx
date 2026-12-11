@@ -51,7 +51,15 @@ const exemplo: AcoesDeExemplo = {
     const marca = productId === "exemplo-8"
       ? { ruim: true, nota: "Não dá para contar as pedras", por: "Filipe", em: "2026-12-03T13:00:00Z" }
       : { ruim: false, nota: null, por: null, em: null };
-    return { ok: true as const, fotos: [], padrao: "", padraoDaCategoria: false, referencias: [], marca };
+    // Cartão 147: produto com fotos já aprovadas, para mostrar o "Desfazer aprovação".
+    const foto = (id: string, tipo: "produto" | "face" | "uso", status: "aprovada" | "recusada", nota: string | null = null) => ({
+      id, tipo, status, url: "/guias/logo.png", largura: 1024, altura: 1024, nota, comoFoiFeita: null, origem: "conector" as const,
+      enviadaPor: "Filipe", revisadaPor: "Daniel", criadaEm: "2026-12-04T19:45:00Z", revisadaEm: "2026-12-10T11:54:00Z", exportadaEm: null, naLojaEm: null,
+    });
+    const fotos = productId === "exemplo-5"
+      ? [foto("f1", "produto", "aprovada"), foto("f2", "face", "aprovada"), foto("f3", "uso", "recusada", "O modelo não condiz com o modelo real")]
+      : [];
+    return { ok: true as const, fotos, padrao: "", padraoDaCategoria: false, referencias: [], marca };
   },
   lerNaLoja: async () => {
     "use server";

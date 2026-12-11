@@ -34,7 +34,7 @@ import {
 import { NOME_DA_TAREFA, ORDEM_DAS_TAREFAS, ordemDaQualidade, tarefasDoProduto } from "../src/lib/catalogo/qualidade.ts";
 import { CAMPOS_CONFERIDOS, CAMPOS_CRITICOS, codificacaoDoXml, compararArquivos, lerArquivo, ondeDifere } from "../src/lib/catalogo/conferencia.ts";
 import { precoVigente } from "../src/lib/tray/preco.ts";
-import { BASES_DE_FOTO, baseDeUso } from "../src/lib/catalogo/estados.ts";
+import { BASES_DE_FOTO, baseDeUso, tiposParaRefazer } from "../src/lib/catalogo/estados.ts";
 
 let falhas = 0;
 function confere(nome: string, ok: boolean, detalhe = "") {
@@ -462,6 +462,23 @@ console.log("\nAs rotas");
   confere("a rotina aparece na Saúde", /id: "catalogo-detalhes"/.test(saude));
   const textos = [meta, google, servir, rotina, readFileSync("src/lib/catalogo/arquivo.ts", "utf8"), readFileSync("src/lib/catalogo/detalhes.ts", "utf8")];
   confere("nenhum travessão nos arquivos do catálogo", textos.every((t) => !/[\u2013\u2014]/.test(t)));
+}
+
+// ---------------------------------------------------------------------------
+// Cartão 147: a fila de fotos olha cada tipo, e não só o estado do produto.
+console.log("\nFotos para refazer, tipo por tipo");
+{
+  const f = (tipo: "produto" | "face" | "uso", status: "aguardando" | "aprovada" | "recusada" | "na_loja" | "substituida", nota: string | null = null, revisadaEm: string | null = null) =>
+    ({ tipo, status, nota, revisadaEm });
+  const r1 = tiposParaRefazer([f("produto", "aprovada"), f("face", "aprovada"), f("uso", "recusada", "mão errada", "2026-12-10T12:00:00Z")]);
+  confere("face e produto aprovados, uso recusado: refaz só o uso", JSON.stringify(r1) === JSON.stringify([{ tipo: "uso", nota: "mão errada" }]), JSON.stringify(r1));
+  const r2 = tiposParaRefazer([f("uso", "recusada", "velha", "2026-12-01T12:00:00Z"), f("uso", "aguardando")]);
+  confere("recusado com outra foto do tipo esperando: nada a refazer", r2.length === 0, JSON.stringify(r2));
+  const r3 = tiposParaRefazer([f("face", "recusada", "antiga", "2026-12-01T12:00:00Z"), f("face", "recusada", "nova", "2026-12-10T12:00:00Z"), f("produto", "na_loja")]);
+  confere("duas recusas do mesmo tipo: vale o motivo mais recente", r3.length === 1 && r3[0].nota === "nova", JSON.stringify(r3));
+  const r4 = tiposParaRefazer([f("uso", "recusada", "x"), f("produto", "recusada", "y")]);
+  confere("a ordem é a da loja (produto, face, uso)", r4.map((x) => x.tipo).join() === "produto,uso", JSON.stringify(r4));
+  confere("foto substituída não conta como resolvida", tiposParaRefazer([f("uso", "recusada", "z"), f("uso", "substituida")]).length === 1);
 }
 
 console.log("Base da foto de uso (cartão 141)");
