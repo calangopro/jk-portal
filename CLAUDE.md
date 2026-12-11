@@ -190,6 +190,7 @@ src/lib/conector/    o conector do Claude (MCP): servidor, OAuth, sandbox e as o
 src/lib/catalogo/    fotos novas do catálogo: núcleo (fotos.ts), estados, planilha para a Tray
 src/lib/margem/      custo e margem: conta pura (calculo.ts), leitor de .xlsx, planilha do dono, dados
 src/lib/custos/      custos da empresa (despesas mensais e por pedido) e os comprovantes
+src/lib/custo-de-producao/  custo de fabricar cada peça (0202): conta pura (conta.ts) e dados. Gastos da fábrica com encargos, divididos pelas peças do mês, mais o metal da Margem. Marketing e administrativo ficam na mesma tabela e FORA da conta. Só administrador
 src/lib/auth/        sessão e níveis de acesso (acessos.ts dá os nomes; a regra mora no banco)
 src/lib/painel/      setores do painel (setores.ts: a lista única do menu) e sinais da Visão geral
 src/lib/vendas/      pedidos da Tray: leitor das exportações (tray-csv.ts), leitura pela API (tray-api.ts, pedidos-da-api.ts), períodos, origem, tela de vendas e fila de recuperação
@@ -585,6 +586,17 @@ docs/                identidade-visual-jk.md (marca)
 - **O CTR em `analytics_snapshots` já está em porcentagem** (9,48, não 0,0948).
   A importação converte a fração da API para bater com a planilha antiga.
   Multiplicar por 100 de novo deu "948%" no conector.
+- **No Windows o projeto pede três ajustes, e nenhum é do código.** O `nvm use` da
+  documentação não existe: o Node 22 vem do `fnm` (`fnm exec --using=22 -- cmd /c "npm run ..."`).
+  Os prints do Como usar não acham o Chromium sozinhos, porque o script procura o cache
+  do Mac: defina `CHROME_PATH` com o `chrome-headless-shell.exe` de
+  `AppData\Local\ms-playwright`. E `verificar:kommo-carrinho` falha em "a regra da chegada
+  saiu da 0113" porque o `core.autocrlf` troca a quebra de linha das migrations e o teste
+  procura `\n`: no GitHub, que roda em Linux, ele passa.
+- **`networkidle` no `goto` do Playwright trava com o painel.** O pedido de
+  `/api/painel/push` fica aberto no Chromium sem tela, a rede nunca sossega e o
+  `npm run ajuda:prints` estourava os 30 s em toda tela. O script passou a esperar o
+  `load` e depois a rede por até 5 s, seguindo de qualquer jeito.
 
 ## Convenções & regras
 - **Idioma do produto e do conteúdo: pt-BR.**

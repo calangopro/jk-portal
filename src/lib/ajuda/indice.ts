@@ -39,6 +39,7 @@ import { calendario } from "./tutoriais/calendario.ts";
 import { comentarios } from "./tutoriais/comentarios.ts";
 import { conector } from "./tutoriais/conector.ts";
 import { conteudos } from "./tutoriais/conteudos.ts";
+import { custoDeProducao } from "./tutoriais/custo-de-producao.ts";
 import { custos } from "./tutoriais/custos.ts";
 import { fatos } from "./tutoriais/fatos.ts";
 import { gargalos } from "./tutoriais/gargalos.ts";
@@ -89,7 +90,7 @@ export const TUTORIAIS: Tutorial[] = [hoje, registrarVenda, pedidosDoSite, venda
   vendedores,
 
   // cartão 58
-  anuncios, aparencia, autores, bio, calendario, comentarios, conector, conteudos, custos, fatos, gargalos, grupo, home, integracoes, kommoAutomacoes, kommoFases, kommo, margem, metricas, midia, pautas, qrcode, redirects, roadmap, saude, trafegoCampanhas, trafegoOrigem, trafego, usuarios, visaoGeral,
+  anuncios, aparencia, autores, bio, calendario, comentarios, conector, conteudos, custoDeProducao, custos, fatos, gargalos, grupo, home, integracoes, kommoAutomacoes, kommoFases, kommo, margem, metricas, midia, pautas, qrcode, redirects, roadmap, saude, trafegoCampanhas, trafegoOrigem, trafego, usuarios, visaoGeral,
 ];
 
 export function tutorialDaTela(href: string): Tutorial | null {
