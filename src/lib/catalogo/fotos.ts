@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { lerVendidos } from "./vendidos";
 import { precoVigente } from "@/lib/tray/preco";
 import type { PedidoDeFoto } from "./planilha-tray";
-import { esperandoFotoReal, type EstadoDaFoto, type EstadoDoProduto, type TipoDeFoto } from "./estados";
+import { esperandoFotoReal, tiposParaRefazer, type EstadoDaFoto, type EstadoDoProduto, type TipoDeFoto } from "./estados";
 
 /**
  * O núcleo das fotos novas do catálogo.
@@ -205,26 +205,66 @@ export async function listarCatalogo(db: SupabaseClient): Promise<ItemDoCatalogo
   });
 }
 
+/** O que refazer de cada produto, tipo por tipo (ver `tiposParaRefazer`). */
+async function refazerPorProduto(db: SupabaseClient): Promise<Map<string, Array<{ tipo: TipoDeFoto; nota: string | null }>>> {
+  const { data, error } = await db
+    .from("produto_fotos")
+    .select("product_id, tipo, status, nota, revisada_em")
+    .in("status", ["recusada", "aguardando", "aprovada", "na_loja"]);
+  if (error) throw new ErroDeFoto(`Não deu para ler as fotos recusadas: ${error.message}`);
+  const porProduto = new Map<string, Array<{ tipo: TipoDeFoto; status: EstadoDaFoto; nota: string | null; revisadaEm: string | null }>>();
+  for (const f of data ?? []) {
+    const lista = porProduto.get(f.product_id) ?? [];
+    lista.push({ tipo: f.tipo, status: f.status, nota: f.nota, revisadaEm: f.revisada_em });
+    porProduto.set(f.product_id, lista);
+  }
+  const saida = new Map<string, Array<{ tipo: TipoDeFoto; nota: string | null }>>();
+  for (const [id, fotos] of porProduto) {
+    const tipos = tiposParaRefazer(fotos);
+    if (tipos.length) saida.set(id, tipos);
+  }
+  return saida;
+}
+
+export type ItemDaFila = ItemDoCatalogo & {
+  /** Os tipos que foram recusados e ainda não têm outra foto. Vazio em produto que falta inteiro. */
+  refazerTipos: Array<{ tipo: TipoDeFoto; nota: string | null }>;
+  /** Produto já aprovado ou na loja em parte, que só precisa refazer `refazerTipos`. */
+  soEstesTipos: boolean;
+};
+
 /**
  * Os próximos da fila, para quem vai gerar. Refazer vem antes de falta (alguém
  * já começou aquele), e dentro de cada um, o que mais vende primeiro. Produto
  * reservado por outra pessoa fica de fora até a reserva vencer.
+ *
+ * Desde o cartão 147, "refazer" também pega o produto Aprovado ou Na loja que
+ * tem um tipo de foto recusado sem substituta: ele entra só com esses tipos.
  */
 export async function proximosDaFila(
   db: SupabaseClient,
   opcoes: { categoriaId?: string | null; limite: number; soDisponiveis: boolean; estados: EstadoDoProduto[] },
-): Promise<{ itens: ItemDoCatalogo[]; restantes: number }> {
-  const todos = await listarCatalogo(db);
+): Promise<{ itens: ItemDaFila[]; restantes: number }> {
+  const comRefazer = opcoes.estados.includes("refazer");
+  const [todos, refazer] = await Promise.all([listarCatalogo(db), comRefazer ? refazerPorProduto(db) : Promise.resolve(new Map())]);
   const peso = (e: EstadoDoProduto) => opcoes.estados.indexOf(e);
+  const emParte = (p: ItemDoCatalogo) => comRefazer && (p.estado === "aprovada" || p.estado === "na_loja") && refazer.has(p.id);
   const elegiveis = todos
-    .filter((p) => opcoes.estados.includes(p.estado))
+    .map((p): ItemDaFila & { pesoDaFila: EstadoDoProduto } => {
+      const parte = emParte(p);
+      return { ...p, refazerTipos: refazer.get(p.id) ?? [], soEstesTipos: parte, pesoDaFila: parte ? "refazer" : p.estado };
+    })
+    .filter((p) => opcoes.estados.includes(p.pesoDaFila))
     .filter((p) => !p.reservadoAte)
     // Foto da loja ruim e nenhuma foto real ainda: gerar agora seria inventar a peça.
     .filter((p) => !esperandoFotoReal(p))
     .filter((p) => !opcoes.soDisponiveis || p.disponivel)
     .filter((p) => !opcoes.categoriaId || p.categoriaId === opcoes.categoriaId)
-    .sort((a, b) => peso(a.estado) - peso(b.estado) || b.vendidos - a.vendidos);
-  return { itens: elegiveis.slice(0, opcoes.limite), restantes: Math.max(0, elegiveis.length - opcoes.limite) };
+    .sort((a, b) => peso(a.pesoDaFila) - peso(b.pesoDaFila) || b.vendidos - a.vendidos);
+  return {
+    itens: elegiveis.slice(0, opcoes.limite).map(({ pesoDaFila: _, ...p }) => p),
+    restantes: Math.max(0, elegiveis.length - opcoes.limite),
+  };
 }
 
 /** Segura os produtos para quem pegou, para outra pessoa não gerar o mesmo. */
