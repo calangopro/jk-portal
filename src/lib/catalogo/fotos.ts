@@ -437,6 +437,28 @@ export async function decidirFoto(
   return { productId: f.product_id };
 }
 
+/**
+ * Tira de cena uma foto que a própria pessoa (ou o Claude dela) mandou e que
+ * ninguém decidiu ainda: foto duplicada, ou mandada antes de perceber um erro.
+ * Vira "substituída", que é o mesmo estado da versão que perdeu para outra, e
+ * o gatilho de `produto_fotos` refaz o estado do produto. Não é recusa: recusar
+ * é decisão de quem aprova, e foto de outra pessoa não se retira por aqui.
+ */
+export async function retirarFotoEnviada(db: SupabaseClient, a: { fotoId: string; quem: string }): Promise<{ productId: string }> {
+  const { data: f, error } = await db
+    .from("produto_fotos")
+    .select("id, product_id, status, enviada_por")
+    .eq("id", a.fotoId)
+    .maybeSingle();
+  if (error) throw new ErroDeFoto(error.message);
+  if (!f) throw new ErroDeFoto("Foto não encontrada.");
+  if (f.enviada_por !== a.quem) throw new ErroDeFoto("Só dá para retirar foto que você mesmo mandou.");
+  if (f.status !== "aguardando") throw new ErroDeFoto("Essa foto já foi decidida. Retirar só vale para foto que ainda espera aprovação.");
+  const r = await db.from("produto_fotos").update({ status: "substituida" }).eq("id", f.id).eq("status", "aguardando");
+  if (r.error) throw new ErroDeFoto(r.error.message);
+  return { productId: f.product_id };
+}
+
 /** Produto que não precisa de foto nova (caixinha, peça que vai sair de linha). */
 export async function dispensarProduto(db: SupabaseClient, productId: string, motivo: string, quem: string) {
   const { error } = await db.from("produto_foto_fila").upsert(
