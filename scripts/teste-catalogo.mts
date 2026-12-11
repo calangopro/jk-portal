@@ -34,7 +34,7 @@ import {
 import { NOME_DA_TAREFA, ORDEM_DAS_TAREFAS, ordemDaQualidade, tarefasDoProduto } from "../src/lib/catalogo/qualidade.ts";
 import { CAMPOS_CONFERIDOS, CAMPOS_CRITICOS, codificacaoDoXml, compararArquivos, lerArquivo, ondeDifere } from "../src/lib/catalogo/conferencia.ts";
 import { precoVigente } from "../src/lib/tray/preco.ts";
-import { tiposParaRefazer } from "../src/lib/catalogo/estados.ts";
+import { BASES_DE_FOTO, baseDeUso, tiposParaRefazer } from "../src/lib/catalogo/estados.ts";
 
 let falhas = 0;
 function confere(nome: string, ok: boolean, detalhe = "") {
@@ -480,6 +480,18 @@ console.log("\nFotos para refazer, tipo por tipo");
   confere("a ordem é a da loja (produto, face, uso)", r4.map((x) => x.tipo).join() === "produto,uso", JSON.stringify(r4));
   confere("foto substituída não conta como resolvida", tiposParaRefazer([f("uso", "recusada", "z"), f("uso", "substituida")]).length === 1);
 }
+
+console.log("Base da foto de uso (cartão 141)");
+confere("par de namoro 4 mm: mãos direitas", baseDeUso("Par de Alianças de Namoro Siena em Prata 950 4mm + Anel Solitário Brinde", "Alianças de Namoro") === "uso_maos_direitas");
+confere("par de namoro 3,5 mm: base fina", baseDeUso("Par de Alianças de Namoro em Prata 950 3,5mm + Anel Solitário Brinde", "Alianças de Namoro") === "uso_fino_maos_direitas");
+confere("par de namoro 2 mm: base fina", baseDeUso("Par de Alianças de Namoro em Prata 950 2mm + Anel Solitário Roma", "Alianças de Namoro") === "uso_fino_maos_direitas");
+confere("casamento 4 mm: mãos esquerdas", baseDeUso("Par de Alianças Prata com Ouro para Casamento 4mm + Anel Solitário Brinde", "Alianças Prata com Ouro") === "uso_maos_esquerdas");
+confere("casamento 3 mm: base fina esquerda", baseDeUso("Par de Alianças Prata com Ouro para Casamento 3mm + Anel Solitário Brinde", "Alianças Prata com Ouro") === "uso_fino_maos_esquerdas");
+confere("aliança unitária: sem base", baseDeUso("Aliança de Namoro em Prata 950 3mm + Anel Solitário Brinde", "Alianças de Namoro") === null);
+confere("anel solitário: sem base", baseDeUso("Anel Solitário Maldivas de Prata cravejado com Zircônias", "Anel de Prata") === null);
+confere("corrente: sem base", baseDeUso("Corrente Prata Grumet Dupla - 60cm", "Correntes") === null);
+confere("par sem largura no nome: base comum", baseDeUso("Par de Alianças de Namoro Luna em Prata 950", "Alianças de Namoro") === "uso_maos_direitas");
+confere("toda base mora em referencias/bases", Object.values(BASES_DE_FOTO).every((c) => c.startsWith("referencias/bases/") && c.endsWith(".jpg")));
 
 if (falhas > 0) {
   console.error(`\n${falhas} teste(s) falharam.`);
