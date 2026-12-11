@@ -11,6 +11,7 @@ import { OPERACOES_MARGEM } from "./margem";
 import { OPERACOES_CUSTOS } from "./custos";
 import { OPERACOES_REDES } from "./redes";
 import { OPERACOES_ROADMAP } from "./roadmap";
+import { OPERACOES_CRIATIVOS } from "./criativos";
 
 /**
  * O catálogo inteiro do conector. Operação nova entra no arquivo da área e
@@ -32,6 +33,7 @@ export const AREAS: { nome: string; descricao: string }[] = [
   { nome: "margem", descricao: "limite de anúncio por produto: CPA máximo e ROAS mínimo (só administrador)" },
   { nome: "custos", descricao: "custos da empresa por setor (Fábrica e E-commerce), produção da fábrica por mês e custo de fábrica por peça: listar e lançar todo mês a partir de folha, boletos e notas (só administrador)" },
   { nome: "redes", descricao: "redes sociais: contas ligadas, números de cada rede, montar post, enviar mídia, agendar, publicar, ler e responder comentários" },
+  { nome: "criativos", descricao: "criativos de anúncio (vídeo, imagem, carrossel) para aprovar: listar, ver com links para assistir, aprovar e recusar (diretoria), mudar a ficha, marcar que subiu no Gerenciador e enviar peça nova (área tráfego)" },
   { nome: "roadmap", descricao: "quadro de trabalho do código do painel: o que fazer, quem está fazendo, em qual ramo e em quais caminhos. Consulte e pegue o cartão antes de mexer no código (diretoria)" },
   { nome: "lojas", descricao: "lojas físicas: endereço, horário, fotos, publicação" },
   { nome: "metricas", descricao: "Search Console (buscas, páginas, números de um post, importação) e visitas do GA4" },
@@ -59,6 +61,7 @@ export const OPERACOES: Operacao[] = [
   ...OPERACOES_CUSTOS,
   ...OPERACOES_REDES,
   ...OPERACOES_ROADMAP,
+  ...OPERACOES_CRIATIVOS,
 ] as unknown as Operacao[];
 
 // Nome repetido ou área sem linha em AREAS quebraria o `jk` do modo código em silêncio.
