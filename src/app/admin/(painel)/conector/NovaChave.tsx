@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
 import { KeyRound } from "lucide-react";
 import { BotaoCopiar } from "../bio/LinksParaDivulgar";
+import { comandoDeInstalar } from "@/lib/skills/instalar";
 import { criarChave, type EstadoDaChave } from "./actions";
 
 const CAMPO =
@@ -31,6 +32,7 @@ export function NovaChave({ mcp, servidor }: { mcp: string; servidor: string }) 
   const [estado, acao] = useActionState<EstadoDaChave, FormData>(criarChave, {});
 
   if (estado.chave) {
+    const comandoDasSkills = comandoDeInstalar(mcp.replace(/\/api\/mcp$/, ""), estado.chave);
     const comando = `claude mcp add --transport http ${servidor} ${mcp} --header "Authorization: Bearer ${estado.chave}"`;
     return (
       <div className="rounded-[14px] border border-brand/40 bg-brand/8 p-4" role="status">
@@ -46,6 +48,11 @@ export function NovaChave({ mcp, servidor }: { mcp: string; servidor: string }) 
         <div className="mt-1.5 flex items-start gap-2 rounded-[10px] border border-border bg-white/80 p-2.5">
           <code className="min-w-0 flex-1 break-all text-xs text-ink">{comando}</code>
           <BotaoCopiar valor={comando} />
+        </div>
+        <p className="mt-3 text-xs font-semibold text-ink">Instalar as skills da JK com a mesma chave</p>
+        <div className="mt-1.5 flex items-start gap-2 rounded-[10px] border border-border bg-white/80 p-2.5">
+          <code className="min-w-0 flex-1 break-all text-xs text-ink">{comandoDasSkills}</code>
+          <BotaoCopiar valor={comandoDasSkills} />
         </div>
       </div>
     );

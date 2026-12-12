@@ -1,5 +1,7 @@
 import { TelaDoConector, type Acesso, type Linha } from "@/app/admin/(painel)/conector/Tela";
 import { AREAS, OPERACOES } from "@/lib/conector/operacoes";
+import { SkillsDaJk } from "@/app/admin/(painel)/conector/SkillsDaJk";
+import { comandoDeInstalar } from "@/lib/skills/instalar";
 import { operacaoLiberada } from "@/lib/conector/quem-usa";
 import type { Demo } from "../tipos";
 
@@ -35,6 +37,15 @@ const demo: Demo = {
       linhas={linhas}
       porArea={porArea}
       quemEstaMexendo={null}
+      skills={
+        <SkillsDaJk
+          erro={null}
+          comando={comandoDeInstalar(MCP.replace(/\/api\/mcp$/, ""))}
+          skills={[
+            { nome: "skill-de-exemplo", descricao: "Uma skill de exemplo: o jeito da casa de fazer uma tarefa, ensinado ao Claude.", versao: 2, tamanho: "36 KB", atualizada: "12/12/2026", por: "Pessoa Exemplo", zip: "#" },
+          ]}
+        />
+      }
     />
   ),
 };
