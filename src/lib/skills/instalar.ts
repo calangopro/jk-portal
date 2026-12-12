@@ -12,7 +12,7 @@
  */
 
 /** As skills da JK. Skill nova da JK entra aqui e no `npm run skills:subir`. */
-export const SKILLS_DA_JK = ["jkaliancas-gerar-imagem", "jk-criativos", "jkaliancas-feed", "jkaliancas-fotos-lojas"] as const;
+export const SKILLS_DA_JK = ["jkaliancas-gerar-imagem", "jk-criativos", "jkaliancas-feed", "jkaliancas-fotos-lojas", "jkaliancas-gerar-video"] as const;
 
 /** O nome da skill vira pasta no computador de quem instala: só letras minúsculas, números e hífen. */
 export const nomeValido = (nome: string) => /^[a-z0-9][a-z0-9-]{1,62}$/.test(nome);

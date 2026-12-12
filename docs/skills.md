@@ -1,8 +1,8 @@
 # Skills da JK no painel (cartão 149)
 
 As skills do Claude que a JK usa ficam guardadas no painel, para qualquer Claude da equipe instalar com um comando.
-Hoje são quatro (`SKILLS_DA_JK` em `src/lib/skills/instalar.ts`): `jkaliancas-gerar-imagem`, `jk-criativos`,
-`jkaliancas-feed` e `jkaliancas-fotos-lojas`.
+Hoje são cinco (`SKILLS_DA_JK` em `src/lib/skills/instalar.ts`): `jkaliancas-gerar-imagem`, `jkaliancas-gerar-video`,
+`jk-criativos`, `jkaliancas-feed` e `jkaliancas-fotos-lojas`.
 
 ## Instalar em outro Claude
 
@@ -31,7 +31,7 @@ Depois de mexer numa skill, no Mac onde ela está:
 npm run skills:subir -- --autor=SEU_EMAIL
 ```
 
-Sem nomes, sobe as quatro, cada uma da cópia com o `SKILL.md` mais recente entre `~/.claude/skills` e as
+Sem nomes, sobe as cinco, cada uma da cópia com o `SKILL.md` mais recente entre `~/.claude/skills` e as
 pastas de plugin do app do Claude. Com um nome, só ela; com um caminho, uma pasta qualquer que tenha
 `SKILL.md`. `--simular` mostra o que faria. Zip igual ao que está no painel não sobe de novo.
 Skill nova da JK entra em `SKILLS_DA_JK`.

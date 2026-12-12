@@ -2097,7 +2097,7 @@ console.log("\nOnde o cliente conheceu a JK (cartão 118)");
   confere("skills: ?so= aceita só nomes de skill", JSON.stringify(lerFiltro("jk-criativos, ../x,jkaliancas-feed")) === JSON.stringify(["jk-criativos", "jkaliancas-feed"]) && lerFiltro("") === null && lerFiltro("../") === null);
   confere("skills: comando com a chave e o endereço do painel", comandoDeInstalar("https://www.jkaliancas.com.br/guias", "jk_abc") === 'curl -fsSL -H "Authorization: Bearer jk_abc" https://www.jkaliancas.com.br/guias/api/skills/instalar | sh');
   confere("skills: description de uma linha e em bloco", descricaoDoSkillMd("---\nname: a\ndescription: Faz X. Use para Y.\n---\n# A") === "Faz X. Use para Y." && descricaoDoSkillMd("---\nname: a\ndescription: >\n  Faz X\n  e Y.\nlicense: z\n---\n") === "Faz X e Y." && descricaoDoSkillMd("# sem cabeçalho") === null);
-  confere("skills: as quatro da JK têm nome válido", SKILLS_DA_JK.length === 4 && SKILLS_DA_JK.every(nomeValido));
+  confere("skills: as cinco da JK têm nome válido", SKILLS_DA_JK.length === 5 && SKILLS_DA_JK.every(nomeValido));
 }
 
 if (falhas > 0) {

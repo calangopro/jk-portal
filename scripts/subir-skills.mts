@@ -1,7 +1,7 @@
 /**
  * Sobe as skills da JK para o painel (cartão 149).
  *
- *   npm run skills:subir                         as quatro da JK, da versão mais nova deste Mac
+ *   npm run skills:subir                         as cinco da JK, da versão mais nova deste Mac
  *   npm run skills:subir -- jk-criativos         só uma
  *   npm run skills:subir -- ~/pasta/minha-skill  uma pasta qualquer com SKILL.md
  *   npm run skills:subir -- --autor=email@...    grava quem subiu

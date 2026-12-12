@@ -24,7 +24,7 @@ export function SkillsDaJk({ skills, comando, erro }: { skills: SkillNaTela[]; c
         Skills da JK
       </h2>
       <p className="mt-1 max-w-2xl text-sm text-muted">
-        O jeito de trabalhar da casa, ensinado ao Claude: foto de produto, criativos, feed e fotos das lojas. Instale no
+        O jeito de trabalhar da casa, ensinado ao Claude: foto e vídeo de produto, criativos, feed e fotos das lojas. Instale no
         seu Claude para ele seguir as mesmas regras.
       </p>
 
