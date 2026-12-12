@@ -65,7 +65,7 @@ const pessoa = (p: Acesso["profiles"]) => {
 export type AreaDoConector = { nome: string; descricao: string; ops: (typeof OPERACOES)[number][] };
 
 export function TelaDoConector({
-  admin, limite, mcp, nomes, lista, linhas, porArea, quemEstaMexendo,
+  admin, limite, mcp, nomes, lista, linhas, porArea, quemEstaMexendo, skills,
 }: {
   admin: boolean;
   limite: string | null;
@@ -75,6 +75,7 @@ export function TelaDoConector({
   linhas: Linha[];
   porArea: AreaDoConector[];
   quemEstaMexendo: ReactNode;
+  skills: ReactNode;
 }) {
   return (
     <>
@@ -147,6 +148,8 @@ export function TelaDoConector({
           </div>
         </div>
       </section>
+
+      {skills}
 
       <section className="mt-10">
         <h2 className="font-display text-2xl text-ink">{admin ? "Acessos ligados" : "Seus acessos"}</h2>

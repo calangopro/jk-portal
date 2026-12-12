@@ -12,6 +12,7 @@ import { OPERACOES_CUSTOS } from "./custos";
 import { OPERACOES_REDES } from "./redes";
 import { OPERACOES_ROADMAP } from "./roadmap";
 import { OPERACOES_CRIATIVOS } from "./criativos";
+import { OPERACOES_SKILLS } from "./skills";
 
 /**
  * O catálogo inteiro do conector. Operação nova entra no arquivo da área e
@@ -34,6 +35,7 @@ export const AREAS: { nome: string; descricao: string }[] = [
   { nome: "custos", descricao: "custos da empresa por setor (Fábrica e E-commerce), produção da fábrica por mês e custo de fábrica por peça: listar e lançar todo mês a partir de folha, boletos e notas (só administrador)" },
   { nome: "redes", descricao: "redes sociais: contas ligadas, números de cada rede, montar post, enviar mídia, agendar, publicar, ler e responder comentários" },
   { nome: "criativos", descricao: "criativos de anúncio (vídeo, imagem, carrossel) para aprovar: listar, ver com links para assistir, aprovar e recusar (diretoria), mudar a ficha, marcar que subiu no Gerenciador e enviar peça nova (área tráfego)" },
+  { nome: "skills", descricao: "as skills do Claude da JK guardadas no painel: a lista, o comando que instala todas no Claude Code e o zip de cada uma para o claude.ai" },
   { nome: "roadmap", descricao: "quadro de trabalho do código do painel: o que fazer, quem está fazendo, em qual ramo e em quais caminhos. Consulte e pegue o cartão antes de mexer no código (diretoria)" },
   { nome: "lojas", descricao: "lojas físicas: endereço, horário, fotos, publicação" },
   { nome: "metricas", descricao: "Search Console (buscas, páginas, números de um post, importação) e visitas do GA4" },
@@ -62,6 +64,7 @@ export const OPERACOES: Operacao[] = [
   ...OPERACOES_REDES,
   ...OPERACOES_ROADMAP,
   ...OPERACOES_CRIATIVOS,
+  ...OPERACOES_SKILLS,
 ] as unknown as Operacao[];
 
 // Nome repetido ou área sem linha em AREAS quebraria o `jk` do modo código em silêncio.

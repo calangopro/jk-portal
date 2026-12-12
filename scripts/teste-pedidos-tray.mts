@@ -7,6 +7,7 @@
  * com ponto e vírgula e quebra de linha, data zerada, linha repetida e linha
  * sem número. Os nomes e contatos são inventados.
  */
+import { SKILLS_DA_JK, comandoDeInstalar, descricaoDoSkillMd, lerFiltro, nomeValido, scriptDeErro, scriptDeInstalar } from "../src/lib/skills/instalar.ts";
 import {
   ArquivoDaTrayInvalido,
   INFO_MAXIMA,
@@ -2076,6 +2077,27 @@ console.log("\nOnde o cliente conheceu a JK (cartão 118)");
   confere("etiqueta: endereço escrito à mão tira o CEP do texto", escrito?.cep === "01310100" && escrito.linhas.join("|") === "Av. Paulista, 1000, ap 52|Bela Vista" && escrito.uf === "SP", JSON.stringify(escrito));
   confere("etiqueta: sem texto não há etiqueta", enderecoEscrito("Bruno", "  ", null, null) === null && enderecoEscrito(null, "Rua", null, null) === null);
   confere("etiqueta: CEP com traço e remetente padrão", cepComTraco("01310100") === "01310-100" && lerCep("01.310-100") === "01310100" && lerRemetente(null).nome === "JK Alianças" && lerRemetente({ nome: "", linhas: "Rua X" }).linhas === "Rua X");
+}
+
+// Cartão 149: as skills da JK no painel, e o script de instalar.
+{
+  const sha = "a".repeat(64);
+  const url = "https://x.supabase.co/storage/v1/object/sign/skills/jk-criativos/a.zip?token=abc.def";
+  const script = scriptDeInstalar([{ nome: "jk-criativos", url, sha256: sha }], "https://www.jkaliancas.com.br/guias");
+  confere("skills: o script instala cada skill pelo link e confere o sha256", script.includes(`instalar 'jk-criativos' '${url}' '${sha}'`) && script.startsWith("#!/bin/sh") && script.includes("set -eu"));
+  confere("skills: o script não leva a chave de ninguém", !/jk_[A-Za-z0-9]/.test(script));
+  const ruins = scriptDeInstalar([
+    { nome: "../etc", url, sha256: sha },
+    { nome: "boa", url: "https://x.co/a'; rm -rf ~; '", sha256: sha },
+    { nome: "outra", url, sha256: "nao-e-sha" },
+    { nome: "http", url: "http://x.co/a.zip", sha256: sha },
+  ], "x");
+  confere("skills: nome fora do padrão, link com aspas ou sem https e sha estranho não entram no script", !ruins.includes("instalar '") && ruins.includes("exit 1"));
+  confere("skills: o erro vira script que avisa e sai com 1, sem deixar aspas escaparem", scriptDeErro("chave 'x' $(rm)") === "#!/bin/sh\necho 'Skills da JK: chave  x   (rm)' >&2\nexit 1\n");
+  confere("skills: ?so= aceita só nomes de skill", JSON.stringify(lerFiltro("jk-criativos, ../x,jkaliancas-feed")) === JSON.stringify(["jk-criativos", "jkaliancas-feed"]) && lerFiltro("") === null && lerFiltro("../") === null);
+  confere("skills: comando com a chave e o endereço do painel", comandoDeInstalar("https://www.jkaliancas.com.br/guias", "jk_abc") === 'curl -fsSL -H "Authorization: Bearer jk_abc" https://www.jkaliancas.com.br/guias/api/skills/instalar | sh');
+  confere("skills: description de uma linha e em bloco", descricaoDoSkillMd("---\nname: a\ndescription: Faz X. Use para Y.\n---\n# A") === "Faz X. Use para Y." && descricaoDoSkillMd("---\nname: a\ndescription: >\n  Faz X\n  e Y.\nlicense: z\n---\n") === "Faz X e Y." && descricaoDoSkillMd("# sem cabeçalho") === null);
+  confere("skills: as quatro da JK têm nome válido", SKILLS_DA_JK.length === 4 && SKILLS_DA_JK.every(nomeValido));
 }
 
 if (falhas > 0) {

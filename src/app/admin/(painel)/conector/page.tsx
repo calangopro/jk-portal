@@ -7,6 +7,9 @@ import { BASE_PATH } from "@/lib/seo/base-path";
 import { QuemEstaMexendo, nomesDoConector } from "./QuemEstaMexendo";
 import { TelaDoConector, type Acesso, type Linha } from "./Tela";
 import { ehAdmin } from "@/lib/auth/acessos";
+import { lerSkills, linksDasSkills, tamanhoLegivel } from "@/lib/skills/dados";
+import { comandoDeInstalar } from "@/lib/skills/instalar";
+import { SkillsDaJk, type SkillNaTela } from "./SkillsDaJk";
 import { limiteEmPalavras, operacaoLiberada } from "@/lib/conector/quem-usa";
 
 export const metadata = { title: "Conector do Claude" };
@@ -45,7 +48,7 @@ export default async function ConectorPage() {
     .limit(80);
   if (!admin) consultaRegistro = consultaRegistro.eq("profile_id", perfil.id);
 
-  const [{ data: acessos }, { data: registro }] = await Promise.all([consultaAcessos, consultaRegistro]);
+  const [{ data: acessos }, { data: registro }, skills] = await Promise.all([consultaAcessos, consultaRegistro, skillsDaTela(db)]);
   const lista = (acessos ?? []) as Acesso[];
   const linhas = (registro ?? []) as Linha[];
 
@@ -62,7 +65,31 @@ export default async function ConectorPage() {
       lista={lista}
       linhas={linhas}
       porArea={porArea}
+      skills={<SkillsDaJk skills={skills.lista} erro={skills.erro} comando={comandoDeInstalar(base)} />}
       quemEstaMexendo={<QuemEstaMexendo quem={perfil.fullName ?? perfil.email ?? "?"} nomes={nomes} />}
     />
   );
+}
+
+/** As skills, com o zip de cada uma por link assinado de uma hora. Falha aqui não derruba a tela do conector. */
+async function skillsDaTela(db: ReturnType<typeof createAdminClient>): Promise<{ lista: SkillNaTela[]; erro: string | null }> {
+  try {
+    const skills = await lerSkills(db);
+    const links = await linksDasSkills(db, skills, 3600, true);
+    const dia = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric" });
+    return {
+      erro: null,
+      lista: skills.map((s) => ({
+        nome: s.nome,
+        descricao: s.descricao,
+        versao: s.versao,
+        tamanho: tamanhoLegivel(s.tamanho),
+        atualizada: dia.format(new Date(s.atualizadoEm)),
+        por: s.atualizadoPor,
+        zip: links.get(s.nome) ?? null,
+      })),
+    };
+  } catch {
+    return { lista: [], erro: "Não deu para ler as skills agora. Recarregue a página em um minuto." };
+  }
 }
