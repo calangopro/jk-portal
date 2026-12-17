@@ -60,7 +60,8 @@ O cartão paga 56% dos pedidos e o Pix, 83%, e o pedido alto é o que mais trava
   pessoa tenta de novo);
 - avisa quando a última tentativa tem **30 minutos** (o cartão que demora
   costuma entrar em meia hora: 12 de 13 em 30 dias) e no máximo 12 horas;
-- só se algum pedido do caso passa de **R$ 800**;
+- de **qualquer valor** (até 17/12/2026, cartão 150, só pedido de R$ 800 ou mais:
+  em 30 dias isso dava 13 casos, e sem o limite são cerca de 62, uns dois por dia);
 - só se ninguém pegou: o cliente não pagou depois (duas horas antes da
   primeira tentativa, a régua da fila), a fila não tem caso aberto e não há
   venda por fora ligada;
