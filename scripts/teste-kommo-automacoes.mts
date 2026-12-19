@@ -136,6 +136,7 @@ console.log("\nRecuperação por tipo (cartão 151)");
   confere("boleto não preenche método (a Kommo não tem a opção)", b?.negocio.campos?.["Método de pagamento"] === undefined);
   const p = decidirRecuperacao({ ...c, status: "CANCELADO", pago: true }, cfg) as Extract<Acao, { tipo: "criar_negocio" }>;
   confere("pago e cancelado: etapa própria, chave por pedido e aviso de estorno", p?.negocio.etapaId === 40 && p.chave === "recuperacao:pago_cancelado:12241" && Boolean(p.nota?.includes("estorno")));
+  confere("só o pago e cancelado cria com outro negócio aberto", p?.mesmoComAberto === true && a?.mesmoComAberto === undefined && v?.mesmoComAberto === undefined);
   confere("pago e cancelado sem etapa própria: não cria", decidirRecuperacao({ ...c, pago: true }, base("recuperacao")) === null);
   confere("pedido pago (não cancelado) nunca vira recuperação", decidirRecuperacao({ ...c, situacao: "pago", pago: true }, cfg) === null);
   confere("nenhum texto do negócio com travessão", ![a, v, p].some((x) => /[—–]/.test(x.negocio.nome + x.rotulo + (x.nota ?? "") + JSON.stringify(x.negocio.campos))));
@@ -265,7 +266,7 @@ class ErroHttp extends Error {
   }
 }
 
-const { escreverNaKommo } = await import("../src/lib/kommo/escrever.ts");
+const { escreverNaKommo, esquecerCamposDaKommo } = await import("../src/lib/kommo/escrever.ts");
 const terminou = (db: ReturnType<typeof bancoDeMentira>) => db.rpcs.find((r) => r.nome === "kommo_escrita_terminar")?.args ?? {};
 
 console.log("\nEscrita: mover negócio");
@@ -391,6 +392,46 @@ console.log("\nEscrita: negócio da recuperação, com campos, tags e nota");
   const db2 = bancoDeMentira();
   const r2 = await escreverNaKommo(db2 as never, k2.pedir as never, acao);
   confere("nota que falha: o negócio fica, e o registro diz", r2.estado === "ok" && String(terminou(db2).p_erro).includes("nota"));
+
+  // A lista de campos que não vem não perde o caso: o negócio sai sem campos e o registro diz.
+  esquecerCamposDaKommo();
+  const k3 = kommoDeMentira((c) => {
+    if (c.caminho.startsWith("/api/v4/contacts")) return { _embedded: { contacts: [] } };
+    if (c.caminho.startsWith("/api/v4/leads/custom_fields")) return new ErroHttp(429, "Kommo respondeu 429");
+    if (c.caminho === "/api/v4/leads/complex") return [{ id: 1003 }];
+    if (c.caminho === "/api/v4/leads/1003") return { id: 1003, pipeline_id: FUNIL, status_id: 20 };
+    if (c.caminho === "/api/v4/leads/notes") return { _embedded: { notes: [{ id: 6 }] } };
+    return null;
+  });
+  const db3 = bancoDeMentira();
+  const r3 = await escreverNaKommo(db3 as never, k3.pedir as never, acao);
+  const corpo3 = (k3.chamadas.find((c) => c.caminho === "/api/v4/leads/complex")?.corpo as Record<string, unknown>[] | undefined)?.[0];
+  confere("lista de campos fora do ar: cria sem campos, com a nota", r3.estado === "ok" && corpo3 !== undefined && !("custom_fields_values" in corpo3) && k3.chamadas.some((c) => c.caminho === "/api/v4/leads/notes"));
+  confere("lista de campos fora do ar: o registro diz que os campos ficaram de fora", String(terminou(db3).p_erro).includes("campos não foram preenchidos") && !String(terminou(db3).p_erro).includes("contato"));
+  esquecerCamposDaKommo();
+
+  // Negócio aberto do cliente no mesmo funil: a recuperação comum desiste, o pago e cancelado cria à parte.
+  const contatoComAberto = { _embedded: { contacts: [{ id: 556, custom_fields_values: [{ field_code: "PHONE", values: [{ value: "+5511987654321" }] }], _embedded: { leads: [{ id: 71 }] } }] } };
+  const comAberto = (id: number) =>
+    kommoDeMentira((c) => {
+      if (c.caminho.startsWith("/api/v4/contacts")) return contatoComAberto;
+      if (c.caminho.startsWith("/api/v4/leads?")) return { _embedded: { leads: [{ id: 71, pipeline_id: FUNIL, status_id: 20 }] } };
+      if (c.caminho.startsWith("/api/v4/leads/custom_fields")) return definicoes;
+      if (c.caminho === "/api/v4/leads/complex") return [{ id, contact_id: 556 }];
+      if (c.caminho === `/api/v4/leads/${id}`) return { id, pipeline_id: FUNIL, status_id: 40 };
+      if (c.caminho === "/api/v4/leads/notes") return { _embedded: { notes: [{ id: 7 }] } };
+      return null;
+    });
+  const k4 = comAberto(1004);
+  const r4 = await escreverNaKommo(bancoDeMentira() as never, k4.pedir as never, acao);
+  confere("recuperação comum com negócio aberto no funil: desiste", r4.estado === "desistiu" && !k4.chamadas.some((c) => c.metodo === "POST"));
+  const cfgPC = base("recuperacao", { etapaId: 10, etapas: { pago_cancelado: 40 }, responsavelId: 16073687 });
+  const pc = decidirRecuperacao({ cliente: "5511987654321", pedido: 11641, tentativas: 1, valor: 342.28, nome: "Ana", telefone: "5511987654321", email: null, aguardando: false, itens: "Par Elegance", situacao: "cancelado", status: "CANCELADO", pagamento_tipo: "Pix - Appmax", pago: true }, cfgPC)!;
+  const k5 = comAberto(1005);
+  const db5 = bancoDeMentira();
+  const r5 = await escreverNaKommo(db5 as never, k5.pedir as never, pc);
+  confere("pago e cancelado com negócio aberto no funil: cria à parte, no contato que já existe", r5.estado === "ok" && (k5.chamadas.find((c) => c.caminho === "/api/v4/leads/complex")?.corpo as { _embedded: { contacts: { id: number }[] } }[])[0]._embedded.contacts[0].id === 556);
+  confere("pago e cancelado com negócio aberto: o registro diz qual era", String(terminou(db5).p_erro).includes("71"));
 }
 
 console.log("\nEscrita: tarefa");
@@ -441,6 +482,7 @@ console.log("\nTela, rotina e banco");
   confere("0261: as chaves das etapas batem com os tipos do código", ["pendente", "cartao", "vencido", "pago_cancelado"].every((t) => m.includes(`'${t}'`)));
   const rodada = readFileSync("src/lib/kommo/automacoes.ts", "utf8");
   confere("a rodada lê a lista do pago e cancelado e respeita o horário", rodada.includes("recuperacao_pago_cancelado") && rodada.includes("dentroDoHorario("));
+  confere("a rodada põe o pago e cancelado na frente dos casos comuns", rodada.includes("[...(cru.recuperacao_pago_cancelado ?? []), ...(cru.recuperacao ?? [])]"));
 }
 
 console.log("\nSó escrever.ts escreve na Kommo");

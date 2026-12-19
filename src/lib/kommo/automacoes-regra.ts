@@ -242,6 +242,8 @@ export type Acao =
       contato: ContatoNovo;
       /** Nota comum no negócio criado. A que falha não desfaz o negócio. */
       nota?: string;
+      /** Cria mesmo com outro negócio aberto do cliente no funil (o pago e cancelado: é outro assunto). */
+      mesmoComAberto?: boolean;
     }
   | {
       tipo: "mover_negocio";
@@ -390,6 +392,7 @@ export function decidirRecuperacao(c: CandidatoDeRecuperacao, cfg: Configuracao)
     },
     contato: { nome, telefone, email },
     nota: nota.replace(/[—–]/g, ",").slice(0, 3000),
+    ...(tipo === "pago_cancelado" ? { mesmoComAberto: true } : {}),
   };
 }
 

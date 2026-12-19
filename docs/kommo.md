@@ -729,7 +729,12 @@ Appmax antes de chamar.
   `recuperacao:pago_cancelado:<pedido>`), fora da trava de um negócio por
   cliente a cada 30 dias. Sai da recuperação comum, que antes o contava como
   "não pagou", e sai quando o cliente pagou outro pedido desde duas horas
-  antes.
+  antes. **Ele cria mesmo com outro negócio aberto do cliente no funil**
+  (`mesmoComAberto`): desistir ali gastaria o caso para sempre, e o registro
+  diz qual negócio já estava aberto. Na rodada ele vai na frente dos casos
+  comuns, porque divide com eles o teto da rodada e o da hora.
+- **A lista de campos da Kommo que não vem não perde o caso:** o negócio sai
+  sem os campos, com a nota, e o registro diz que os campos ficaram de fora.
 - **O negócio leva o que o N8N não levava:** o responsável escolhido (o
   Thiago), o nome com o tipo e o pedido, os campos Pedido Tray, Produto (o
   3176760, pelo número: a Kommo tem dois campos "Produto"; `camposParaKommo`
@@ -753,7 +758,7 @@ desligada) e a tela com sessão de verdade (conferida na demonstração, no
 computador e em 375 px).
 
 **Atenção ao ligar:** a regra "não cria se o cliente já tem negócio aberto
-naquele funil" continua valendo. Enquanto os negócios do N8N (Abandono de
+naquele funil" continua valendo para a recuperação comum. Enquanto os negócios do N8N (Abandono de
 Carrinho, todos abertos) estiverem no mesmo funil, o cliente que tem um deles
 não ganha o negócio de recuperação. É isso que a virada resolve.
 

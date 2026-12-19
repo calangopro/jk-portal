@@ -184,17 +184,27 @@ export async function escreverNaKommo(db: SupabaseClient, pedir: PedirKommo, a: 
         .filter((n): n is NonNullable<typeof n> => Boolean(n && !n.apagado && !n.fechado && n.funilId === a.negocio.funilId))
         .map((n) => n.id);
     }
-    // Os campos vão pelo id: a lista da Kommo diz qual é o id de cada nome (a recuperação, cartão 151).
-    if (comCampos && !abertosNoFunil.length) defs = await lerCampos(pedir);
   } catch (e) {
     const { http, texto } = erroCurto(e);
     return fim("erro", { antes: null, pedido: null, depois: null, http, erro: `Não deu para ler o contato na Kommo antes de criar: ${texto}`, negocioId: null });
   }
   const antes = { contatos: contatos.map((c) => c.id), abertos_no_funil: abertosNoFunil };
-  if (abertosNoFunil.length) {
+  // O pago e cancelado (cartão 151) cria mesmo assim: é outro assunto, e desistir aqui gastaria o caso para sempre.
+  if (abertosNoFunil.length && !a.mesmoComAberto) {
     return fim("desistiu", { antes, pedido: null, depois: null, http: null, erro: "O cliente já tem negócio aberto nesse funil.", negocioId: abertosNoFunil[0] });
   }
-  const { valores, faltaram } = comCampos ? camposParaKommo(a.negocio.campos!, defs) : { valores: [], faltaram: [] as string[] };
+  // Os campos vão pelo id: a lista da Kommo diz qual é o id de cada nome. Se a
+  // lista não vier, o negócio sai sem campos (a nota leva tudo), em vez de o
+  // caso se perder por uma falha passageira.
+  let semCampos: string | null = null;
+  if (comCampos) {
+    try {
+      defs = await lerCampos(pedir);
+    } catch (e) {
+      semCampos = `Os campos não foram preenchidos: a lista de campos da Kommo não veio (${erroCurto(e).texto}).`;
+    }
+  }
+  const { valores, faltaram } = comCampos && !semCampos ? camposParaKommo(a.negocio.campos!, defs) : { valores: [], faltaram: [] as string[] };
   // Mais de um contato com o mesmo telefone: usa o primeiro, e o registro guarda todos.
   const corpo = corpoDoNegocio(a, contatos[0]?.id ?? null, valores);
   let resposta;
@@ -224,7 +234,13 @@ export async function escreverNaKommo(db: SupabaseClient, pedir: PedirKommo, a: 
       nota = `A nota com o motivo não entrou: ${erroCurto(e).texto}`;
     }
   }
-  const aviso = [faltaram.length ? `Campos que a Kommo não tem: ${faltaram.join(", ")}.` : null, nota].filter(Boolean).join(" ") || null;
+  const aviso =
+    [
+      abertosNoFunil.length ? `O cliente já tinha negócio aberto nesse funil (${abertosNoFunil.join(", ")}); este foi criado à parte.` : null,
+      semCampos,
+      faltaram.length ? `Campos que a Kommo não tem: ${faltaram.join(", ")}.` : null,
+      nota,
+    ].filter(Boolean).join(" ") || null;
   return fim("ok", { antes, pedido: corpo, depois: comCampos ? { ...depois, campos_faltaram: faltaram } : depois, http: 200, erro: aviso, negocioId: criado });
 }
 
@@ -237,6 +253,10 @@ async function lerCampos(pedir: PedirKommo): Promise<DefinicaoDeCampo[]> {
   const lista = lerDefinicoes(await pedir<unknown>("/api/v4/leads/custom_fields", { busca: new URLSearchParams({ limit: "250" }) }));
   definicoes = { em: Date.now(), lista };
   return lista;
+}
+/** Para o teste: esquece a lista guardada, para a próxima escrita ler de novo. */
+export function esquecerCamposDaKommo(): void {
+  definicoes = null;
 }
 
 /**

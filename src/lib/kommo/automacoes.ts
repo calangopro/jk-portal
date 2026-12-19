@@ -124,8 +124,9 @@ export async function rodarAvisosDaKommo(db: SupabaseClient, opcoes: { pedir?: P
   const acoes: Acao[] = [];
   const rec = configs.get("recuperacao");
   // Fora das 9h às 20h a recuperação não escreve: o caso continua candidato e sai na primeira rodada da manhã.
+  // O pago e cancelado vai na frente: divide com os outros o teto da rodada e o da hora, e é o caso mais sensível.
   if (rec && dentroDoHorario(opcoes.agora ?? new Date())) {
-    for (const c of [...(cru.recuperacao ?? []), ...(cru.recuperacao_pago_cancelado ?? [])]) {
+    for (const c of [...(cru.recuperacao_pago_cancelado ?? []), ...(cru.recuperacao ?? [])]) {
       const a = decidirRecuperacao({ ...c, valor: num(c.valor), pedido: Number(c.pedido), tentativas: Number(c.tentativas ?? 1), pago: c.pago === true }, rec);
       if (a) acoes.push(a);
     }
