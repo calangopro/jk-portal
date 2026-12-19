@@ -690,6 +690,13 @@ WhatsApp aprovado pela Meta, das 9h às 20h, e o Thiago assume quando o cliente
 responde; pedido pago e cancelado vai para o Thiago sem robô; o N8N sai na
 virada, cada parte só depois de o portal fazer a mesma coisa.
 
+**Mudou em 19/12/2026: por enquanto, sem robô.** As etapas novas ficam sem
+Salesbot e o Thiago manda a primeira mensagem de cada negócio (são uns 2 por
+dia). O portal não muda nada: ele só cria, move e fecha o negócio, quem
+mandaria mensagem era o robô. "Segundo contato" vira o lembrete do dia
+seguinte para o Thiago, não uma mensagem automática. Pôr robô depois é só
+configurar o Salesbot da etapa na Kommo.
+
 **O que o N8N fazia, lido em 18/12:** cria um negócio a cada carrinho
 abandonado no ECOMM | RECUPERAÇÃO, etapa Abandono de Carrinho, com contato
 NOVO a cada vez (origem "N8N", tag "Recuperação Cart", campos "Link do
@@ -772,7 +779,8 @@ cancelado é do Thiago, sem robô) e que segue aberto no funil dela
 
 - **Segundo contato:** no dia seguinte (dia de São Paulo), o negócio que
   continua na etapa onde nasceu vai para `etapas.segundo` (escolhida na
-  tela; vazia, não anda). O robô dessa etapa manda a segunda mensagem.
+  tela; vazia, não anda). Sem robô (19/12), é o lembrete para o Thiago
+  chamar de novo; com robô, ele mandaria a segunda mensagem.
 - **Ganho:** o cliente pagou um pedido desde duas horas antes da tentativa.
   Fecha como ganho, de qualquer etapa aberta, com o valor e o Pedido Tray do
   pedido pago. Quem conta a venda é a regra da última assistência
@@ -829,5 +837,7 @@ foi aplicada em 18/12 com tudo desligado.
    robô "Recuperação de carrinho", ligar o "criar" do pós-venda no mesmo
    dia, e os negócios antigos do N8N (os dos últimos 7 dias para o Thiago, o
    resto perdido "Sem retorno"), com confirmação antes de mexer em massa.
-3. **Da JK:** os modelos de WhatsApp de cada etapa (aprovação da Meta) e o
-   Salesbot de cada etapa nova, antes de ligar.
+3. **Da JK:** nada antes de ligar, porque as etapas novas ficam sem robô
+   (decisão de 19/12). Conferir só que nenhuma delas tem Salesbot ligado.
+   Se um dia quiserem robô: os modelos de WhatsApp (aprovação da Meta) e o
+   Salesbot de cada etapa.
