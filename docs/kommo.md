@@ -690,12 +690,15 @@ WhatsApp aprovado pela Meta, das 9h às 20h, e o Thiago assume quando o cliente
 responde; pedido pago e cancelado vai para o Thiago sem robô; o N8N sai na
 virada, cada parte só depois de o portal fazer a mesma coisa.
 
-**Mudou em 19/12/2026: por enquanto, sem robô.** As etapas novas ficam sem
-Salesbot e o Thiago manda a primeira mensagem de cada negócio (são uns 2 por
-dia). O portal não muda nada: ele só cria, move e fecha o negócio, quem
-mandaria mensagem era o robô. "Segundo contato" vira o lembrete do dia
-seguinte para o Thiago, não uma mensagem automática. Pôr robô depois é só
-configurar o Salesbot da etapa na Kommo.
+**Mudou em 19/12/2026, duas vezes.** (1) **Por enquanto, sem robô:** as
+etapas novas ficam sem Salesbot e o vendedor manda a primeira mensagem de
+cada negócio (são uns 2 por dia). O portal só cria, move e fecha o negócio;
+quem mandaria mensagem era o robô. Pôr robô depois é só configurar o
+Salesbot da etapa na Kommo. (2) **Não é mais só o Thiago:** a recuperação
+entra na fila dos vendedores, um cliente de cada vez para cada um, copiando
+o robô de divisão do ECOMM | WHATS, e cada negócio leva uma tarefa para o
+vendedor saber que chegou cliente (seção "A fila dos vendedores", abaixo).
+A etapa "Thiago em contato" virou "Em contato".
 
 **O que o N8N fazia, lido em 18/12:** cria um negócio a cada carrinho
 abandonado no ECOMM | RECUPERAÇÃO, etapa Abandono de Carrinho, com contato
@@ -708,8 +711,9 @@ inclusive de madrugada. Cancelamento, Pix vencido e reembolso não tinham fluxo.
 "Abandono de Carrinho" e "Pedido Aprovado", sem robô e sem negócio:
 Carrinho abandonado (116080507), Pix/boleto pendente (116080515), Cartão
 recusado (116080523), Pagamento vencido (116080531), Pago e cancelado
-(116080539), Segundo contato (116080547) e Thiago em contato (116080555).
-Thiago é o usuário 16073687.
+(116080539), Segundo contato (116080547) e Em contato (116080555, que se
+chamou "Thiago em contato" até 19/12). Os vendedores na Kommo: Kevyn
+15113427, Thiago 16073687 e Pedro 16088131.
 
 ### Fase 1 (este cartão): a recuperação por tipo
 
@@ -742,8 +746,8 @@ Appmax antes de chamar.
   comuns, porque divide com eles o teto da rodada e o da hora.
 - **A lista de campos da Kommo que não vem não perde o caso:** o negócio sai
   sem os campos, com a nota, e o registro diz que os campos ficaram de fora.
-- **O negócio leva o que o N8N não levava:** o responsável escolhido (o
-  Thiago), o nome com o tipo e o pedido, os campos Pedido Tray, Produto (o
+- **O negócio leva o que o N8N não levava:** o responsável (da fila dos
+  vendedores, desde 19/12), uma tarefa para ele, o nome com o tipo e o pedido, os campos Pedido Tray, Produto (o
   3176760, pelo número: a Kommo tem dois campos "Produto"; `camposParaKommo`
   aceita `#<id>`), Loja (E-commerce) e Método de pagamento (Pix ou "Pagamento
   com cartão"; boleto fica vazio, a Kommo não tem a opção), as tags "Painel
@@ -773,14 +777,15 @@ não ganha o negócio de recuperação. É isso que a virada resolve.
 
 Decidido com o Erick em 18/12/2026. Tudo pela rodada de dez em dez minutos,
 das 9h às 20h, só para o negócio que a recuperação comum criou (o pago e
-cancelado é do Thiago, sem robô) e que segue aberto no funil dela
+cancelado fica com o vendedor que o recebeu, sem seguimento) e que segue aberto no funil dela
 (`recuperacao_seguimento` em `kommo_avisos_candidatos`; a conta é
 `decidirSeguimento`, pura):
 
 - **Segundo contato:** no dia seguinte (dia de São Paulo), o negócio que
   continua na etapa onde nasceu vai para `etapas.segundo` (escolhida na
-  tela; vazia, não anda). Sem robô (19/12), é o lembrete para o Thiago
-  chamar de novo; com robô, ele mandaria a segunda mensagem.
+  tela; vazia, não anda), com uma tarefa para o responsável de agora chamar
+  de novo. Sem robô (19/12), é só lembrete; com robô, ele mandaria a segunda
+  mensagem.
 - **Ganho:** o cliente pagou um pedido desde duas horas antes da tentativa.
   Fecha como ganho, de qualquer etapa aberta, com o valor e o Pedido Tray do
   pedido pago. Quem conta a venda é a regra da última assistência
@@ -799,7 +804,7 @@ cancelado é do Thiago, sem robô) e que segue aberto no funil dela
 - **Perdido:** `DIAS_PARA_PERDER` (7, premissa) sem pagar e sem conversa,
   fecha como perdido com o motivo "Sem retorno" (achado pelo nome em
   `kommo_motivos_perda`).
-- **Negócio que uma pessoa levou para outra etapa** (Thiago em contato) não
+- **Negócio que uma pessoa levou para outra etapa** (Em contato) não
   anda nem perde sozinho, e com conversa registrada também não. A escrita
   lê o negócio na Kommo antes e desiste se a etapa mudou
   (`motivoParaNaoSeguir`).
@@ -828,6 +833,47 @@ pedidos pagos de dois dias para o pós-venda criar, etapa errada recusada
 candidato a venda sumiu da lista ao ganhar a escrita de ganho vazio. A 0262
 foi aplicada em 18/12 com tudo desligado.
 
+### A fila dos vendedores (19/12, 0263)
+
+Pedido do Erick: "os leads que chegarem vão um de cada vez pra cada um dos
+vendedores, vai ter fila", copiando o robô "Fila de vendedores | E-commerce"
+(a tabela de horários lá em cima). Na tela, o responsável da recuperação
+ganhou a opção **Fila dos vendedores**: quem está na fila (a vez anda na
+ordem da lista), quem trabalha no sábado, para quem vai o fora do horário e
+o funil dono. Guardado em `kommo_automacoes.fila`; com a fila, o
+`responsavel_id` fica vazio. A conta é `escolherVendedor` (pura), chamada
+pela escrita na hora de criar, com o contato e os negócios lidos AGORA na
+Kommo, nesta ordem:
+
+1. **Contato interno** ("Contato interno" = Sim): não abre negócio.
+2. **Negócio aberto no funil dono** (o ECOMM | WHATS) com um vendedor da
+   fila: fica com ele, em qualquer horário. Não gasta a vez.
+3. **Campo "Vendedor" do contato** (Kevyn, Thiago ou Pedro, comparado pelo
+   nome do usuário na Kommo): fica com ele. Não gasta a vez.
+4. **A vez**, pelo relógio de São Paulo (`vezDaFila`): seg a qui até 18h, sex
+   até 17h e a madrugada são a fila; sábado até 17h é a fila sem quem não
+   trabalha no sábado; o resto é o do fora do horário (sem ele escolhido, a
+   fila continua). A vez anda a partir de quem pegou o último
+   (`kommo_fila_vez`, só a chave de serviço, por `kommo_fila_ultimo` e
+   `kommo_fila_marcar`), e só anda quando o negócio foi criado pela vez.
+
+Como a recuperação só escreve das 9h às 20h, na prática a madrugada não
+acontece, e o que chega de noite entra às 9h, na fila da manhã.
+
+**A tarefa:** todo negócio novo da recuperação leva uma tarefa de follow-up
+para o responsável, com prazo de 1 hora (`PRAZO_DA_TAREFA_MIN`), e o
+segundo contato leva outra para quem cuida do negócio naquela hora. É assim
+que o vendedor fica sabendo, já que não tem robô. Tarefa que falha não
+desfaz o negócio: o registro diz. O registro também diz para quem foi e por
+quê ("Para Thiago, pela vez da fila.").
+
+**Ensaio no banco (desfeito):** a fila válida salva com a ordem, o sábado e
+o fora do horário, e zera o responsável fixo; vendedor inativo ou fila vazia
+são recusados (`fila`); sessão de vendedor não salva; a vez só roda com a
+chave de serviço. A 0263 foi aplicada em 19/12 e a automação segue
+desligada. **Não conferido:** um negócio de verdade criado pela fila, e se o
+app da Kommo no celular avisa a tarefa nova na hora.
+
 ### O que falta (fases seguintes do cartão)
 
 1. **Fase 3:** carrinho abandonado pela API da Tray (`/carts`), depois do
@@ -836,7 +882,9 @@ foi aplicada em 18/12 com tudo desligado.
 2. **Virada:** tirar o acesso da Conversity na Kommo e na Tray, desligar o
    robô "Recuperação de carrinho", ligar o "criar" do pós-venda no mesmo
    dia, e os negócios antigos do N8N (os dos últimos 7 dias para o Thiago, o
-   resto perdido "Sem retorno"), com confirmação antes de mexer em massa.
+   resto perdido "Sem retorno"; decidido em 18/12, antes da fila: confirmar
+   na virada se esses também entram na fila), com confirmação antes de mexer
+   em massa.
 3. **Da JK:** nada antes de ligar, porque as etapas novas ficam sem robô
    (decisão de 19/12). Conferir só que nenhuma delas tem Salesbot ligado.
    Se um dia quiserem robô: os modelos de WhatsApp (aprovação da Meta) e o

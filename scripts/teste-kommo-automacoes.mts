@@ -38,8 +38,13 @@ import {
   meioDiaEmSaoPaulo,
   motivoParaNaoMover,
   telefoneDoPainel,
+  escolherVendedor,
+  lerFila,
+  vendedorDoContato,
+  vezDaFila,
   type Acao,
   type Configuracao,
+  type FilaDeVendedores,
 } from "../src/lib/kommo/automacoes-regra.ts";
 import * as conta from "../src/lib/kommo/conta.ts";
 import { SETORES } from "../src/lib/painel/setores.ts";
@@ -301,7 +306,7 @@ console.log("\nLeitura da Kommo");
 
 type Chamada = { caminho: string; metodo: string; corpo?: unknown };
 
-function bancoDeMentira(opcoes: { reserva?: Record<string, unknown> } = {}) {
+function bancoDeMentira(opcoes: { reserva?: Record<string, unknown>; ultimo?: number | null } = {}) {
   const rpcs: { nome: string; args: Record<string, unknown> }[] = [];
   const db = {
     rpcs,
@@ -309,6 +314,8 @@ function bancoDeMentira(opcoes: { reserva?: Record<string, unknown> } = {}) {
       rpcs.push({ nome, args });
       if (nome === "kommo_escrita_reservar") return { data: opcoes.reserva ?? { ok: true, id: 1, feita_por: "autor" }, error: null };
       if (nome === "kommo_escrita_terminar") return { data: { ok: true }, error: null };
+      if (nome === "kommo_fila_ultimo") return { data: opcoes.ultimo ?? null, error: null };
+      if (nome === "kommo_fila_marcar") return { data: null, error: null };
       return { data: null, error: { message: "inesperado" } };
     },
   };
@@ -572,6 +579,118 @@ console.log("\nEscrita: tarefa");
   confere("negócio fechado na Kommo: desiste", r2.estado === "desistiu" && !k2.chamadas.some((c) => c.metodo === "POST"));
 }
 
+console.log("\nFila dos vendedores da recuperação");
+{
+  // 19/12/2026 é sábado; São Paulo é UTC-3.
+  const em = (iso: string) => new Date(iso);
+  confere("seg 10h é a fila", vezDaFila(em("2026-12-21T13:00:00Z")) === "fila");
+  confere("seg 18h30 é fora do horário", vezDaFila(em("2026-12-21T21:30:00Z")) === "fora");
+  confere("seg 7h (madrugada) é a fila", vezDaFila(em("2026-12-21T10:00:00Z")) === "fila");
+  confere("sex 16h é a fila, sex 17h30 é fora", vezDaFila(em("2026-12-18T19:00:00Z")) === "fila" && vezDaFila(em("2026-12-18T20:30:00Z")) === "fora");
+  confere("sáb 10h é a fila de sábado, sáb 17h é fora", vezDaFila(em("2026-12-19T13:00:00Z")) === "sabado" && vezDaFila(em("2026-12-19T20:00:00Z")) === "fora");
+  confere("dom 10h é fora, dom 7h é a fila", vezDaFila(em("2026-12-20T13:00:00Z")) === "fora" && vezDaFila(em("2026-12-20T10:00:00Z")) === "fila");
+
+  const fila: FilaDeVendedores = {
+    membros: [{ id: 1, nome: "Kevyn", sabado: true }, { id: 2, nome: "Thiago", sabado: true }, { id: 3, nome: "Pedro", sabado: false }],
+    foraDoHorario: 2,
+    funilDono: 77,
+  };
+  const seg = em("2026-12-21T13:00:00Z");
+  const ctx = { interno: false, donosNoFunil: [] as number[], campoVendedor: null as string | null, ultimo: null as number | null, agora: seg };
+  const quem = (v: ReturnType<typeof escolherVendedor>) => ("desistir" in v ? `x:${v.desistir}` : `${v.id}:${v.por}`);
+  confere("contato interno: não abre negócio", "desistir" in escolherVendedor(fila, { ...ctx, interno: true }));
+  confere("negócio aberto no WhatsApp com um vendedor: fica com ele, até no sábado", quem(escolherVendedor(fila, { ...ctx, donosNoFunil: [99, 3], agora: em("2026-12-19T13:00:00Z") })) === "3:whats");
+  confere("dono que não é da fila não conta", quem(escolherVendedor(fila, { ...ctx, donosNoFunil: [99] })) === "1:fila");
+  confere("campo Vendedor do contato, sem caixa nem acento", quem(escolherVendedor(fila, { ...ctx, campoVendedor: "thiago" })) === "2:campo");
+  confere("a vez começa no primeiro", quem(escolherVendedor(fila, ctx)) === "1:fila");
+  confere("a vez anda depois do último", quem(escolherVendedor(fila, { ...ctx, ultimo: 1 })) === "2:fila" && quem(escolherVendedor(fila, { ...ctx, ultimo: 2 })) === "3:fila");
+  confere("a vez volta ao começo", quem(escolherVendedor(fila, { ...ctx, ultimo: 3 })) === "1:fila");
+  confere("último que saiu da fila: começa do primeiro", quem(escolherVendedor(fila, { ...ctx, ultimo: 999 })) === "1:fila");
+  confere("no sábado pula quem não trabalha no sábado", quem(escolherVendedor(fila, { ...ctx, ultimo: 2, agora: em("2026-12-19T13:00:00Z") })) === "1:fila");
+  confere("fora do horário vai para o escolhido", quem(escolherVendedor(fila, { ...ctx, agora: em("2026-12-21T21:30:00Z") })) === "2:fora");
+  confere("sem o do fora do horário, a fila continua", quem(escolherVendedor({ ...fila, foraDoHorario: null }, { ...ctx, ultimo: 1, agora: em("2026-12-21T21:30:00Z") })) === "2:fila");
+  confere("ninguém pode no sábado e sem fora do horário: fica sem responsável", quem(escolherVendedor({ membros: [{ id: 3, nome: "Pedro", sabado: false }], foraDoHorario: null, funilDono: null }, { ...ctx, agora: em("2026-12-19T13:00:00Z") })) === "null:ninguem");
+
+  const contato = { custom_fields_values: [{ field_name: "Vendedor", values: [{ value: "Pedro" }] }, { field_name: "Contato interno", values: [{ value: "Sim" }] }] };
+  const lido = vendedorDoContato(contato);
+  confere("lê o Vendedor e o Contato interno do contato", lido.campoVendedor === "Pedro" && lido.interno);
+  confere("contato sem os campos", JSON.stringify(vendedorDoContato({})) === JSON.stringify({ campoVendedor: null, interno: false }));
+
+  const usuarios = [{ id: 1, nome: "Kevyn", ativo: true }, { id: 2, nome: "Thiago", ativo: true }, { id: 3, nome: "Pedro", ativo: true }, { id: 4, nome: "Saiu", ativo: false }];
+  const guardada = { membros: [{ id: 1, sabado: true }, { id: 4, sabado: true }, { id: 3, sabado: false }, { id: 1, sabado: true }], fora_do_horario: 4, funil_dono: 77 };
+  const f = lerFila(guardada, usuarios)!;
+  confere("a fila lida tira quem saiu da Kommo e o repetido, e põe o nome", JSON.stringify(f.membros) === JSON.stringify([{ id: 1, nome: "Kevyn", sabado: true }, { id: 3, nome: "Pedro", sabado: false }]));
+  confere("fora do horário inativo não vale", f.foraDoHorario === null && f.funilDono === 77);
+  confere("sem fila guardada, não há fila", lerFila(null, usuarios) === null);
+  confere("fila sem vendedor não liga", conferirConfig(base("recuperacao", { fila: { membros: [], foraDoHorario: null, funilDono: null } }), funis) !== null);
+
+  const cfg = base("recuperacao", { etapaId: 10, fila: { membros: [{ id: 1, nome: "Kevyn", sabado: true }, { id: 2, nome: "Thiago", sabado: true }], foraDoHorario: null, funilDono: 77 } });
+  const caso = { cliente: "5511987654321", pedido: 12241, tentativas: 1, valor: 488.4, nome: "Ana Souza", telefone: "5511987654321", email: null, aguardando: false, itens: "Par Elegance", situacao: "cancelado", status: "CANCELADO AUT", pagamento_tipo: "Cartão de Crédito - Appmax", pago: false };
+  const acao = decidirRecuperacao(caso, cfg)!;
+  confere("o caso leva a fila e a tarefa", acao.tipo === "criar_negocio" && acao.fila?.membros.length === 2 && acao.tarefa?.texto.startsWith("Chamar Ana") === true);
+  const seg2 = decidirSeguimento({ negocio_id: 503, etapa_id: 10, criado_em: "2026-12-18T15:00:00Z", cliente: "x", pedido_ref: 12241, nome: "Ana", pago: null, ajudou: null }, base("recuperacao", { etapaId: 10, etapas: { segundo: 30 } }), em("2026-12-19T15:00:00Z"), 1)!;
+  confere("o segundo contato leva tarefa", seg2.tipo === "seguir_negocio" && seg2.tarefa?.texto.startsWith("Segundo contato") === true);
+
+  // Escrita: a vez anda (sem sábado de fora e sem fora do horário, vale a qualquer hora em que o teste rode).
+  const negocioCriado = (contatos: unknown, leads: unknown[]) =>
+    kommoDeMentira((c) => {
+      if (c.caminho.startsWith("/api/v4/contacts")) return contatos;
+      if (c.caminho.startsWith("/api/v4/leads?")) return { _embedded: { leads } };
+      if (c.caminho.startsWith("/api/v4/leads/custom_fields")) return { _embedded: { custom_fields: [] } };
+      if (c.caminho === "/api/v4/leads/complex") return [{ id: 2001 }];
+      if (c.caminho === "/api/v4/leads/2001") return { id: 2001, pipeline_id: FUNIL, status_id: 10, responsible_user_id: 2 };
+      return null;
+    });
+  esquecerCamposDaKommo();
+  const k = negocioCriado({ _embedded: { contacts: [] } }, []);
+  const db = bancoDeMentira({ ultimo: 1 });
+  const r = await escreverNaKommo(db as never, k.pedir as never, acao);
+  const corpo = (k.chamadas.find((c) => c.caminho === "/api/v4/leads/complex")?.corpo as { responsible_user_id: number }[])[0];
+  const tarefa = (k.chamadas.find((c) => c.caminho === "/api/v4/tasks")?.corpo as { responsible_user_id: number; entity_id: number; complete_till: number }[] | undefined)?.[0];
+  confere("pela vez: depois do Kevyn, o Thiago", r.estado === "ok" && corpo.responsible_user_id === 2);
+  confere("a vez guardada é a do Thiago", db.rpcs.find((x) => x.nome === "kommo_fila_marcar")?.args.p_usuario === 2);
+  confere("a tarefa vai para o Thiago, no negócio criado, com prazo de 1 hora", tarefa?.responsible_user_id === 2 && tarefa.entity_id === 2001 && Math.abs(tarefa.complete_till - (Date.now() / 1000 + 3600)) < 60);
+  confere("o registro diz para quem foi", String(terminou(db).p_erro).includes("Thiago, pela vez da fila"));
+
+  const comDono = { _embedded: { contacts: [{ id: 600, custom_fields_values: [{ field_code: "PHONE", values: [{ value: "11987654321" }] }], _embedded: { leads: [{ id: 80 }] } }] } };
+  const k2 = negocioCriado(comDono, [{ id: 80, pipeline_id: 77, status_id: 5, responsible_user_id: 1 }]);
+  const db2 = bancoDeMentira({ ultimo: 1 });
+  const r2 = await escreverNaKommo(db2 as never, k2.pedir as never, acao);
+  const corpo2 = (k2.chamadas.find((c) => c.caminho === "/api/v4/leads/complex")?.corpo as { responsible_user_id: number }[])[0];
+  confere("cliente com negócio aberto no WhatsApp: fica com o vendedor dele, e a vez não anda", r2.estado === "ok" && corpo2.responsible_user_id === 1 && !db2.rpcs.some((x) => x.nome === "kommo_fila_marcar"));
+
+  const interno = { _embedded: { contacts: [{ id: 601, custom_fields_values: [{ field_code: "PHONE", values: [{ value: "11987654321" }] }, { field_name: "Contato interno", values: [{ value: "Sim" }] }] }] } };
+  const k3 = negocioCriado(interno, []);
+  const r3 = await escreverNaKommo(bancoDeMentira() as never, k3.pedir as never, acao);
+  confere("contato interno: desiste sem criar", r3.estado === "desistiu" && !k3.chamadas.some((c) => c.metodo === "POST"));
+
+  const k4 = kommoDeMentira((c) => {
+    if (c.caminho.startsWith("/api/v4/contacts")) return { _embedded: { contacts: [] } };
+    if (c.caminho.startsWith("/api/v4/leads/custom_fields")) return { _embedded: { custom_fields: [] } };
+    if (c.caminho === "/api/v4/leads/complex") return [{ id: 2002 }];
+    if (c.caminho === "/api/v4/leads/2002") return { id: 2002, pipeline_id: FUNIL, status_id: 10 };
+    if (c.caminho === "/api/v4/tasks") return new ErroHttp(400, "Kommo respondeu 400");
+    return null;
+  });
+  const r4 = await escreverNaKommo(bancoDeMentira() as never, k4.pedir as never, acao);
+  confere("tarefa recusada: o negócio fica, e o registro diz", r4.estado === "ok" && r4.detalhe?.includes("tarefa") === true);
+
+  // Segundo contato: a tarefa vai para o responsável de agora.
+  let etapa = 10;
+  const k5 = kommoDeMentira((c) => {
+    if (c.caminho === "/api/v4/leads/503" && c.metodo === "PATCH") {
+      etapa = (c.corpo as { status_id: number }).status_id;
+      return { id: 503 };
+    }
+    if (c.caminho === "/api/v4/leads/503") return { id: 503, pipeline_id: FUNIL, status_id: etapa, responsible_user_id: 3 };
+    return null;
+  });
+  const r5 = await escreverNaKommo(bancoDeMentira() as never, k5.pedir as never, seg2);
+  const t5 = (k5.chamadas.find((c) => c.caminho === "/api/v4/tasks")?.corpo as { responsible_user_id: number }[] | undefined)?.[0];
+  confere("segundo contato: move e cria a tarefa para quem cuida agora", r5.estado === "ok" && t5?.responsible_user_id === 3);
+  esquecerCamposDaKommo();
+}
+
 console.log("\nTela, rotina e banco");
 {
   const item = SETORES.flatMap((s) => s.itens).find((i) => i.href === "/admin/kommo/automacoes");
@@ -613,6 +732,13 @@ console.log("\nTela, rotina e banco");
   confere("0262: o ganho vazio não vira venda", m2.includes("'recuperacao:ganho_vazio:' || n.id") && m2.includes("kommo_vendas_candidatos"));
   confere("0262: as chaves do código batem com as do banco", ["'segundo'", "'criar_em'", "recuperacao:ganho:", "recuperacao:perdido:", "recuperacao_seguimento", "motivo_sem_retorno", "do_pedido"].every((t) => m2.includes(t)));
   confere("0262: o funil de venda é a mesma expressão de vendas.ts", m2.includes("f.nome ~* '^\\s*ecomm.*(whats|recupera)' and f.nome !~* '(p[oó]s|sac|pdv)'"));
+
+  const m3 = readFileSync("supabase/migrations/0263_fila_da_recuperacao.sql", "utf8");
+  confere("0263 sem policy e sem travessão", !/create policy/i.test(m3) && !/[—–]/.test(m3));
+  confere("0263: a vez é só da chave de serviço", /grant execute on function public\.kommo_fila_ultimo\(text\) to service_role/.test(m3) && /grant execute on function public\.kommo_fila_marcar\(text, bigint\) to service_role/.test(m3) && !/kommo_fila_[a-z]+\([^)]*\) to authenticated/.test(m3));
+  confere("0263: salvar continua desligando", /ativa = false, ativada_por = null, ativada_em = null/.test(m3));
+  confere("0263: as chaves da fila batem com o código", ["'membros'", "'sabado'", "'fora_do_horario'", "'funil_dono'"].every((t) => m3.includes(t)));
+  confere("a rodada e a escrita usam as funções da vez", rodada.includes('"kommo_automacoes"') && readFileSync("src/lib/kommo/escrever.ts", "utf8").includes('"kommo_fila_marcar"'));
 }
 
 console.log("\nSó escrever.ts escreve na Kommo");

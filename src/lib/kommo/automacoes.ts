@@ -17,6 +17,7 @@ import {
   decidirSac,
   decidirTarefa,
   ehAutomacao,
+  lerFila,
   telefoneDoPainel,
   type Acao,
   type CandidatoDePosVenda,
@@ -134,7 +135,21 @@ export async function rodarAvisosDaKommo(db: SupabaseClient, opcoes: { pedir?: P
   }
 
   const acoes: Acao[] = [];
-  const rec = configs.get("recuperacao");
+  let rec = configs.get("recuperacao");
+  if (rec) {
+    // A fila dos vendedores (0263) mora fora dos candidatos: a configuração e o nome de cada vendedor.
+    const [cfg, usuarios] = await Promise.all([
+      db.from("kommo_automacoes").select("fila").eq("id", "recuperacao").maybeSingle(),
+      db.from("kommo_usuarios").select("id, nome, ativo"),
+    ]);
+    if (cfg.error || usuarios.error) {
+      // Sem saber a fila, o negócio cairia no responsável errado: a recuperação espera a próxima rodada.
+      console.error("[kommo/avisos] fila da recuperação:", cfg.error?.message ?? usuarios.error?.message);
+      rec = undefined;
+    } else if (cfg.data?.fila) {
+      rec = { ...rec, fila: lerFila(cfg.data.fila, (usuarios.data ?? []).map((u) => ({ id: Number(u.id), nome: String(u.nome ?? ""), ativo: u.ativo === true }))) ?? { membros: [], foraDoHorario: null, funilDono: null } };
+    }
+  }
   // Fora das 9h às 20h a recuperação não escreve: o caso continua candidato e sai na primeira rodada da manhã.
   // Ordem (as três dividem o teto da rodada e o da hora): o pago e cancelado, que é o caso mais sensível;
   // depois o seguimento dos negócios abertos (segundo contato no dia seguinte, ganho, perdido); por último os casos novos.

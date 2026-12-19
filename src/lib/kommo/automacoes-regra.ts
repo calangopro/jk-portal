@@ -71,6 +71,118 @@ export function dentroDoHorario(agora: Date, h: { de: number; ate: number } = HO
   return hora >= h.de && hora < h.ate;
 }
 
+// ---- a fila dos vendedores da recuperação (cartão 151, 19/12/2026)
+
+/**
+ * Pedido do Erick em 19/12/2026: a recuperação deixa de ir toda para o Thiago e
+ * entra na fila dos vendedores, copiando o robô "Fila de vendedores |
+ * E-commerce" da Kommo (lido em 30/11/2026, `docs/kommo.md`): contato interno
+ * fica de fora; cliente com negócio aberto no funil dono (o ECOMM | WHATS) vai
+ * para o vendedor desse negócio; contato com o campo "Vendedor" preenchido vai
+ * para esse vendedor; o resto vai pela vez, no horário do robô. Quem está na
+ * fila, quem não trabalha no sábado e quem pega o fora do horário vêm da tela,
+ * nunca do código.
+ */
+export type MembroDaFila = { id: number; nome: string; sabado: boolean };
+export type FilaDeVendedores = { membros: MembroDaFila[]; foraDoHorario: number | null; funilDono: number | null };
+/** O que a tela guarda em `kommo_automacoes.fila` (0263). */
+export type FilaGuardada = { membros: { id: number; sabado: boolean }[]; fora_do_horario: number | null; funil_dono: number | null };
+
+/**
+ * Qual regra do robô vale agora, no relógio de São Paulo: seg a qui 0h às 18h
+ * e sex 0h às 17h (o horário comercial e a madrugada) e dom 0h às 8h são a
+ * fila; sáb 0h às 17h é a fila de sábado; o resto é fora do horário.
+ */
+export type VezDaFila = "fila" | "sabado" | "fora";
+const diaEHoraEmSaoPaulo = new Intl.DateTimeFormat("en-US", { timeZone: "America/Sao_Paulo", weekday: "short", hour: "numeric", hourCycle: "h23" });
+export function vezDaFila(agora: Date): VezDaFila {
+  const partes = diaEHoraEmSaoPaulo.formatToParts(agora);
+  const dia = partes.find((p) => p.type === "weekday")?.value ?? "";
+  const hora = Number(partes.find((p) => p.type === "hour")?.value ?? 0);
+  if (dia === "Sat") return hora < 17 ? "sabado" : "fora";
+  if (dia === "Sun") return hora < 8 ? "fila" : "fora";
+  if (dia === "Fri") return hora < 17 ? "fila" : "fora";
+  return hora < 18 ? "fila" : "fora";
+}
+
+const semAcento = (t: string | null | undefined) => String(t ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase();
+
+export type ContextoDaFila = {
+  /** O contato tem "Contato interno" = Sim. */
+  interno: boolean;
+  /** Os responsáveis dos negócios ABERTOS do cliente no funil dono, lidos agora na Kommo. */
+  donosNoFunil: number[];
+  /** A opção do campo "Vendedor" do contato. */
+  campoVendedor: string | null;
+  /** Quem recebeu o último negócio pela vez da fila. */
+  ultimo: number | null;
+  agora: Date;
+};
+export type VendedorDaFila =
+  | { desistir: string }
+  | { id: number | null; por: "whats" | "campo" | "fila" | "fora" | "ninguem" };
+
+export function escolherVendedor(fila: FilaDeVendedores, ctx: ContextoDaFila): VendedorDaFila {
+  if (ctx.interno) return { desistir: "Contato interno da loja: a recuperação não abre negócio." };
+  const membros = fila.membros;
+  const dono = ctx.donosNoFunil.find((id) => membros.some((m) => m.id === id));
+  if (dono !== undefined) return { id: dono, por: "whats" };
+  const doCampo = ctx.campoVendedor ? membros.find((m) => semAcento(m.nome) === semAcento(ctx.campoVendedor)) : undefined;
+  if (doCampo) return { id: doCampo.id, por: "campo" };
+  const vez = vezDaFila(ctx.agora);
+  if (vez === "fora" && fila.foraDoHorario !== null) return { id: fila.foraDoHorario, por: "fora" };
+  const podem = (m: MembroDaFila) => vez !== "sabado" || m.sabado;
+  if (!membros.some(podem)) return fila.foraDoHorario !== null ? { id: fila.foraDoHorario, por: "fora" } : { id: null, por: "ninguem" };
+  // A vez anda na ordem da lista, a partir de quem pegou o último; quem não pode agora (o sábado) é pulado.
+  const desde = ctx.ultimo === null ? -1 : membros.findIndex((m) => m.id === ctx.ultimo);
+  for (let i = 1; i <= membros.length; i++) {
+    const m = membros[(desde + i + membros.length) % membros.length];
+    if (podem(m)) return { id: m.id, por: "fila" };
+  }
+  return { id: null, por: "ninguem" };
+}
+
+/** O contato como a busca (`GET /contacts?query=`) devolve: o "Vendedor" e o "Contato interno". */
+export function vendedorDoContato(contato: { custom_fields_values?: { field_name?: string; values?: { value?: unknown }[] }[] | null } | null | undefined): { campoVendedor: string | null; interno: boolean } {
+  const campos = contato?.custom_fields_values ?? [];
+  const valor = (nome: string) => {
+    const v = campos.find((f) => semAcento(f.field_name) === nome)?.values?.[0]?.value;
+    return v === undefined || v === null || v === "" ? null : String(v);
+  };
+  return { campoVendedor: valor("vendedor"), interno: semAcento(valor("contato interno")) === "sim" };
+}
+
+/** O que a tela guardou, com o nome de cada vendedor (de `kommo_usuarios`) e só quem está ativo na Kommo. */
+export function lerFila(guardada: unknown, usuarios: { id: number; nome: string; ativo: boolean }[]): FilaDeVendedores | null {
+  const g = guardada as Partial<FilaGuardada> | null;
+  if (!g || !Array.isArray(g.membros)) return null;
+  const ativo = (id: unknown) => usuarios.find((u) => u.ativo && u.id === Number(id));
+  const membros: MembroDaFila[] = [];
+  for (const m of g.membros) {
+    const u = ativo(m?.id);
+    if (u && !membros.some((x) => x.id === u.id)) membros.push({ id: u.id, nome: u.nome, sabado: m.sabado !== false });
+  }
+  const fora = ativo(g.fora_do_horario);
+  if (!membros.length && !fora) return null;
+  const dono = Number(g.funil_dono);
+  return { membros, foraDoHorario: fora ? fora.id : null, funilDono: Number.isSafeInteger(dono) && dono > 0 ? dono : null };
+}
+
+/** A tarefa que avisa o vendedor na Kommo: prazo curto, porque o cliente acabou de travar. */
+export const PRAZO_DA_TAREFA_MIN = 60;
+
+/** Como a escolha aparece no registro. */
+export function textoDaEscolha(nome: string | null, por: "whats" | "campo" | "fila" | "fora" | "ninguem"): string {
+  const quem = nome ?? "o responsável que a Kommo escolher";
+  return {
+    whats: `Para ${quem}, que já atende o cliente no WhatsApp.`,
+    campo: `Para ${quem}, o vendedor do contato.`,
+    fila: `Para ${quem}, pela vez da fila.`,
+    fora: `Para ${quem}, fora do horário da fila.`,
+    ninguem: `Ninguém da fila pode agora: fica com ${quem}.`,
+  }[por];
+}
+
 /**
  * O campo "Produto" que o e-commerce usa na Kommo. A conta tem DOIS campos
  * com esse nome (3173632 e 3176760), e o carrinho do N8N preenche o 3176760
@@ -128,7 +240,7 @@ export const AUTOMACOES: { id: IdDaAutomacao; nome: string; quando: string; efei
     id: "recuperacao",
     nome: "Recuperação de pedido",
     quando: "Um cliente cria pedido na loja e não paga (Pix ou boleto esperando, cartão recusado, pagamento vencido), pela mesma regra da fila de recuperação, e passa o tempo de espera sem pagar. Ou um pedido pago é cancelado depois.",
-    efeito: "Cria um negócio novo na etapa do tipo do caso (ou na etapa geral), para o responsável escolhido, com o contato do cliente (o que já existe na Kommo, ou um novo com nome, telefone e e-mail do pedido), o maior valor tentado, os campos Pedido Tray, Produto, Loja e Método de pagamento, a tag do tipo e uma nota com o motivo. Um por cliente a cada 30 dias. Pedido pago e cancelado só entra com etapa própria, um negócio por pedido. Não cria se o cliente já tem negócio aberto naquele funil. Depois, o negócio anda sozinho: no dia seguinte vai para a etapa de segundo contato (se escolhida); quando o cliente paga, fecha como ganho no nome de quem conversou com ele, ou como ganho vazio, que não conta como venda de ninguém; com 7 dias sem pagar e sem conversa, fecha como perdido, sem retorno. Negócio que uma pessoa levou para outra etapa não anda sozinho. Só escreve das 9h às 20h.",
+    efeito: "Cria um negócio novo na etapa do tipo do caso (ou na etapa geral), para o responsável escolhido ou pela fila dos vendedores (o vendedor que já atende o cliente no WhatsApp, o vendedor do contato, ou a vez, no horário do robô da Kommo), com uma tarefa para ele chamar o cliente em até 1 hora, com o contato do cliente (o que já existe na Kommo, ou um novo com nome, telefone e e-mail do pedido), o maior valor tentado, os campos Pedido Tray, Produto, Loja e Método de pagamento, a tag do tipo e uma nota com o motivo. Um por cliente a cada 30 dias. Pedido pago e cancelado só entra com etapa própria, um negócio por pedido. Não cria se o cliente já tem negócio aberto naquele funil. Depois, o negócio anda sozinho: no dia seguinte vai para a etapa de segundo contato (se escolhida); quando o cliente paga, fecha como ganho no nome de quem conversou com ele, ou como ganho vazio, que não conta como venda de ninguém; com 7 dias sem pagar e sem conversa, fecha como perdido, sem retorno. Negócio que uma pessoa levou para outra etapa não anda sozinho. Só escreve das 9h às 20h.",
     mandaMensagem: true,
   },
   {
@@ -182,6 +294,8 @@ export type Configuracao = {
   responsavelId: number | null;
   esperaMin: number;
   limitePorHora: number;
+  /** recuperacao: a fila dos vendedores (0263). Com ela, `responsavelId` não vale. */
+  fila?: FilaDeVendedores | null;
 };
 
 /** As chaves de `kommo_automacoes.etapas`: as mesmas que `kommo_automacao_salvar` guarda (0262). */
@@ -208,6 +322,7 @@ export function conferirConfig(c: Configuracao, funis: FunilParaConferir[]): str
     if (!etapa) return "Escolha a etapa onde o negócio nasce.";
     if (!aberta(etapa.tipo)) return "O negócio não pode nascer numa etapa de ganho ou de perda.";
     if (c.id === "recuperacao") {
+      if (c.fila && !c.fila.membros.length) return "Escolha pelo menos um vendedor para a fila.";
       for (const t of CHAVES_DA_RECUPERACAO) {
         const id = c.etapas[t];
         if (id === null || id === undefined) continue;
@@ -273,6 +388,10 @@ export type Acao =
       nota?: string;
       /** Cria mesmo com outro negócio aberto do cliente no funil (o pago e cancelado: é outro assunto). */
       mesmoComAberto?: boolean;
+      /** O responsável sai da fila dos vendedores, escolhido na hora de escrever (lendo a Kommo). */
+      fila?: FilaDeVendedores | null;
+      /** A tarefa que avisa o responsável, criada logo depois do negócio. */
+      tarefa?: { texto: string; prazoMin: number };
     }
   | {
       tipo: "mover_negocio";
@@ -312,6 +431,8 @@ export type Acao =
       tags?: string[];
       campos?: Record<string, string | number>;
       nota?: string;
+      /** A tarefa para o responsável de agora, depois de mover (o segundo contato). */
+      tarefa?: { texto: string; prazoMin: number };
     }
   | {
       tipo: "criar_tarefa";
@@ -446,6 +567,8 @@ export function decidirRecuperacao(c: CandidatoDeRecuperacao, cfg: Configuracao)
     contato: { nome, telefone, email },
     nota: nota.replace(/[—–]/g, ",").slice(0, 3000),
     ...(tipo === "pago_cancelado" ? { mesmoComAberto: true } : {}),
+    ...(cfg.fila ? { fila: cfg.fila } : {}),
+    tarefa: { texto: limpo(`Chamar ${primeiroNome(nome) || "o cliente"}: ${NOME_DO_TIPO[tipo].toLowerCase()}, pedido ${c.pedido}. O que aconteceu está na nota do negócio.`, 250), prazoMin: PRAZO_DA_TAREFA_MIN },
   };
 }
 
@@ -480,9 +603,10 @@ const diaEmSaoPaulo = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: 
  * O que fazer com o negócio de recuperação aberto. Ganho quando o cliente pagou
  * (no nome de quem ajudou, ou ganho vazio); perdido "Sem retorno" depois de
  * `DIAS_PARA_PERDER` sem pagar e sem conversa; e, no dia seguinte ao nascer,
- * para a etapa de segundo contato (o robô dela manda a segunda mensagem).
+ * para a etapa de segundo contato, com uma tarefa para o responsável chamar de
+ * novo (sem robô desde 19/12/2026: quem manda a mensagem é o vendedor).
  * Perdido e segundo contato só mexem no negócio que continua nas etapas do
- * painel: o que uma pessoa levou para outra etapa (Thiago em contato) é dela.
+ * painel: o que uma pessoa levou para outra etapa (Em contato) é dela.
  */
 export function decidirSeguimento(c: CandidatoDeSeguimento, cfg: Configuracao, agora: Date, motivoSemRetorno: number | null): Acao | null {
   if (cfg.id !== "recuperacao" || cfg.funilId === null || cfg.etapaId === null) return null;
@@ -551,6 +675,7 @@ export function decidirSeguimento(c: CandidatoDeSeguimento, cfg: Configuracao, a
       rotulo: `${nome}, pedido ${c.pedido_ref}: segundo contato`,
       deEtapas: nascer,
       paraEtapaId: segundo,
+      tarefa: { texto: limpo(`Segundo contato: chamar ${primeiroNome(c.nome) || "o cliente"} de novo, pedido ${c.pedido_ref}.`, 250), prazoMin: PRAZO_DA_TAREFA_MIN },
     };
   }
   return null;
@@ -893,7 +1018,7 @@ export function corpoDoMovimento(a: Extract<Acao, { tipo: "mover_negocio" }>): u
 }
 
 /** `POST /api/v4/tasks`: tarefa de contato (tipo 1) no negócio. */
-export function corpoDaTarefa(a: Extract<Acao, { tipo: "criar_tarefa" }>): unknown[] {
+export function corpoDaTarefa(a: Pick<Extract<Acao, { tipo: "criar_tarefa" }>, "texto" | "prazo" | "negocioId" | "responsavelId">): unknown[] {
   return [
     {
       task_type_id: 1,
@@ -942,13 +1067,13 @@ export function motivoParaNaoMover(a: Extract<Acao, { tipo: "mover_negocio" }>, 
 }
 
 /** Os contatos da busca (`GET /contacts?query=`) que são mesmo deste cliente, pelo telefone ou pelo e-mail. */
-export function contatosDoCliente(cru: unknown, contato: ContatoNovo): { id: number; negocios: number[] }[] {
+export function contatosDoCliente(cru: unknown, contato: ContatoNovo): ({ id: number; negocios: number[] } & ReturnType<typeof vendedorDoContato>)[] {
   const lista = ((cru as { _embedded?: { contacts?: unknown[] } } | null)?._embedded?.contacts ?? []) as {
     id?: unknown;
-    custom_fields_values?: { field_code?: string; values?: { value?: unknown }[] }[] | null;
+    custom_fields_values?: { field_code?: string; field_name?: string; values?: { value?: unknown }[] }[] | null;
     _embedded?: { leads?: { id?: unknown }[] };
   }[];
-  const achados: { id: number; negocios: number[] }[] = [];
+  const achados: ({ id: number; negocios: number[] } & ReturnType<typeof vendedorDoContato>)[] = [];
   for (const c of lista) {
     if (!Number.isSafeInteger(Number(c.id))) continue;
     const campos = c.custom_fields_values ?? [];
@@ -956,7 +1081,7 @@ export function contatosDoCliente(cru: unknown, contato: ContatoNovo): { id: num
     const casaTelefone = Boolean(contato.telefone) && valores("PHONE").some((v) => telefoneDoPainel(v) === contato.telefone);
     const casaEmail = Boolean(contato.email) && valores("EMAIL").some((v) => v.trim().toLowerCase() === contato.email);
     if (!casaTelefone && !casaEmail) continue;
-    achados.push({ id: Number(c.id), negocios: (c._embedded?.leads ?? []).map((l) => Number(l.id)).filter((n) => Number.isSafeInteger(n)) });
+    achados.push({ id: Number(c.id), negocios: (c._embedded?.leads ?? []).map((l) => Number(l.id)).filter((n) => Number.isSafeInteger(n)), ...vendedorDoContato(c) });
   }
   return achados;
 }

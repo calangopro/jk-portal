@@ -17,8 +17,23 @@ import {
   TIPOS_DE_RECUPERACAO,
   conferirConfig,
   type ChaveDeEtapa,
+  type FilaGuardada,
   type IdDaAutomacao,
 } from "@/lib/kommo/automacoes-regra";
+
+/** A fila como a tela edita: quem está nela, quem trabalha no sábado, o fora do horário e o funil dono. */
+type FilaNaTela = { usa: boolean; na: number[]; semSabado: number[]; fora: string; dono: string };
+const filaDaTela = (g: FilaGuardada | null | undefined): FilaNaTela => ({
+  usa: Boolean(g),
+  na: g?.membros.map((m) => m.id) ?? [],
+  semSabado: g?.membros.filter((m) => m.sabado === false).map((m) => m.id) ?? [],
+  fora: g?.fora_do_horario ? String(g.fora_do_horario) : "",
+  dono: g?.funil_dono ? String(g.funil_dono) : "",
+});
+const filaParaSalvar = (f: FilaNaTela): FilaGuardada | null =>
+  f.usa
+    ? { membros: f.na.map((id) => ({ id, sabado: !f.semSabado.includes(id) })), fora_do_horario: f.fora ? Number(f.fora) : null, funil_dono: f.dono ? Number(f.dono) : null }
+    : null;
 import type { ResultadoDaAutomacao } from "./actions";
 import { BalcaoNaKommo, type ConfigDoBalcao } from "./BalcaoNaKommo";
 
@@ -32,6 +47,8 @@ export type DadosDasAutomacoes = {
     etapa_id: number | null;
     etapas: Partial<Record<ChaveDeEtapa, number | null>>;
     responsavel_id: number | null;
+    /** Só a recuperação (0263). */
+    fila?: FilaGuardada | null;
     espera_min: number;
     limite_por_hora: number;
     ativada_em: string | null;
@@ -111,6 +128,7 @@ function Cartao({ a, dados, aoSalvar, aoLigar, aoDesligar }: { a: Automacao; dad
     return v;
   });
   const [resp, setResp] = useState<string>(a.responsavel_id ? String(a.responsavel_id) : "");
+  const [fila, setFila] = useState<FilaNaTela>(() => filaDaTela(a.fila));
   const [espera, setEspera] = useState(String(a.espera_min));
   const [limite, setLimite] = useState(String(a.limite_por_hora));
   const [conferiu, setConferiu] = useState(false);
@@ -125,6 +143,7 @@ function Cartao({ a, dados, aoSalvar, aoLigar, aoDesligar }: { a: Automacao; dad
     resp !== (a.responsavel_id ? String(a.responsavel_id) : "") ||
     espera !== String(a.espera_min) ||
     limite !== String(a.limite_por_hora) ||
+    JSON.stringify(filaParaSalvar(fila)) !== JSON.stringify(filaParaSalvar(filaDaTela(a.fila))) ||
     chaves.some((m) => etapas[m] !== (a.etapas?.[m] ? String(a.etapas[m]) : ""));
 
   const problema = conferirConfig(
@@ -136,6 +155,7 @@ function Cartao({ a, dados, aoSalvar, aoLigar, aoDesligar }: { a: Automacao; dad
       responsavelId: resp ? Number(resp) : null,
       esperaMin: Number(espera),
       limitePorHora: Number(limite),
+      fila: fila.usa ? { membros: fila.na.map((id) => ({ id, nome: "", sabado: true })), foraDoHorario: fila.fora ? Number(fila.fora) : null, funilDono: null } : null,
     },
     dados.funis,
   );
@@ -177,7 +197,8 @@ function Cartao({ a, dados, aoSalvar, aoLigar, aoDesligar }: { a: Automacao; dad
         funil_id: funil ? Number(funil) : null,
         etapa_id: etapa ? Number(etapa) : null,
         etapas: Object.fromEntries(chaves.filter((m) => etapas[m]).map((m) => [m, Number(etapas[m])])),
-        responsavel_id: resp ? Number(resp) : null,
+        responsavel_id: fila.usa ? null : resp ? Number(resp) : null,
+        ...(a.id === "recuperacao" ? { fila: filaParaSalvar(fila) } : {}),
         espera_min: Number(espera),
         limite_por_hora: Number(limite),
       }),
@@ -245,13 +266,81 @@ function Cartao({ a, dados, aoSalvar, aoLigar, aoDesligar }: { a: Automacao; dad
             </div>
             <div className="min-w-0">
               <label className={rotulo} htmlFor={id("resp")}>Responsável do negócio criado</label>
-              <select id={id("resp")} className={`${campo} mt-1`} value={resp} onChange={(e) => setResp(e.target.value)}>
+              <select
+                id={id("resp")}
+                className={`${campo} mt-1`}
+                value={fila.usa ? "fila" : resp}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setFila((x) => ({ ...x, usa: v === "fila" }));
+                  if (v !== "fila") setResp(v);
+                }}
+              >
+                {a.id === "recuperacao" ? <option value="fila">Fila dos vendedores</option> : null}
                 <option value="">O que a Kommo escolher</option>
                 {dados.usuarios.map((u) => (
                   <option key={u.id} value={u.id}>{u.nome}</option>
                 ))}
               </select>
             </div>
+            {a.id === "recuperacao" && fila.usa ? (
+              <div className="min-w-0 rounded-[12px] border border-border/70 bg-white/50 p-3 sm:col-span-2">
+                <p className={rotulo}>Quem está na fila (a vez anda nesta ordem)</p>
+                <ul className="mt-2 grid grid-cols-1 gap-1.5">
+                  {dados.usuarios.map((u) => {
+                    const na = fila.na.includes(u.id);
+                    return (
+                      <li key={u.id} className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-sm text-ink">
+                        <label className="flex min-w-0 items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={na}
+                            onChange={(e) => setFila((x) => ({ ...x, na: e.target.checked ? [...x.na, u.id] : x.na.filter((n) => n !== u.id) }))}
+                          />
+                          <span className="min-w-0 break-words">{u.nome}</span>
+                        </label>
+                        {na ? (
+                          <label className="flex items-center gap-2 text-xs text-muted">
+                            <input
+                              type="checkbox"
+                              checked={!fila.semSabado.includes(u.id)}
+                              onChange={(e) => setFila((x) => ({ ...x, semSabado: e.target.checked ? x.semSabado.filter((n) => n !== u.id) : [...x.semSabado, u.id] }))}
+                            />
+                            Trabalha no sábado
+                          </label>
+                        ) : null}
+                      </li>
+                    );
+                  })}
+                </ul>
+                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="min-w-0">
+                    <label className={rotulo} htmlFor={id("fora")}>Fora do horário vai para</label>
+                    <select id={id("fora")} className={`${campo} mt-1`} value={fila.fora} onChange={(e) => setFila((x) => ({ ...x, fora: e.target.value }))}>
+                      <option value="">Seguir a fila</option>
+                      {dados.usuarios.map((u) => (
+                        <option key={u.id} value={u.id}>{u.nome}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="min-w-0">
+                    <label className={rotulo} htmlFor={id("dono")}>Cliente com negócio aberto neste funil fica com o mesmo vendedor</label>
+                    <select id={id("dono")} className={`${campo} mt-1`} value={fila.dono} onChange={(e) => setFila((x) => ({ ...x, dono: e.target.value }))}>
+                      <option value="">Nenhum funil</option>
+                      {dados.funis.map((x) => (
+                        <option key={x.id} value={x.id}>{x.nome}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <p className="mt-2 text-xs text-muted">
+                  O mesmo jeito do robô &quot;Fila de vendedores&quot; da Kommo: contato interno não abre negócio; o cliente que já tem negócio
+                  aberto no funil escolhido, ou o campo &quot;Vendedor&quot; preenchido, fica com esse vendedor; o resto vai pela vez. A fila vale de
+                  segunda a quinta até as 18h e na sexta até as 17h; no sábado até as 17h, só com quem trabalha no sábado; no resto do tempo, o
+                  negócio vai para o do fora do horário. Cada negócio novo leva uma tarefa para o vendedor chamar o cliente em até 1 hora.
+                </p>
+              </div>
+            ) : null}
           </>
         ) : null}
 
@@ -370,6 +459,13 @@ function Cartao({ a, dados, aoSalvar, aoLigar, aoDesligar }: { a: Automacao; dad
               Ligada, a partir de agora o painel vai: {info.efeito.charAt(0).toLowerCase() + info.efeito.slice(1)}
               {funilSalvo ? ` Funil: ${funilSalvo}${ondeSalvo ? `, ${ondeSalvo}` : ""}.` : ondeSalvo ? ` Onde: ${ondeSalvo}.` : ""}
             </p>
+            {a.fila ? (
+              <p className="mt-2 text-sm text-ink">
+                Responsável pela fila:{" "}
+                {a.fila.membros.map((m) => `${dados.usuarios.find((u) => u.id === m.id)?.nome ?? m.id}${m.sabado === false ? " (sem sábado)" : ""}`).join(", ")}
+                {a.fila.fora_do_horario ? `; fora do horário, ${dados.usuarios.find((u) => u.id === a.fila!.fora_do_horario)?.nome ?? a.fila.fora_do_horario}` : ""}.
+              </p>
+            ) : null}
             {info.mandaMensagem ? (
               <p className="mt-2 text-sm text-ink">
                 <strong>Criar ou mover negócio pode disparar o Salesbot da etapa e mandar WhatsApp para cliente de verdade.</strong> Abra o
