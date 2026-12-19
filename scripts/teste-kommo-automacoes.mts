@@ -9,9 +9,16 @@ import { readFileSync, readdirSync } from "node:fs";
 import { register } from "node:module";
 import {
   AUTOMACOES,
+  CAMPO_PRODUTO_DO_ECOMMERCE,
   ETAPA_GANHO,
   ETAPA_PERDIDO,
+  camposParaKommo,
   conferirConfig,
+  dentroDoHorario,
+  etapaDoTipo,
+  meioDePagamento,
+  reais,
+  tipoDaRecuperacao,
   contatosDoCliente,
   corpoDaTarefa,
   corpoDoMovimento,
@@ -95,6 +102,58 @@ console.log("\nRecuperação");
   confere("sem telefone nem e-mail não cria", decidirRecuperacao({ ...c, telefone: null, email: null }, base("recuperacao")) === null);
   confere("automação errada não decide", decidirRecuperacao(c, base("sac")) === null);
   confere("nome do negócio sem travessão", a?.tipo === "criar_negocio" && !/[—–]/.test(decidirRecuperacao({ ...c, itens: "A — B" }, base("recuperacao"))!.rotulo + (decidirRecuperacao({ ...c, itens: "A — B" }, base("recuperacao")) as Extract<Acao, { tipo: "criar_negocio" }>).negocio.nome));
+}
+
+console.log("\nRecuperação por tipo (cartão 151)");
+{
+  confere("meio: Pix, boleto e cartão pelo texto da Tray", meioDePagamento("Pix - Appmax") === "pix" && meioDePagamento("Boleto - Appmax") === "boleto" && meioDePagamento("Cartão Visa") === "cartao" && meioDePagamento("Cartão de Crédito - Mercado Pago") === "cartao" && meioDePagamento(null) === null);
+  confere("tipo: esperando pagamento é pendente", tipoDaRecuperacao("aguardando", "Pix - Appmax", false) === "pendente");
+  confere("tipo: cancelado no cartão é recusa", tipoDaRecuperacao("cancelado", "Cartão de Crédito - Appmax", false) === "cartao");
+  confere("tipo: cancelado no Pix ou boleto é vencido", tipoDaRecuperacao("cancelado", "Pix - Appmax", false) === "vencido" && tipoDaRecuperacao("cancelado", "Boleto - Appmax", false) === "vencido");
+  confere("tipo: cancelado sem meio conhecido é vencido", tipoDaRecuperacao("cancelado", null, false) === "vencido");
+  confere("tipo: cancelado com pagamento é pago e cancelado", tipoDaRecuperacao("cancelado", "Cartão Visa", true) === "pago_cancelado");
+  confere("tipo: pago não é recuperação", tipoDaRecuperacao("pago", "Pix - Appmax", true) === null && tipoDaRecuperacao("pago", "Pix - Appmax", false) === null);
+
+  const cfg = base("recuperacao", { etapaId: 10, etapas: { cartao: 20, pago_cancelado: 40 }, responsavelId: 16073687 });
+  confere("etapa: o tipo com etapa própria vai para ela", etapaDoTipo("cartao", cfg) === 20);
+  confere("etapa: o tipo sem etapa cai na geral", etapaDoTipo("vencido", cfg) === 10 && etapaDoTipo("pendente", cfg) === 10);
+  confere("etapa: pago e cancelado sem etapa própria não entra", etapaDoTipo("pago_cancelado", { etapaId: 10, etapas: {} }) === null);
+  confere("configuração: etapa de tipo fora do funil não liga", conferirConfig(base("recuperacao", { etapas: { cartao: 999 } }), funis) !== null);
+  confere("configuração: etapa de tipo em ganho não liga", conferirConfig(base("recuperacao", { etapas: { vencido: 142 } }), funis) !== null);
+  confere("configuração: etapas de tipo abertas ligam", conferirConfig(base("recuperacao", { etapas: { cartao: 20, pago_cancelado: 40 } }), funis) === null);
+
+  const c = { cliente: "5511987654321", pedido: 12241, tentativas: 3, valor: 1399.9, nome: "Ana Souza", telefone: "5511987654321", email: null, aguardando: false, itens: "Par de Alianças Elegance 2mm", situacao: "cancelado", status: "CANCELADO AUT", pagamento_tipo: "Cartão de Crédito - Appmax", pago: false };
+  const a = decidirRecuperacao(c, cfg) as Extract<Acao, { tipo: "criar_negocio" }>;
+  confere("cartão recusado vai para a etapa do cartão, com o responsável escolhido", a?.negocio.etapaId === 20 && a.negocio.responsavelId === 16073687);
+  confere("o nome do negócio diz o tipo e o pedido", a?.negocio.nome === "Cartão recusado: pedido 12241, Par de Alianças Elegance 2mm");
+  confere("tags: Painel JK, Recuperação e o tipo", JSON.stringify(a?.negocio.tags) === JSON.stringify(["Painel JK", "Recuperação", "Cartão recusado"]));
+  confere("campos: Pedido Tray, Produto pelo número, Loja e Método", a?.negocio.campos?.["Pedido Tray"] === "12241" && a.negocio.campos?.[`#${CAMPO_PRODUTO_DO_ECOMMERCE}`] === "Par de Alianças Elegance 2mm" && a.negocio.campos?.Loja === "E-commerce" && a.negocio.campos?.["Método de pagamento"] === "Pagamento com cartão");
+  confere("a nota diz o motivo, o valor e as tentativas", Boolean(a?.nota?.includes("cartão recusado") && a.nota.includes("R$ 1.399,90") && a.nota.includes("Tentativas nos últimos 14 dias: 3")));
+  confere("chave da recuperação comum é por pedido", a?.chave === "recuperacao:pedido:12241");
+  const v = decidirRecuperacao({ ...c, pagamento_tipo: "Pix - Appmax" }, cfg) as Extract<Acao, { tipo: "criar_negocio" }>;
+  confere("Pix vencido sem etapa própria cai na geral, método Pix", v?.negocio.etapaId === 10 && v.negocio.campos?.["Método de pagamento"] === "Pix");
+  const b = decidirRecuperacao({ ...c, pagamento_tipo: "Boleto - Appmax" }, cfg) as Extract<Acao, { tipo: "criar_negocio" }>;
+  confere("boleto não preenche método (a Kommo não tem a opção)", b?.negocio.campos?.["Método de pagamento"] === undefined);
+  const p = decidirRecuperacao({ ...c, status: "CANCELADO", pago: true }, cfg) as Extract<Acao, { tipo: "criar_negocio" }>;
+  confere("pago e cancelado: etapa própria, chave por pedido e aviso de estorno", p?.negocio.etapaId === 40 && p.chave === "recuperacao:pago_cancelado:12241" && Boolean(p.nota?.includes("estorno")));
+  confere("pago e cancelado sem etapa própria: não cria", decidirRecuperacao({ ...c, pago: true }, base("recuperacao")) === null);
+  confere("pedido pago (não cancelado) nunca vira recuperação", decidirRecuperacao({ ...c, situacao: "pago", pago: true }, cfg) === null);
+  confere("nenhum texto do negócio com travessão", ![a, v, p].some((x) => /[—–]/.test(x.negocio.nome + x.rotulo + (x.nota ?? "") + JSON.stringify(x.negocio.campos))));
+
+  confere("valor em reais", reais(1399.9) === "R$ 1.399,90" && reais(13180.09) === "R$ 13.180,09" && reais(39.9) === "R$ 39,90");
+  confere("horário: 8h59 de São Paulo está fora", !dentroDoHorario(new Date("2026-12-18T11:59:00Z")));
+  confere("horário: 9h de São Paulo está dentro", dentroDoHorario(new Date("2026-12-18T12:00:00Z")));
+  confere("horário: 19h59 está dentro, 20h está fora", dentroDoHorario(new Date("2026-12-18T22:59:00Z")) && !dentroDoHorario(new Date("2026-12-18T23:00:00Z")));
+
+  const defs = [
+    { id: 3173632, nome: "Produto", tipo: "text", opcoes: [] },
+    { id: 3176760, nome: "Produto", tipo: "text", opcoes: [] },
+    { id: 3104016, nome: "Método de pagamento", tipo: "select", opcoes: [{ id: 5, valor: "Pix" }, { id: 6, valor: "Pagamento com cartão" }] },
+  ];
+  const porNumero = camposParaKommo({ "#3176760": "Par", "Método de pagamento": "Pix" }, defs);
+  confere("campo pelo número vai ao campo certo, e não ao primeiro com o mesmo nome", JSON.stringify(porNumero.valores) === JSON.stringify([{ field_id: 3176760, values: [{ value: "Par" }] }, { field_id: 3104016, values: [{ enum_id: 5 }] }]));
+  confere("campo pelo nome continua pegando o primeiro (o balcão não muda)", (camposParaKommo({ Produto: "x" }, defs).valores[0] as { field_id: number }).field_id === 3173632);
+  confere("número que a Kommo não tem fica em faltaram", camposParaKommo({ "#1": "x" }, defs).faltaram[0] === "#1");
 }
 
 console.log("\nPós-venda");
@@ -291,6 +350,49 @@ console.log("\nEscrita: criar negócio");
   confere("sem resposta da Kommo: erro, e a chave fica gasta (não repete)", r3.estado === "erro" && db3.rpcs.filter((x) => x.nome === "kommo_escrita_reservar").length === 1);
 }
 
+console.log("\nEscrita: negócio da recuperação, com campos, tags e nota");
+{
+  const cfg = base("recuperacao", { etapaId: 10, etapas: { cartao: 20 }, responsavelId: 16073687 });
+  const acao = decidirRecuperacao({ cliente: "5511987654321", pedido: 12241, tentativas: 1, valor: 488.4, nome: "Ana", telefone: "5511987654321", email: null, aguardando: false, itens: "Par Elegance", situacao: "cancelado", status: "CANCELADO AUT", pagamento_tipo: "Cartão de Crédito - Appmax", pago: false }, cfg)!;
+  const definicoes = { _embedded: { custom_fields: [
+    { id: 3173632, name: "Produto", type: "text" },
+    { id: 3176760, name: "Produto", type: "text" },
+    { id: 3179312, name: "Pedido Tray", type: "text" },
+    { id: 3185306, name: "Loja", type: "select", enums: [{ id: 77, value: "E-commerce" }] },
+    { id: 3104016, name: "Método de pagamento", type: "select", enums: [{ id: 88, value: "Pagamento com cartão" }] },
+  ] } };
+  const k = kommoDeMentira((c) => {
+    if (c.caminho.startsWith("/api/v4/contacts")) return { _embedded: { contacts: [] } };
+    if (c.caminho.startsWith("/api/v4/leads/custom_fields")) return definicoes;
+    if (c.caminho === "/api/v4/leads/complex") return [{ id: 1001 }];
+    if (c.caminho === "/api/v4/leads/1001") return { id: 1001, pipeline_id: FUNIL, status_id: 20, responsible_user_id: 16073687 };
+    if (c.caminho === "/api/v4/leads/notes") return { _embedded: { notes: [{ id: 5 }] } };
+    return null;
+  });
+  const db = bancoDeMentira();
+  const r = await escreverNaKommo(db as never, k.pedir as never, acao);
+  const negocio = (k.chamadas.find((c) => c.caminho === "/api/v4/leads/complex")?.corpo as { status_id: number; responsible_user_id: number; custom_fields_values: { field_id: number; values: unknown[] }[]; _embedded: { tags: { name: string }[] } }[])[0];
+  confere("cria na etapa do tipo, para o Thiago", r.estado === "ok" && negocio.status_id === 20 && negocio.responsible_user_id === 16073687);
+  const ids = negocio.custom_fields_values.map((f) => f.field_id).sort();
+  confere("leva Pedido Tray, Produto (3176760), Loja e Método", JSON.stringify(ids) === JSON.stringify([3104016, 3176760, 3179312, 3185306].sort()));
+  confere("leva as tags do tipo", negocio._embedded.tags.map((t) => t.name).join() === "Painel JK,Recuperação,Cartão recusado");
+  confere("deixa a nota depois de conferir o negócio", k.chamadas.findIndex((c) => c.caminho === "/api/v4/leads/notes") > k.chamadas.findIndex((c) => c.caminho === "/api/v4/leads/1001"));
+  confere("com tudo certo, nada vai no erro do registro", terminou(db).p_erro === null);
+
+  // A nota que falha não desfaz o negócio: fica escrito no registro.
+  const k2 = kommoDeMentira((c) => {
+    if (c.caminho.startsWith("/api/v4/contacts")) return { _embedded: { contacts: [] } };
+    if (c.caminho.startsWith("/api/v4/leads/custom_fields")) return definicoes;
+    if (c.caminho === "/api/v4/leads/complex") return [{ id: 1002 }];
+    if (c.caminho === "/api/v4/leads/1002") return { id: 1002, pipeline_id: FUNIL, status_id: 20 };
+    if (c.caminho === "/api/v4/leads/notes") return new ErroHttp(500, "Kommo fora");
+    return null;
+  });
+  const db2 = bancoDeMentira();
+  const r2 = await escreverNaKommo(db2 as never, k2.pedir as never, acao);
+  confere("nota que falha: o negócio fica, e o registro diz", r2.estado === "ok" && String(terminou(db2).p_erro).includes("nota"));
+}
+
 console.log("\nEscrita: tarefa");
 {
   const acao = decidirTarefa({ ref: "p1", tipo: "um_ano", ocorrencia: "2026-11-20", emDias: 2, motivo: "Um ano da compra", oferecer: "Convide para polir", cliente: "Ana", telefone: "5511987654321" }, { id: 88, funil_id: FUNIL, etapa_id: 10, responsavel_id: 7, ordem: 10 }, base("tarefas", { funilId: null }), "2026-11-18")!;
@@ -329,6 +431,16 @@ console.log("\nTela, rotina e banco");
   confere("as funções da tela conferem a diretoria em coalesce", (sql.match(/coalesce\(public\.is_admin\(\), false\)/g) ?? []).length >= 4);
   confere("as da rodada são só da chave de serviço", /grant execute on function public\.kommo_avisos_candidatos\(\)[\s\S]*?to service_role;/.test(sql) && !/kommo_escrita_reservar[^;]*to authenticated/.test(sql));
   confere("nenhum texto com travessão na migration", !/[—–]/.test(sql));
+
+  const m = readFileSync("supabase/migrations/0261_recuperacao_por_tipo.sql", "utf8");
+  confere("0261 sem policy e sem travessão", !/create policy/i.test(m) && !/[—–]/.test(m));
+  confere("0261: a rodada continua só da chave de serviço", /revoke execute on function public\.kommo_avisos_candidatos\(\) from public, anon, authenticated/.test(m) && /grant execute on function public\.kommo_avisos_candidatos\(\) to service_role/.test(m));
+  confere("0261: salvar continua desligando", /ativa = false, ativada_por = null, ativada_em = null/.test(m));
+  confere("0261: o pago e cancelado sai da recuperação comum", /situacao in \('cancelado', 'aguardando'\) and pagamento_em is null/.test(m));
+  confere("0261: pago e cancelado só com a etapa dele", /jsonb_typeof\(rec\.etapas -> 'pago_cancelado'\) = 'number'/.test(m));
+  confere("0261: as chaves das etapas batem com os tipos do código", ["pendente", "cartao", "vencido", "pago_cancelado"].every((t) => m.includes(`'${t}'`)));
+  const rodada = readFileSync("src/lib/kommo/automacoes.ts", "utf8");
+  confere("a rodada lê a lista do pago e cancelado e respeita o horário", rodada.includes("recuperacao_pago_cancelado") && rodada.includes("dentroDoHorario("));
 }
 
 console.log("\nSó escrever.ts escreve na Kommo");

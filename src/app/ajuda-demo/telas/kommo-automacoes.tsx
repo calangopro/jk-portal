@@ -7,13 +7,23 @@ const base = { ativa: false, etapas: {}, etapa_id: null, funil_id: null, respons
 const dados: DadosDasAutomacoes = {
   tem_chave: true,
   automacoes: [
-    { ...base, id: "recuperacao", funil_id: 1, etapa_id: 11, responsavel_id: 1 },
+    { ...base, id: "recuperacao", funil_id: 1, etapa_id: 11, responsavel_id: 1, etapas: { cartao: 13, vencido: 14, pago_cancelado: 15 } },
     { ...base, id: "pos_venda", ativa: true, funil_id: 2, etapas: { pago: 21, enviado: 22, entregue: 22 }, ativada_em: "2026-11-10T12:00:00Z", ativada_por: "Diretoria Exemplo", feitas_30d: 20, falhas_30d: 1 },
     { ...base, id: "sac", problema: "escolha o funil e a etapa." },
     { ...base, id: "tarefas", limite_por_hora: 20 },
   ],
   funis: [
-    { id: 1, nome: "Funil Exemplo Vendas", etapas: [{ id: 11, nome: "Etapa Exemplo Entrada", ordem: 1, tipo: "entrada" }, { id: 12, nome: "Etapa Exemplo Atendimento", ordem: 2, tipo: "aberta" }] },
+    {
+      id: 1,
+      nome: "Funil Exemplo Recuperação",
+      etapas: [
+        { id: 11, nome: "Etapa Exemplo Pendente", ordem: 1, tipo: "entrada" },
+        { id: 12, nome: "Etapa Exemplo Atendimento", ordem: 2, tipo: "aberta" },
+        { id: 13, nome: "Etapa Exemplo Cartão", ordem: 3, tipo: "aberta" },
+        { id: 14, nome: "Etapa Exemplo Vencido", ordem: 4, tipo: "aberta" },
+        { id: 15, nome: "Etapa Exemplo Pago e cancelado", ordem: 5, tipo: "aberta" },
+      ],
+    },
     { id: 2, nome: "Funil Exemplo Pós-venda", etapas: [{ id: 21, nome: "Etapa Exemplo Pago", ordem: 1, tipo: "entrada" }, { id: 22, nome: "Etapa Exemplo Enviado", ordem: 2, tipo: "aberta" }] },
   ],
   usuarios: [{ id: 1, nome: "Vendedor Exemplo" }, { id: 2, nome: "Gerente Exemplo" }],

@@ -18,6 +18,7 @@ const ERROS: Record<string, string> = {
   etapa: "Escolha a etapa onde o negócio nasce (aberta, não de ganho nem de perda).",
   etapas: "Escolha uma etapa aberta do funil para pelo menos um marco.",
   ordem: "As etapas precisam seguir a ordem do funil: pago, depois enviado, depois entregue.",
+  etapas_tipo: "A etapa de cada tipo de recuperação precisa ser uma etapa aberta do funil escolhido.",
   responsavel: "Esse usuário não está ativo na Kommo.",
   lojas: "Ligue pelo menos uma loja com funil, etapa e responsável antes de ligar.",
 };

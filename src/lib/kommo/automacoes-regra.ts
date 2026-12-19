@@ -32,13 +32,88 @@ export type Marco = "pago" | "enviado" | "entregue";
 export const MARCOS: Marco[] = ["pago", "enviado", "entregue"];
 export const NOME_DO_MARCO: Record<Marco, string> = { pago: "Pedido pago", enviado: "Pedido enviado", entregue: "Pedido entregue" };
 
+/**
+ * Os tipos da recuperação (cartão 151), lidos do pedido da Tray. Medido em
+ * 18/12/2026, 120 dias de pedidos: a Tray quase não deixa pedido esperando
+ * pagamento (4), passa quase tudo para `CANCELADO AUT` (que no cartão é a
+ * recusa e no Pix ou boleto é o vencimento) e NÃO tem status de reembolso: o
+ * pedido pago e cancelado depois aparece como `CANCELADO` com a data de
+ * pagamento preenchida (7 em 120 dias).
+ */
+export type TipoDeRecuperacao = "pendente" | "cartao" | "vencido" | "pago_cancelado";
+export const TIPOS_DE_RECUPERACAO: TipoDeRecuperacao[] = ["pendente", "cartao", "vencido", "pago_cancelado"];
+export const NOME_DO_TIPO: Record<TipoDeRecuperacao, string> = {
+  pendente: "Esperando pagamento",
+  cartao: "Cartão recusado",
+  vencido: "Pix ou boleto vencido",
+  pago_cancelado: "Pago e cancelado",
+};
+/** A tag que o negócio leva na Kommo, para filtrar e montar relatório lá. */
+export const TAG_DO_TIPO: Record<TipoDeRecuperacao, string> = {
+  pendente: "Pagamento pendente",
+  cartao: "Cartão recusado",
+  vencido: "Pagamento vencido",
+  pago_cancelado: "Pago e cancelado",
+};
+
+/**
+ * A recuperação só escreve na Kommo das 9h às 20h de São Paulo (premissa do
+ * cartão 151): criar o negócio pode disparar o robô da etapa, e mensagem de
+ * madrugada para quem não pagou é o que o N8N fazia. O que acontece fora do
+ * horário espera a primeira rodada das 9h.
+ */
+export const HORARIO_DA_RECUPERACAO = { de: 9, ate: 20 };
+
+const horaEmSaoPaulo = new Intl.DateTimeFormat("en-US", { timeZone: "America/Sao_Paulo", hour: "numeric", hourCycle: "h23" });
+
+export function dentroDoHorario(agora: Date, h: { de: number; ate: number } = HORARIO_DA_RECUPERACAO): boolean {
+  const hora = Number(horaEmSaoPaulo.format(agora));
+  return hora >= h.de && hora < h.ate;
+}
+
+/**
+ * O campo "Produto" que o e-commerce usa na Kommo. A conta tem DOIS campos
+ * com esse nome (3173632 e 3176760), e o carrinho do N8N preenche o 3176760
+ * (lido num negócio de 18/12/2026). Pelo nome, `camposParaKommo` pegaria o
+ * primeiro; por isso este vai pelo número.
+ */
+export const CAMPO_PRODUTO_DO_ECOMMERCE = 3176760;
+
+export type MeioDePagamento = "pix" | "boleto" | "cartao";
+
+/** O meio pelo texto da Tray ("Pix - Appmax", "Cartão Visa", "Boleto - Appmax"...). */
+export function meioDePagamento(pagamentoTipo: string | null | undefined): MeioDePagamento | null {
+  const t = String(pagamentoTipo ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  if (t.includes("pix")) return "pix";
+  if (t.includes("boleto")) return "boleto";
+  if (t.includes("cart") || t.includes("credito") || t.includes("debito")) return "cartao";
+  return null;
+}
+
+/** O tipo da recuperação pelo pedido de referência. Pedido pago e não cancelado: null. */
+export function tipoDaRecuperacao(situacao: string | null | undefined, pagamentoTipo: string | null | undefined, pago: boolean): TipoDeRecuperacao | null {
+  if (situacao === "cancelado" && pago) return "pago_cancelado";
+  if (pago || situacao === "pago") return null;
+  if (situacao === "aguardando") return "pendente";
+  if (situacao !== "cancelado") return null;
+  // Cancelado sem pagamento: no cartão é recusa; no Pix, no boleto ou sem meio conhecido, o pagamento não veio.
+  return meioDePagamento(pagamentoTipo) === "cartao" ? "cartao" : "vencido";
+}
+
+/** A etapa de cada tipo: a dele, ou a geral. Pago e cancelado só com etapa própria (nunca na etapa do robô de "termine o pagamento"). */
+export function etapaDoTipo(tipo: TipoDeRecuperacao, cfg: Pick<Configuracao, "etapaId" | "etapas">): number | null {
+  const propria = cfg.etapas[tipo];
+  if (propria !== null && propria !== undefined) return propria;
+  return tipo === "pago_cancelado" ? null : cfg.etapaId;
+}
+
 /** As quatro automações, com o efeito por extenso que a tela mostra antes de ligar. */
 export const AUTOMACOES: { id: IdDaAutomacao; nome: string; quando: string; efeito: string; mandaMensagem: boolean }[] = [
   {
     id: "recuperacao",
     nome: "Recuperação de pedido",
-    quando: "Um cliente cria pedido na loja e não paga (cancelado ou esperando pagamento), pela mesma regra da fila de recuperação, e passa o tempo de espera sem pagar.",
-    efeito: "Cria um negócio novo na etapa escolhida, com o contato do cliente (o que já existe na Kommo, ou um novo com nome, telefone e e-mail do pedido) e o maior valor tentado. Um por cliente a cada 30 dias. Não cria se o cliente já tem negócio aberto naquele funil.",
+    quando: "Um cliente cria pedido na loja e não paga (Pix ou boleto esperando, cartão recusado, pagamento vencido), pela mesma regra da fila de recuperação, e passa o tempo de espera sem pagar. Ou um pedido pago é cancelado depois.",
+    efeito: "Cria um negócio novo na etapa do tipo do caso (ou na etapa geral), para o responsável escolhido, com o contato do cliente (o que já existe na Kommo, ou um novo com nome, telefone e e-mail do pedido), o maior valor tentado, os campos Pedido Tray, Produto, Loja e Método de pagamento, a tag do tipo e uma nota com o motivo. Um por cliente a cada 30 dias. Pedido pago e cancelado só entra com etapa própria, um negócio por pedido. Só escreve das 9h às 20h. Não cria se o cliente já tem negócio aberto naquele funil.",
     mandaMensagem: true,
   },
   {
@@ -83,7 +158,8 @@ export type Configuracao = {
   id: IdDaAutomacao;
   funilId: number | null;
   etapaId: number | null;
-  etapas: Partial<Record<Marco, number | null>>;
+  /** pos_venda: a etapa de cada marco. recuperacao: a etapa de cada tipo (sem ela, vale `etapaId`). */
+  etapas: Partial<Record<Marco | TipoDeRecuperacao, number | null>>;
   responsavelId: number | null;
   esperaMin: number;
   limitePorHora: number;
@@ -107,6 +183,14 @@ export function conferirConfig(c: Configuracao, funis: FunilParaConferir[]): str
     const etapa = funil.etapas.find((e) => e.id === c.etapaId);
     if (!etapa) return "Escolha a etapa onde o negócio nasce.";
     if (!aberta(etapa.tipo)) return "O negócio não pode nascer numa etapa de ganho ou de perda.";
+    if (c.id === "recuperacao") {
+      for (const t of TIPOS_DE_RECUPERACAO) {
+        const id = c.etapas[t];
+        if (id === null || id === undefined) continue;
+        const e = funil.etapas.find((x) => x.id === id);
+        if (!e || !aberta(e.tipo)) return `Escolha uma etapa aberta do funil para "${NOME_DO_TIPO[t]}".`;
+      }
+    }
     return null;
   }
   let ultima = -1;
@@ -144,8 +228,20 @@ export type Acao =
       cliente: string | null;
       referencia: string;
       rotulo: string;
-      negocio: { nome: string; preco: number | null; funilId: number; etapaId: number; responsavelId: number | null };
+      negocio: {
+        nome: string;
+        preco: number | null;
+        funilId: number;
+        etapaId: number;
+        responsavelId: number | null;
+        /** Sem tags: só "Painel JK". */
+        tags?: string[];
+        /** Pelo nome do campo, ou `#<id>` quando a Kommo tem dois campos com o mesmo nome. */
+        campos?: Record<string, string | number>;
+      };
       contato: ContatoNovo;
+      /** Nota comum no negócio criado. A que falha não desfaz o negócio. */
+      nota?: string;
     }
   | {
       tipo: "mover_negocio";
@@ -222,30 +318,78 @@ export type CandidatoDeRecuperacao = {
   email: string | null;
   aguardando: boolean;
   itens: string | null;
+  /** Do pedido de referência (0261). Sem eles, vale o jeito antigo: esperando é pendente, o resto é vencido. */
+  situacao?: string | null;
+  status?: string | null;
+  pagamento_tipo?: string | null;
+  /** O pedido teve pagamento (data de pagamento na Tray). */
+  pago?: boolean;
+};
+
+/** Valor em reais por extenso, para a nota ("R$ 1.399,90"). */
+export function reais(v: number): string {
+  const [inteiro, centavos] = Math.abs(v).toFixed(2).split(".");
+  return `${v < 0 ? "-" : ""}R$ ${inteiro.replace(/\B(?=(\d{3})+(?!\d))/g, ".")},${centavos}`;
+}
+
+/** O campo "Método de pagamento" da Kommo tem Pix e "Pagamento com cartão"; boleto fica de fora (não há opção certa). */
+const METODO_NA_KOMMO: Partial<Record<MeioDePagamento, string>> = { pix: "Pix", cartao: "Pagamento com cartão" };
+
+const ORIENTACAO: Record<TipoDeRecuperacao, string> = {
+  pendente: "O pagamento ainda pode entrar. Confira na Tray antes de chamar.",
+  cartao: "O cartão não passou. Ofereça Pix ou o link de pagamento, sem prometer condição.",
+  vencido: "O Pix ou o boleto venceu sem pagamento. Ofereça gerar de novo ou outro meio.",
+  pago_cancelado: "O cliente PAGOU e o pedido foi cancelado depois. Confira na Tray e na Appmax se houve estorno antes de chamar. Este negócio não passa pelo robô.",
 };
 
 export function decidirRecuperacao(c: CandidatoDeRecuperacao, cfg: Configuracao): Acao | null {
   if (cfg.id !== "recuperacao" || cfg.funilId === null || cfg.etapaId === null) return null;
+  const tipo =
+    c.situacao === undefined && c.pago === undefined
+      ? c.aguardando ? "pendente" : "vencido"
+      : tipoDaRecuperacao(c.situacao ?? (c.aguardando ? "aguardando" : "cancelado"), c.pagamento_tipo, c.pago === true);
+  if (!tipo) return null;
+  const etapaId = etapaDoTipo(tipo, cfg);
+  if (etapaId === null) return null;
   const telefone = telefoneDoPainel(c.telefone);
   const email = c.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.email) ? c.email.trim().toLowerCase() : null;
   // Sem telefone nem e-mail não há como achar nem criar o contato: o negócio ficaria sem cliente.
   if (!telefone && !email) return null;
   const nome = limpo(c.nome, 120) || "Cliente da loja";
+  const valor = c.valor !== null && Number.isFinite(Number(c.valor)) && Number(c.valor) > 0 ? Number(c.valor) : null;
+  const meio = meioDePagamento(c.pagamento_tipo);
+  const itens = limpo(c.itens, 250);
+  const campos: Record<string, string | number> = { "Pedido Tray": String(c.pedido), Loja: "E-commerce" };
+  if (itens) campos[`#${CAMPO_PRODUTO_DO_ECOMMERCE}`] = itens;
+  if (meio && METODO_NA_KOMMO[meio]) campos["Método de pagamento"] = METODO_NA_KOMMO[meio]!;
+  const nota = [
+    `Recuperação aberta pelo painel JK: ${NOME_DO_TIPO[tipo].toLowerCase()}.`,
+    `Pedido ${c.pedido}${c.status ? `, status ${limpo(c.status, 40)} na Tray` : ""}.`,
+    c.pagamento_tipo ? `Pagamento escolhido: ${limpo(c.pagamento_tipo, 80)}.` : null,
+    valor !== null ? `Valor: ${reais(valor)}.` : null,
+    itens ? `Itens: ${itens}.` : null,
+    c.tentativas > 1 ? `Tentativas nos últimos 14 dias: ${c.tentativas}.` : null,
+    ORIENTACAO[tipo],
+  ].filter(Boolean).join("\n");
   return {
     tipo: "criar_negocio",
     automacao: "recuperacao",
-    chave: `recuperacao:pedido:${c.pedido}`,
+    // Pago e cancelado é um negócio por pedido; o resto, um por cliente (a trava dos 30 dias mora no banco).
+    chave: tipo === "pago_cancelado" ? `recuperacao:pago_cancelado:${c.pedido}` : `recuperacao:pedido:${c.pedido}`,
     cliente: c.cliente,
     referencia: `pedido ${c.pedido}`,
-    rotulo: `${nome}, pedido ${c.pedido}${c.tentativas > 1 ? ` (${c.tentativas} tentativas)` : ""}`,
+    rotulo: `${nome}, pedido ${c.pedido}: ${NOME_DO_TIPO[tipo].toLowerCase()}${c.tentativas > 1 ? ` (${c.tentativas} tentativas)` : ""}`,
     negocio: {
-      nome: limpo(`Recuperação: pedido ${c.pedido}${c.itens ? `, ${c.itens}` : ""}`, 250),
-      preco: c.valor !== null && Number.isFinite(Number(c.valor)) && Number(c.valor) > 0 ? Math.round(Number(c.valor)) : null,
+      nome: limpo(`${NOME_DO_TIPO[tipo]}: pedido ${c.pedido}${itens ? `, ${itens}` : ""}`, 250),
+      preco: valor !== null ? Math.round(valor) : null,
       funilId: cfg.funilId,
-      etapaId: cfg.etapaId,
+      etapaId,
       responsavelId: cfg.responsavelId,
+      tags: ["Painel JK", "Recuperação", TAG_DO_TIPO[tipo]],
+      campos,
     },
     contato: { nome, telefone, email },
+    nota: nota.replace(/[—–]/g, ",").slice(0, 3000),
   };
 }
 
@@ -400,7 +544,7 @@ export function telefoneParaKommo(t: string): string {
 }
 
 /** `POST /api/v4/leads/complex`: o negócio, com o contato que já existe (id) ou um novo. */
-export function corpoDoNegocio(a: Extract<Acao, { tipo: "criar_negocio" }>, contatoId: number | null): unknown[] {
+export function corpoDoNegocio(a: Extract<Acao, { tipo: "criar_negocio" }>, contatoId: number | null, campos: unknown[] = []): unknown[] {
   const contato = contatoId
     ? { id: contatoId }
     : {
@@ -417,7 +561,8 @@ export function corpoDoNegocio(a: Extract<Acao, { tipo: "criar_negocio" }>, cont
       pipeline_id: a.negocio.funilId,
       status_id: a.negocio.etapaId,
       ...(a.negocio.responsavelId !== null ? { responsible_user_id: a.negocio.responsavelId } : {}),
-      _embedded: { contacts: [contato], tags: [{ name: "Painel JK" }] },
+      ...(campos.length ? { custom_fields_values: campos } : {}),
+      _embedded: { contacts: [contato], tags: (a.negocio.tags?.length ? a.negocio.tags : ["Painel JK"]).map((name) => ({ name })) },
     },
   ];
 }
@@ -445,14 +590,16 @@ const igual = (a: string, b: string) => a.normalize("NFD").replace(/[̀-ͯ]/g, "
  * Os campos pelo nome viram `custom_fields_values` pelo id. Campo de lista vai
  * pela opção (enum_id) com o mesmo nome. Campo ou opção que a Kommo não tem
  * fica de fora e volta em `faltaram`, para o registro dizer o que não foi.
- * Dois campos com o mesmo nome (a Kommo tem dois "Produto"): vale o primeiro.
+ * Dois campos com o mesmo nome (a Kommo tem dois "Produto"): vale o primeiro,
+ * a não ser que a chave seja `#<id>`, que vai direto ao campo daquele número.
  */
 export function camposParaKommo(campos: Record<string, string | number>, defs: DefinicaoDeCampo[]): { valores: unknown[]; faltaram: string[] } {
   const valores: unknown[] = [];
   const faltaram: string[] = [];
   for (const [nome, valor] of Object.entries(campos)) {
     if (valor === "" || valor === null || valor === undefined) continue;
-    const def = defs.find((d) => igual(d.nome, nome));
+    const porNumero = /^#(\d+)$/.exec(nome);
+    const def = porNumero ? defs.find((d) => d.id === Number(porNumero[1])) : defs.find((d) => igual(d.nome, nome));
     if (!def) {
       faltaram.push(nome);
       continue;

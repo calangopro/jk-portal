@@ -8,6 +8,8 @@ import { escreverNaKommo, type ResultadoDaEscrita } from "./escrever";
 import {
   POR_RODADA,
   TAREFA_ATE_DIAS,
+  TIPOS_DE_RECUPERACAO,
+  dentroDoHorario,
   decidirPosVenda,
   decidirRecuperacao,
   decidirSac,
@@ -45,7 +47,7 @@ type ConfigCrua = {
   id: string;
   funil_id: number | null;
   etapa_id: number | null;
-  etapas: Partial<Record<Marco, number | null>> | null;
+  etapas: Configuracao["etapas"] | null;
   responsavel_id: number | null;
   espera_min: number;
   limite_por_hora: number;
@@ -55,6 +57,8 @@ type Candidatos = {
   automacoes?: ConfigCrua[];
   etapas?: { funil_id: number; id: number; ordem: number }[];
   recuperacao?: CandidatoDeRecuperacao[];
+  /** Pedido pago e cancelado depois (0261): só vem quando a etapa dele está escolhida. */
+  recuperacao_pago_cancelado?: CandidatoDeRecuperacao[];
   pos_venda?: CandidatoDePosVenda[];
   sac?: CandidatoDeSac[];
 };
@@ -64,7 +68,7 @@ const num = (v: unknown): number | null => (v === null || v === undefined || v =
 function lerConfig(c: ConfigCrua): Configuracao | null {
   if (!ehAutomacao(c.id)) return null;
   const etapas: Configuracao["etapas"] = {};
-  for (const m of ["pago", "enviado", "entregue"] as Marco[]) {
+  for (const m of ["pago", "enviado", "entregue", ...TIPOS_DE_RECUPERACAO] as (Marco | (typeof TIPOS_DE_RECUPERACAO)[number])[]) {
     const v = num(c.etapas?.[m]);
     if (v !== null) etapas[m] = v;
   }
@@ -85,7 +89,7 @@ function lerNegocioDoEspelho(n: unknown): NegocioDoEspelho | null {
   return { id: Number(x.id), funil_id: Number(x.funil_id), etapa_id: Number(x.etapa_id), responsavel_id: num(x.responsavel_id), ordem: num(x.ordem) };
 }
 
-export async function rodarAvisosDaKommo(db: SupabaseClient, opcoes: { pedir?: PedirKommo; prazoMs?: number } = {}): Promise<ResultadoDosAvisos> {
+export async function rodarAvisosDaKommo(db: SupabaseClient, opcoes: { pedir?: PedirKommo; prazoMs?: number; agora?: Date } = {}): Promise<ResultadoDosAvisos> {
   const prazo = Date.now() + (opcoes.prazoMs ?? 12_000);
   const vazio = { ligadas: 0, feitas: 0, desistiu: 0, falhas: 0 };
 
@@ -119,9 +123,12 @@ export async function rodarAvisosDaKommo(db: SupabaseClient, opcoes: { pedir?: P
 
   const acoes: Acao[] = [];
   const rec = configs.get("recuperacao");
-  if (rec) for (const c of cru.recuperacao ?? []) {
-    const a = decidirRecuperacao({ ...c, valor: num(c.valor), pedido: Number(c.pedido), tentativas: Number(c.tentativas ?? 1) }, rec);
-    if (a) acoes.push(a);
+  // Fora das 9h às 20h a recuperação não escreve: o caso continua candidato e sai na primeira rodada da manhã.
+  if (rec && dentroDoHorario(opcoes.agora ?? new Date())) {
+    for (const c of [...(cru.recuperacao ?? []), ...(cru.recuperacao_pago_cancelado ?? [])]) {
+      const a = decidirRecuperacao({ ...c, valor: num(c.valor), pedido: Number(c.pedido), tentativas: Number(c.tentativas ?? 1), pago: c.pago === true }, rec);
+      if (a) acoes.push(a);
+    }
   }
   const pos = configs.get("pos_venda");
   if (pos && pos.funilId !== null) {

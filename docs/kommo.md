@@ -679,3 +679,96 @@ logado; a gaveta abre para quem já vê pedido.
 **Depende do Erick:** o n8n preencher o "Link do carrinho" em todo negócio
 (na amostra de 18/11, só metade trazia). Nada aqui pede mexer no n8n nem nos
 funis.
+
+## Cartão 151: a recuperação sai do N8N e passa pelo portal (0261)
+
+Pedido do Erick em 18/12/2026: tirar do N8N tudo o que é recuperação de venda
+(não temos acesso às automações de lá, que são da Conversity) e fazer o portal
+ser a ponte entre a Tray e a Kommo, com toda recuperação indo para o Thiago.
+Decidido com ele: a primeira mensagem sai pelo robô da etapa, num modelo de
+WhatsApp aprovado pela Meta, das 9h às 20h, e o Thiago assume quando o cliente
+responde; pedido pago e cancelado vai para o Thiago sem robô; o N8N sai na
+virada, cada parte só depois de o portal fazer a mesma coisa.
+
+**O que o N8N fazia, lido em 18/12:** cria um negócio a cada carrinho
+abandonado no ECOMM | RECUPERAÇÃO, etapa Abandono de Carrinho, com contato
+NOVO a cada vez (origem "N8N", tag "Recuperação Cart", campos "Link do
+carrinho" e "Produto" 3176760), quase todos com o KDM. Quem manda a mensagem
+é o robô da Kommo "Recuperação de carrinho" (70604), em 0h, 12h, 36h e 84h,
+inclusive de madrugada. Cancelamento, Pix vencido e reembolso não tinham fluxo.
+
+**Etapas criadas em 18/12** no ECOMM | RECUPERAÇÃO (14094939), entre
+"Abandono de Carrinho" e "Pedido Aprovado", sem robô e sem negócio:
+Carrinho abandonado (116080507), Pix/boleto pendente (116080515), Cartão
+recusado (116080523), Pagamento vencido (116080531), Pago e cancelado
+(116080539), Segundo contato (116080547) e Thiago em contato (116080555).
+Thiago é o usuário 16073687.
+
+### Fase 1 (este cartão): a recuperação por tipo
+
+A automação `recuperacao` da 0173 ganhou TIPOS, lidos do pedido de referência
+por `tipoDaRecuperacao` (`automacoes-regra.ts`):
+
+| Tipo | Como a Tray mostra |
+|---|---|
+| Esperando pagamento | `AGUARDANDO PAGAMENTO` (quase nunca fica: 4 em 120 dias) |
+| Cartão recusado | cancelado no cartão, sem pagamento (`CANCELADO AUT` é a maioria) |
+| Pix ou boleto vencido | cancelado no Pix, no boleto ou sem meio, sem pagamento |
+| Pago e cancelado | cancelado COM data de pagamento (7 em 120 dias) |
+
+**A Tray não tem status de reembolso.** O pedido pago e cancelado depois é o
+mais perto disso; a nota do negócio manda conferir o estorno na Tray e na
+Appmax antes de chamar.
+
+- **Etapa por tipo** em `kommo_automacoes.etapas` (chaves `pendente`,
+  `cartao`, `vencido`, `pago_cancelado`), escolhida na tela. Tipo sem etapa
+  cai na etapa geral (`etapa_id`); pago e cancelado só entra com etapa
+  própria, porque não pode nascer na etapa do robô de "termine o pagamento".
+- **Pago e cancelado é outra lista** (`recuperacao_pago_cancelado` em
+  `kommo_avisos_candidatos`), um negócio por pedido (chave
+  `recuperacao:pago_cancelado:<pedido>`), fora da trava de um negócio por
+  cliente a cada 30 dias. Sai da recuperação comum, que antes o contava como
+  "não pagou", e sai quando o cliente pagou outro pedido desde duas horas
+  antes.
+- **O negócio leva o que o N8N não levava:** o responsável escolhido (o
+  Thiago), o nome com o tipo e o pedido, os campos Pedido Tray, Produto (o
+  3176760, pelo número: a Kommo tem dois campos "Produto"; `camposParaKommo`
+  aceita `#<id>`), Loja (E-commerce) e Método de pagamento (Pix ou "Pagamento
+  com cartão"; boleto fica vazio, a Kommo não tem a opção), as tags "Painel
+  JK", "Recuperação" e a do tipo, e uma nota com o motivo, o status, o meio, o
+  valor, os itens, as tentativas e o que fazer.
+- **Só das 9h às 20h** (`HORARIO_DA_RECUPERACAO`, premissa), na rodada: fora
+  disso o caso continua candidato e sai na primeira rodada da manhã.
+- O caminho de escrita é o mesmo (`escrever.ts`): o criar negócio comum
+  passou a ler os campos da Kommo e a deixar a nota, como o do balcão.
+
+**Ensaio no banco (desfeito), com a recuperação ligada de mentira há 14
+dias:** 28 casos (quase todos cartão recusado, alguns Pix vencido, dois
+esperando pagamento) e um pago e cancelado; etapa de tipo em ganho ou de outro
+funil é recusada (`etapas_tipo`). A 0261 foi aplicada em 18/12 com a
+automação desligada; o código antigo ignora o que ela acrescenta.
+
+**Não conferido:** um negócio de verdade criado na Kommo (a automação está
+desligada) e a tela com sessão de verdade (conferida na demonstração, no
+computador e em 375 px).
+
+**Atenção ao ligar:** a regra "não cria se o cliente já tem negócio aberto
+naquele funil" continua valendo. Enquanto os negócios do N8N (Abandono de
+Carrinho, todos abertos) estiverem no mesmo funil, o cliente que tem um deles
+não ganha o negócio de recuperação. É isso que a virada resolve.
+
+### O que falta (fases seguintes do cartão)
+
+1. **Fase 2:** fechar o negócio sozinho (ganho com valor e pedido quando o
+   cliente paga; perdido "Sem retorno" depois de 7 dias), passar para
+   Segundo contato no dia seguinte, e o negócio de pós-venda criado pelo
+   portal sem contato repetido.
+2. **Fase 3:** carrinho abandonado pela API da Tray (`/carts`), depois do
+   chamado que libera a rota para o aplicativo (ela não estava nas sete da
+   homologação). O carrinho traz e-mail e não telefone.
+3. **Virada:** tirar o acesso da Conversity na Kommo e na Tray, desligar o
+   robô "Recuperação de carrinho", e os negócios antigos do N8N (os dos
+   últimos 7 dias para o Thiago, o resto perdido "Sem retorno"), com
+   confirmação antes de mexer em massa.
+4. **Da JK:** os modelos de WhatsApp de cada etapa (aprovação da Meta) e o
+   Salesbot de cada etapa nova, antes de ligar.

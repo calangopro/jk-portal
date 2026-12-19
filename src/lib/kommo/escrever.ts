@@ -167,6 +167,8 @@ export async function escreverNaKommo(db: SupabaseClient, pedir: PedirKommo, a: 
   const busca = buscaDoContato(a.contato);
   let contatos: { id: number; negocios: number[] }[] = [];
   let abertosNoFunil: number[] = [];
+  let defs: DefinicaoDeCampo[] = [];
+  const comCampos = Boolean(a.negocio.campos && Object.keys(a.negocio.campos).length);
   try {
     if (busca) {
       const achados = await pedir<unknown>("/api/v4/contacts", { busca: new URLSearchParams({ query: busca, with: "leads", limit: "50" }) });
@@ -182,6 +184,8 @@ export async function escreverNaKommo(db: SupabaseClient, pedir: PedirKommo, a: 
         .filter((n): n is NonNullable<typeof n> => Boolean(n && !n.apagado && !n.fechado && n.funilId === a.negocio.funilId))
         .map((n) => n.id);
     }
+    // Os campos vão pelo id: a lista da Kommo diz qual é o id de cada nome (a recuperação, cartão 151).
+    if (comCampos && !abertosNoFunil.length) defs = await lerCampos(pedir);
   } catch (e) {
     const { http, texto } = erroCurto(e);
     return fim("erro", { antes: null, pedido: null, depois: null, http, erro: `Não deu para ler o contato na Kommo antes de criar: ${texto}`, negocioId: null });
@@ -190,8 +194,9 @@ export async function escreverNaKommo(db: SupabaseClient, pedir: PedirKommo, a: 
   if (abertosNoFunil.length) {
     return fim("desistiu", { antes, pedido: null, depois: null, http: null, erro: "O cliente já tem negócio aberto nesse funil.", negocioId: abertosNoFunil[0] });
   }
+  const { valores, faltaram } = comCampos ? camposParaKommo(a.negocio.campos!, defs) : { valores: [], faltaram: [] as string[] };
   // Mais de um contato com o mesmo telefone: usa o primeiro, e o registro guarda todos.
-  const corpo = corpoDoNegocio(a, contatos[0]?.id ?? null);
+  const corpo = corpoDoNegocio(a, contatos[0]?.id ?? null, valores);
   let resposta;
   try {
     resposta = await pedir<unknown>("/api/v4/leads/complex", { metodo: "POST", corpo });
@@ -211,7 +216,16 @@ export async function escreverNaKommo(db: SupabaseClient, pedir: PedirKommo, a: 
   if (!criado || !depois || depois.funilId !== a.negocio.funilId) {
     return fim("erro", { antes, pedido: corpo, depois: depois ?? resposta, http: 200, erro: "A Kommo respondeu, mas o negócio criado não pôde ser conferido.", negocioId: criado });
   }
-  return fim("ok", { antes, pedido: corpo, depois, http: 200, erro: null, negocioId: criado });
+  let nota: string | null = null;
+  if (a.nota) {
+    try {
+      await pedir("/api/v4/leads/notes", { metodo: "POST", corpo: corpoDaNota(criado, a.nota) });
+    } catch (e) {
+      nota = `A nota com o motivo não entrou: ${erroCurto(e).texto}`;
+    }
+  }
+  const aviso = [faltaram.length ? `Campos que a Kommo não tem: ${faltaram.join(", ")}.` : null, nota].filter(Boolean).join(" ") || null;
+  return fim("ok", { antes, pedido: corpo, depois: comCampos ? { ...depois, campos_faltaram: faltaram } : depois, http: 200, erro: aviso, negocioId: criado });
 }
 
 type Fim = (estado: "ok" | "desistiu" | "recusada" | "erro", reg: Registro) => Promise<ResultadoDaEscrita>;
