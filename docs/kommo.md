@@ -762,18 +762,72 @@ naquele funil" continua valendo para a recuperação comum. Enquanto os negócio
 Carrinho, todos abertos) estiverem no mesmo funil, o cliente que tem um deles
 não ganha o negócio de recuperação. É isso que a virada resolve.
 
+### Fase 2: o negócio anda, fecha sozinho, e o pós-venda cria (0262)
+
+Decidido com o Erick em 18/12/2026. Tudo pela rodada de dez em dez minutos,
+das 9h às 20h, só para o negócio que a recuperação comum criou (o pago e
+cancelado é do Thiago, sem robô) e que segue aberto no funil dela
+(`recuperacao_seguimento` em `kommo_avisos_candidatos`; a conta é
+`decidirSeguimento`, pura):
+
+- **Segundo contato:** no dia seguinte (dia de São Paulo), o negócio que
+  continua na etapa onde nasceu vai para `etapas.segundo` (escolhida na
+  tela; vazia, não anda). O robô dessa etapa manda a segunda mensagem.
+- **Ganho:** o cliente pagou um pedido desde duas horas antes da tentativa.
+  Fecha como ganho, de qualquer etapa aberta, com o valor e o Pedido Tray do
+  pedido pago. Quem conta a venda é a regra da última assistência
+  (`prospeccao_contato_antes`) olhando só DEPOIS de o negócio nascer:
+  - alguém conversou (mensagem de uma pessoa na Kommo ou "falei/vendeu" na
+    lista do dia) e tem usuário na Kommo: o negócio passa para o nome dessa
+    pessoa (tag "Recuperado"), e a rodada de vendas (cartão 47) marca o
+    pedido como venda dela;
+  - ninguém conversou: **ganho vazio** (tag "Ganho vazio"). Fecha como
+    ganho e não conta como venda de ninguém: `kommo_vendas_candidatos`
+    ignora o negócio que tem a escrita `recuperacao:ganho_vazio:<negócio>`
+    (em qualquer estado, porque a escrita nasce antes de a Kommo mudar).
+    Quem ajudou por fora da Kommo marca a venda em Pedidos do site.
+  O ganho **não fecha sem o campo Pedido Tray**: sem ele, a rodada de vendas
+  registraria o valor como venda por fora e o dinheiro contaria duas vezes.
+- **Perdido:** `DIAS_PARA_PERDER` (7, premissa) sem pagar e sem conversa,
+  fecha como perdido com o motivo "Sem retorno" (achado pelo nome em
+  `kommo_motivos_perda`).
+- **Negócio que uma pessoa levou para outra etapa** (Thiago em contato) não
+  anda nem perde sozinho, e com conversa registrada também não. A escrita
+  lê o negócio na Kommo antes e desiste se a etapa mudou
+  (`motivoParaNaoSeguir`).
+- No registro, o seguimento é `mover_negocio`, com as chaves
+  `recuperacao:segundo:`, `recuperacao:ganho:`, `recuperacao:ganho_vazio:` e
+  `recuperacao:perdido:` mais o número do negócio. Um fechamento por
+  negócio: com qualquer escrita de fechamento, o negócio sai da lista.
+- Ordem na rodada: pago e cancelado, depois o seguimento, depois os casos
+  novos (os três dividem o teto da rodada e o da hora).
+
+**Pós-venda cria o negócio do pedido pago** (o que o N8N faz hoje: 53
+negócios em duas semanas, sempre com contato novo e sem o pedido). Com
+`etapas.criar_em` escolhida (Lançamento), cada pedido pago depois de ligar
+ganha um negócio no ECOMM | PÓS VENDAS, no contato que já existe, com
+Pedido Tray, valor, Produto, Loja e Quantidade de produtos (chave
+`pos_venda:criar:<pedido>`; um por pedido, mesmo com outro negócio aberto do
+cliente). O negócio é achado depois pelo Pedido Tray (`do_pedido`), e é ele
+que anda pelos marcos. Sem `criar_em`, o pós-venda continua como antes.
+**Ligar no mesmo dia em que o N8N parar**, senão o pedido ganha dois negócios.
+
+**Ensaio no banco (desfeito):** com a recuperação e o pós-venda ligados de
+mentira, dois negócios de teste vieram no seguimento (um com o pedido pago,
+um sem pagar havia 8 dias), o motivo "Sem retorno" veio pelo nome, 17
+pedidos pagos de dois dias para o pós-venda criar, etapa errada recusada
+(`etapas_tipo`, `criar_em`), e um negócio ganho de verdade que voltava a ser
+candidato a venda sumiu da lista ao ganhar a escrita de ganho vazio. A 0262
+foi aplicada em 18/12 com tudo desligado.
+
 ### O que falta (fases seguintes do cartão)
 
-1. **Fase 2:** fechar o negócio sozinho (ganho com valor e pedido quando o
-   cliente paga; perdido "Sem retorno" depois de 7 dias), passar para
-   Segundo contato no dia seguinte, e o negócio de pós-venda criado pelo
-   portal sem contato repetido.
-2. **Fase 3:** carrinho abandonado pela API da Tray (`/carts`), depois do
+1. **Fase 3:** carrinho abandonado pela API da Tray (`/carts`), depois do
    chamado que libera a rota para o aplicativo (ela não estava nas sete da
    homologação). O carrinho traz e-mail e não telefone.
-3. **Virada:** tirar o acesso da Conversity na Kommo e na Tray, desligar o
-   robô "Recuperação de carrinho", e os negócios antigos do N8N (os dos
-   últimos 7 dias para o Thiago, o resto perdido "Sem retorno"), com
-   confirmação antes de mexer em massa.
-4. **Da JK:** os modelos de WhatsApp de cada etapa (aprovação da Meta) e o
+2. **Virada:** tirar o acesso da Conversity na Kommo e na Tray, desligar o
+   robô "Recuperação de carrinho", ligar o "criar" do pós-venda no mesmo
+   dia, e os negócios antigos do N8N (os dos últimos 7 dias para o Thiago, o
+   resto perdido "Sem retorno"), com confirmação antes de mexer em massa.
+3. **Da JK:** os modelos de WhatsApp de cada etapa (aprovação da Meta) e o
    Salesbot de cada etapa nova, antes de ligar.

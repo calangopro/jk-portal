@@ -12,6 +12,8 @@ import {
   corpoDaTarefa,
   corpoDoMovimento,
   corpoDoNegocio,
+  corpoDoSeguimento,
+  motivoParaNaoSeguir,
   erroCurto,
   estadoDoErro,
   idDaTarefaCriada,
@@ -73,7 +75,8 @@ export async function escreverNaKommo(db: SupabaseClient, pedir: PedirKommo, a: 
     p_chave: a.chave,
     p_automacao: a.automacao,
     // O negócio do balcão (0201) é "criar_negocio" no registro: só a regra de montar muda.
-    p_acao: a.tipo === "criar_negocio_balcao" ? "criar_negocio" : a.tipo,
+    // O seguimento da recuperação (cartão 151) é "mover_negocio" no registro.
+    p_acao: a.tipo === "criar_negocio_balcao" ? "criar_negocio" : a.tipo === "seguir_negocio" ? "mover_negocio" : a.tipo,
     p_cliente: a.cliente,
     p_referencia: a.referencia,
     p_rotulo: a.rotulo,
@@ -93,6 +96,9 @@ export async function escreverNaKommo(db: SupabaseClient, pedir: PedirKommo, a: 
     await terminar(db, id, estado, reg);
     return { estado, id, negocioId: reg.negocioId, detalhe: reg.erro };
   };
+
+  // ---- seguimento da recuperação (fase 2 do cartão 151)
+  if (a.tipo === "seguir_negocio") return seguirNegocio(pedir, a, fim);
 
   // ---- mover negócio
   if (a.tipo === "mover_negocio") {
@@ -254,6 +260,67 @@ async function lerCampos(pedir: PedirKommo): Promise<DefinicaoDeCampo[]> {
   definicoes = { em: Date.now(), lista };
   return lista;
 }
+/**
+ * O negócio de recuperação anda ou fecha: lê na Kommo, confere que ninguém
+ * mexeu (`motivoParaNaoSeguir`), grava etapa, valor, motivo, responsável,
+ * campos e tags num PATCH só, lê de novo e deixa a nota. O ganho não fecha sem
+ * o "Pedido Tray": sem ele, a venda do negócio ganho entraria no painel como
+ * venda por fora e contaria o dinheiro duas vezes.
+ */
+async function seguirNegocio(pedir: PedirKommo, a: Extract<Acao, { tipo: "seguir_negocio" }>, fim: Fim): Promise<ResultadoDaEscrita> {
+  let antes;
+  try {
+    antes = lerNegocio(await pedir<unknown>(`/api/v4/leads/${a.negocioId}`));
+  } catch (e) {
+    const { http, texto } = erroCurto(e);
+    return fim(http === 404 ? "desistiu" : "erro", { antes: null, pedido: null, depois: null, http, erro: http === 404 ? "O negócio não existe mais na Kommo." : texto, negocioId: a.negocioId });
+  }
+  const motivo = motivoParaNaoSeguir(a, antes);
+  if (motivo) return fim("desistiu", { antes, pedido: null, depois: null, http: null, erro: motivo, negocioId: a.negocioId });
+
+  let valores: unknown[] = [];
+  let faltaram: string[] = [];
+  if (a.campos && Object.keys(a.campos).length) {
+    try {
+      ({ valores, faltaram } = camposParaKommo(a.campos, await lerCampos(pedir)));
+    } catch (e) {
+      faltaram = Object.keys(a.campos);
+      if ("Pedido Tray" in a.campos) {
+        return fim("erro", { antes, pedido: null, depois: null, http: null, erro: `Não fechou: a lista de campos da Kommo não veio, e o ganho precisa do Pedido Tray (${erroCurto(e).texto}).`, negocioId: a.negocioId });
+      }
+    }
+    if (faltaram.includes("Pedido Tray")) {
+      return fim("erro", { antes, pedido: null, depois: null, http: null, erro: "Não fechou: a Kommo não tem o campo Pedido Tray, e o ganho precisa dele.", negocioId: a.negocioId });
+    }
+  }
+  const corpo = corpoDoSeguimento(a, valores);
+  try {
+    await pedir(`/api/v4/leads/${a.negocioId}`, { metodo: "PATCH", corpo });
+  } catch (e) {
+    const { http, texto } = erroCurto(e);
+    return fim(estadoDoErro(http), { antes, pedido: corpo, depois: null, http, erro: texto, negocioId: a.negocioId });
+  }
+  let depois;
+  try {
+    depois = lerNegocio(await pedir<unknown>(`/api/v4/leads/${a.negocioId}`));
+  } catch {
+    depois = null;
+  }
+  if (!depois || depois.funilId !== a.funilId || depois.etapaId !== a.paraEtapaId) {
+    return fim("erro", { antes, pedido: corpo, depois, http: 200, erro: "A Kommo respondeu, mas o negócio não ficou na etapa pedida.", negocioId: a.negocioId });
+  }
+  let nota: string | null = null;
+  if (a.nota) {
+    try {
+      await pedir("/api/v4/leads/notes", { metodo: "POST", corpo: corpoDaNota(a.negocioId, a.nota) });
+    } catch (e) {
+      nota = `A nota não entrou: ${erroCurto(e).texto}`;
+    }
+  }
+  const aviso = [faltaram.length ? `Campos que ficaram de fora: ${faltaram.join(", ")}.` : null, nota].filter(Boolean).join(" ") || null;
+  return fim("ok", { antes, pedido: corpo, depois, http: 200, erro: aviso, negocioId: a.negocioId });
+}
+
 /** Para o teste: esquece a lista guardada, para a próxima escrita ler de novo. */
 export function esquecerCamposDaKommo(): void {
   definicoes = null;

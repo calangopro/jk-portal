@@ -5,16 +5,19 @@ import { useMemo, useState, useTransition } from "react";
 import { AlertTriangle, CircleCheck, CircleSlash, CircleX, ExternalLink, Hourglass, Power, PowerOff, Undo2 } from "lucide-react";
 import {
   AUTOMACOES,
+  CHAVES_DA_RECUPERACAO,
+  CHAVES_DO_POS_VENDA,
+  DIAS_PARA_PERDER,
   HORARIO_DA_RECUPERACAO,
   MARCOS,
   NOME_DA_AUTOMACAO,
   NOME_DO_MARCO,
   NOME_DO_TIPO,
+  TAG_GANHO_VAZIO,
   TIPOS_DE_RECUPERACAO,
   conferirConfig,
+  type ChaveDeEtapa,
   type IdDaAutomacao,
-  type Marco,
-  type TipoDeRecuperacao,
 } from "@/lib/kommo/automacoes-regra";
 import type { ResultadoDaAutomacao } from "./actions";
 import { BalcaoNaKommo, type ConfigDoBalcao } from "./BalcaoNaKommo";
@@ -27,7 +30,7 @@ export type DadosDasAutomacoes = {
     ativa: boolean;
     funil_id: number | null;
     etapa_id: number | null;
-    etapas: Partial<Record<Marco | TipoDeRecuperacao, number | null>>;
+    etapas: Partial<Record<ChaveDeEtapa, number | null>>;
     responsavel_id: number | null;
     espera_min: number;
     limite_por_hora: number;
@@ -92,11 +95,10 @@ type Funil = DadosDasAutomacoes["funis"][number];
 
 const abertas = (f: Funil | undefined) => (f?.etapas ?? []).filter((e) => e.tipo === "entrada" || e.tipo === "aberta");
 
-type ChaveDeEtapa = Marco | TipoDeRecuperacao;
-/** As etapas que cada automação guarda em `etapas`: os marcos no pós-venda, os tipos na recuperação. */
-const chavesDe = (id: IdDaAutomacao): ChaveDeEtapa[] => (id === "pos_venda" ? MARCOS : id === "recuperacao" ? TIPOS_DE_RECUPERACAO : []);
+/** As etapas que cada automação guarda em `etapas`: marcos e `criar_em` no pós-venda, tipos e `segundo` na recuperação. */
+const chavesDe = (id: IdDaAutomacao): ChaveDeEtapa[] => (id === "pos_venda" ? CHAVES_DO_POS_VENDA : id === "recuperacao" ? CHAVES_DA_RECUPERACAO : []);
 const etapasVazias = (): Record<ChaveDeEtapa, string> =>
-  Object.fromEntries([...MARCOS, ...TIPOS_DE_RECUPERACAO].map((k) => [k, ""])) as Record<ChaveDeEtapa, string>;
+  Object.fromEntries([...CHAVES_DO_POS_VENDA, ...CHAVES_DA_RECUPERACAO].map((k) => [k, ""])) as Record<ChaveDeEtapa, string>;
 
 function Cartao({ a, dados, aoSalvar, aoLigar, aoDesligar }: { a: Automacao; dados: DadosDasAutomacoes } & Omit<Props, "dados">) {
   const info = AUTOMACOES.find((x) => x.id === a.id)!;
@@ -142,7 +144,10 @@ function Cartao({ a, dados, aoSalvar, aoLigar, aoDesligar }: { a: Automacao; dad
   const funilSalvo = dados.funis.find((x) => x.id === a.funil_id)?.nome ?? null;
   const ondeSalvo =
     a.id === "pos_venda"
-      ? MARCOS.filter((m) => a.etapas?.[m]).map((m) => `${NOME_DO_MARCO[m]} vai para "${nomeDaEtapa(a.etapas[m])}"`).join("; ")
+      ? [
+          a.etapas?.criar_em ? `o negócio do pedido pago nasce em "${nomeDaEtapa(a.etapas.criar_em)}"` : null,
+          ...MARCOS.filter((m) => a.etapas?.[m]).map((m) => `${NOME_DO_MARCO[m]} vai para "${nomeDaEtapa(a.etapas[m])}"`),
+        ].filter(Boolean).join("; ")
       : a.id === "tarefas"
         ? funilSalvo ? `só em negócio aberto no funil ${funilSalvo}` : "no negócio aberto mais recente do cliente, em qualquer funil"
         : a.id === "recuperacao" && a.etapa_id
@@ -152,7 +157,9 @@ function Cartao({ a, dados, aoSalvar, aoLigar, aoDesligar }: { a: Automacao; dad
                 : t === "pago_cancelado"
                   ? `${NOME_DO_TIPO[t]} não entra`
                   : `${NOME_DO_TIPO[t]} na etapa geral "${nomeDaEtapa(a.etapa_id)}"`,
-            ).join("; ")
+            )
+              .concat(a.etapas?.segundo ? [`no dia seguinte vai para "${nomeDaEtapa(a.etapas.segundo)}"`] : ["sem segundo contato"])
+              .join("; ")
           : a.etapa_id ? `na etapa "${nomeDaEtapa(a.etapa_id)}"` : "";
 
   const rodar = (fn: () => Promise<ResultadoDaAutomacao>) => {
@@ -261,12 +268,40 @@ function Cartao({ a, dados, aoSalvar, aoLigar, aoDesligar }: { a: Automacao; dad
                 </select>
               </div>
             ))}
+            <div className="min-w-0 sm:col-span-2">
+              <label className={rotulo} htmlFor={id("segundo")}>Segundo contato: no dia seguinte, mover para</label>
+              <select id={id("segundo")} className={`${campo} mt-1`} value={etapas.segundo} onChange={(e) => setEtapas((x) => ({ ...x, segundo: e.target.value }))} disabled={!f}>
+                <option value="">Não mover</option>
+                {opcoes.map((e) => (
+                  <option key={e.id} value={e.id}>{e.nome}</option>
+                ))}
+              </select>
+            </div>
             <p className="text-xs text-muted sm:col-span-2">
               Pago e cancelado só entra com etapa própria, e essa etapa não pode ter robô: o cliente pagou, e a mensagem de &quot;termine o
-              pagamento&quot; não serve para ele. A recuperação só escreve das {HORARIO_DA_RECUPERACAO.de}h às {HORARIO_DA_RECUPERACAO.ate}h
-              (horário de Brasília); o que acontecer fora disso entra na primeira rodada da manhã.
+              pagamento&quot; não serve para ele. Quando o cliente paga, o negócio fecha como ganho no nome de quem conversou com ele, ou como
+              ganho vazio (tag &quot;{TAG_GANHO_VAZIO}&quot;), que não conta como venda de ninguém. Com {DIAS_PARA_PERDER} dias sem pagar e sem
+              conversa, fecha como perdido, sem retorno. Negócio que uma pessoa levou para outra etapa não anda sozinho. A recuperação só escreve
+              das {HORARIO_DA_RECUPERACAO.de}h às {HORARIO_DA_RECUPERACAO.ate}h (horário de Brasília); o que acontecer fora disso entra na
+              primeira rodada da manhã.
             </p>
           </>
+        ) : null}
+
+        {a.id === "pos_venda" ? (
+          <div className="min-w-0 sm:col-span-2">
+            <label className={rotulo} htmlFor={id("criar_em")}>Pedido pago sem negócio: criar em</label>
+            <select id={id("criar_em")} className={`${campo} mt-1`} value={etapas.criar_em} onChange={(e) => setEtapas((x) => ({ ...x, criar_em: e.target.value }))} disabled={!f}>
+              <option value="">Não criar (só move o negócio que já existe)</option>
+              {opcoes.map((e) => (
+                <option key={e.id} value={e.id}>{e.nome}</option>
+              ))}
+            </select>
+            <p className="mt-1 text-xs text-muted">
+              Um negócio por pedido pago, no contato que já existe, com o Pedido Tray. É o que o N8N faz hoje: ligue no mesmo dia em que
+              ele parar, senão o pedido ganha dois negócios.
+            </p>
+          </div>
         ) : null}
 
         {a.id === "pos_venda"

@@ -14,6 +14,11 @@ import {
   ETAPA_PERDIDO,
   camposParaKommo,
   conferirConfig,
+  corpoDoSeguimento,
+  decidirSeguimento,
+  motivoParaNaoSeguir,
+  DIAS_PARA_PERDER,
+  TAG_GANHO_VAZIO,
   dentroDoHorario,
   etapaDoTipo,
   meioDePagamento,
@@ -155,6 +160,70 @@ console.log("\nRecuperação por tipo (cartão 151)");
   confere("campo pelo número vai ao campo certo, e não ao primeiro com o mesmo nome", JSON.stringify(porNumero.valores) === JSON.stringify([{ field_id: 3176760, values: [{ value: "Par" }] }, { field_id: 3104016, values: [{ enum_id: 5 }] }]));
   confere("campo pelo nome continua pegando o primeiro (o balcão não muda)", (camposParaKommo({ Produto: "x" }, defs).valores[0] as { field_id: number }).field_id === 3173632);
   confere("número que a Kommo não tem fica em faltaram", camposParaKommo({ "#1": "x" }, defs).faltaram[0] === "#1");
+}
+
+console.log("\nSeguimento da recuperação (fase 2)");
+{
+  // Funil de teste: 10 é a geral, 20 o cartão, 30 o segundo contato, 40 uma etapa de pessoa ("Thiago em contato").
+  const cfg = base("recuperacao", { etapaId: 10, etapas: { cartao: 20, segundo: 30 }, responsavelId: 16073687 });
+  const agora = new Date("2026-12-19T15:00:00Z"); // 12h de São Paulo
+  const neg = (extra: Partial<Parameters<typeof decidirSeguimento>[0]> = {}) => ({
+    negocio_id: 501, etapa_id: 20, criado_em: "2026-12-18T15:00:00Z", cliente: "5511987654321", pedido_ref: 12241, nome: "Ana", pago: null, ajudou: null, ...extra,
+  });
+  type Seguir = Extract<Acao, { tipo: "seguir_negocio" }>;
+
+  const s = decidirSeguimento(neg(), cfg, agora, 36097263) as Seguir;
+  confere("no dia seguinte, da etapa onde nasceu vai para o segundo contato", s?.paraEtapaId === 30 && s.chave === "recuperacao:segundo:501" && JSON.stringify(s.deEtapas?.sort()) === JSON.stringify([10, 20]));
+  confere("no mesmo dia não anda", decidirSeguimento(neg({ criado_em: "2026-12-19T12:00:00Z" }), cfg, agora, 36097263) === null);
+  confere("criado às 23h de ontem (São Paulo) já anda de manhã", (decidirSeguimento(neg({ criado_em: "2026-12-19T02:00:00Z" }), cfg, agora, 36097263) as Seguir)?.paraEtapaId === 30);
+  confere("sem etapa de segundo contato escolhida, não anda", decidirSeguimento(neg(), base("recuperacao", { etapaId: 10, etapas: { cartao: 20 } }), agora, 1) === null);
+  confere("já no segundo contato, não volta a andar", decidirSeguimento(neg({ etapa_id: 30 }), cfg, agora, 1) === null);
+
+  const velho = neg({ criado_em: "2026-12-11T15:00:00Z", etapa_id: 30 });
+  const p = decidirSeguimento(velho, cfg, agora, 36097263) as Seguir;
+  confere(`com ${DIAS_PARA_PERDER} dias, perde "Sem retorno"`, p?.paraEtapaId === ETAPA_PERDIDO && p.motivoPerdaId === 36097263 && p.chave === "recuperacao:perdido:501");
+  confere("perdido só sai das etapas do painel", JSON.stringify(p?.deEtapas?.sort()) === JSON.stringify([10, 20, 30]));
+  confere("negócio que uma pessoa levou para outra etapa não perde sozinho", decidirSeguimento(neg({ criado_em: velho.criado_em, etapa_id: 40 }), cfg, agora, 1) === null);
+  confere("com conversa de vendedor, não perde nem anda", decidirSeguimento({ ...velho, ajudou: { usuario_id: 16073687, nome: "Thiago", em: "2026-12-12T15:00:00Z", por: "kommo" } }, cfg, agora, 1) === null);
+
+  const pago = { pedido: 12250, total: 489.9, quando: "2026-12-19T13:00:00Z" };
+  const g = decidirSeguimento(neg({ etapa_id: 40, pago, ajudou: { usuario_id: 15000001, nome: "Pedro", em: "2026-12-19T12:00:00Z", por: "kommo" } }), cfg, agora, 1) as Seguir;
+  confere("pagou com ajuda: ganho no nome de quem ajudou, de qualquer etapa", g?.paraEtapaId === ETAPA_GANHO && g.responsavelId === 15000001 && g.deEtapas === null && g.chave === "recuperacao:ganho:501");
+  confere("o ganho leva o valor e o Pedido Tray do pedido pago", g?.preco === 490 && g.campos?.["Pedido Tray"] === "12250" && Boolean(g.nota?.includes("Pedro")));
+  const v = decidirSeguimento(neg({ pago }), cfg, agora, 1) as Seguir;
+  confere("pagou sozinho: ganho vazio, sem trocar o responsável", v?.paraEtapaId === ETAPA_GANHO && v.chave === "recuperacao:ganho_vazio:501" && v.responsavelId === undefined && v.tags?.[0] === TAG_GANHO_VAZIO);
+  confere("ganho vazio também leva o Pedido Tray", v?.campos?.["Pedido Tray"] === "12250");
+  const semKommo = decidirSeguimento(neg({ pago, ajudou: { usuario_id: null, nome: "Kevyn", em: "2026-12-19T12:00:00Z", por: "falei" } }), cfg, agora, 1) as Seguir;
+  confere("ajudou pela lista e não tem usuário na Kommo: ganho vazio (a venda se marca no painel)", semKommo?.chave === "recuperacao:ganho_vazio:501");
+  confere("negócio já fechado não mexe", decidirSeguimento(neg({ etapa_id: ETAPA_GANHO, pago }), cfg, agora, 1) === null);
+  confere("nenhum texto do seguimento com travessão", ![s, p, g, v].some((x) => /[—–]/.test(x.rotulo + (x.nota ?? ""))));
+
+  const corpo = corpoDoSeguimento(g, [{ field_id: 1, values: [{ value: "12250" }] }]) as Record<string, unknown>;
+  confere("PATCH do ganho: etapa, valor, responsável, campos e tag", corpo.status_id === 142 && corpo.price === 490 && corpo.responsible_user_id === 15000001 && Array.isArray(corpo.custom_fields_values) && JSON.stringify(corpo.tags_to_add) === '[{"name":"Recuperado"}]');
+  const corpoP = corpoDoSeguimento(p) as Record<string, unknown>;
+  confere("PATCH do perdido leva o motivo e não mexe no responsável", corpoP.status_id === 143 && corpoP.loss_reason_id === 36097263 && !("responsible_user_id" in corpoP) && !("price" in corpoP));
+
+  const lido = (etapaId: number, extra = {}) => ({ id: 501, funilId: FUNIL, etapaId, responsavelId: 1, fechado: etapaId === 142 || etapaId === 143, apagado: false, ...extra });
+  confere("seguir: ninguém mexeu, vai", motivoParaNaoSeguir(s, lido(20)) === null);
+  confere("seguir: uma pessoa já moveu, desiste", motivoParaNaoSeguir(s, lido(40)) !== null);
+  confere("seguir: já fechado, desiste", motivoParaNaoSeguir(g, lido(142)) !== null);
+  confere("ganho: de qualquer etapa aberta", motivoParaNaoSeguir(g, lido(40)) === null);
+
+  const cfgPos = base("pos_venda", { etapas: { pago: 20, enviado: 30, criar_em: 10 } });
+  const pp = { pedido: 12250, cliente: "5511987654321", nome: "Ana", situacao: "pago", status: "A ENVIAR", negocio: null, do_pedido: null, telefone: "5511987654321", email: null, total: 489.9, itens: "Par Elegance", quantidade: 2 };
+  const criar = decidirPosVenda(pp, cfgPos, ordem) as Extract<Acao, { tipo: "criar_negocio" }>;
+  confere("pós-venda: pedido pago sem negócio dele cria na etapa escolhida", criar?.tipo === "criar_negocio" && criar.automacao === "pos_venda" && criar.negocio.etapaId === 10 && criar.chave === "pos_venda:criar:12250");
+  confere("pós-venda: um por pedido, mesmo com outro negócio aberto do cliente", criar?.mesmoComAberto === true);
+  confere("pós-venda: leva Pedido Tray, Produto, Loja e Quantidade", criar?.negocio.campos?.["Pedido Tray"] === "12250" && criar.negocio.campos?.[`#${CAMPO_PRODUTO_DO_ECOMMERCE}`] === "Par Elegance" && criar.negocio.campos?.["Quantidade de produtos"] === "2" && criar.negocio.preco === 490);
+  const doPedido = { id: 77, funil_id: FUNIL, etapa_id: 10, responsavel_id: null, ordem: 10 };
+  const mover = decidirPosVenda({ ...pp, do_pedido: doPedido }, cfgPos, ordem) as Extract<Acao, { tipo: "mover_negocio" }>;
+  confere("pós-venda: com o negócio do pedido, é ele que anda", mover?.tipo === "mover_negocio" && mover.negocioId === 77 && mover.paraEtapaId === 20);
+  const outro = { id: 66, funil_id: FUNIL, etapa_id: 10, responsavel_id: null, ordem: 10 };
+  confere("pós-venda: com criar ligado, não mexe no negócio de outro pedido", (decidirPosVenda({ ...pp, negocio: outro, do_pedido: doPedido }, cfgPos, ordem) as Extract<Acao, { tipo: "mover_negocio" }>)?.negocioId === 77);
+  confere("pós-venda sem criar: continua como antes (move o negócio do cliente)", (decidirPosVenda({ ...pp, negocio: outro }, base("pos_venda", { etapas: { pago: 20 } }), ordem) as Extract<Acao, { tipo: "mover_negocio" }>)?.negocioId === 66);
+  confere("pós-venda: pedido não pago não cria", decidirPosVenda({ ...pp, situacao: "cancelado" }, cfgPos, ordem) === null);
+  confere("configuração: etapa de criar fora do funil não liga", conferirConfig(base("pos_venda", { etapas: { pago: 20, criar_em: 999 } }), funis) !== null);
+  confere("configuração: segundo contato em ganho não liga", conferirConfig(base("recuperacao", { etapas: { segundo: 142 } }), funis) !== null);
 }
 
 console.log("\nPós-venda");
@@ -434,6 +503,56 @@ console.log("\nEscrita: negócio da recuperação, com campos, tags e nota");
   confere("pago e cancelado com negócio aberto: o registro diz qual era", String(terminou(db5).p_erro).includes("71"));
 }
 
+console.log("\nEscrita: seguimento da recuperação");
+{
+  const cfg = base("recuperacao", { etapaId: 10, etapas: { cartao: 20, segundo: 30 } });
+  const agora = new Date("2026-12-19T15:00:00Z");
+  const pago = { pedido: 12250, total: 489.9, quando: "2026-12-19T13:00:00Z" };
+  const vazio = decidirSeguimento({ negocio_id: 501, etapa_id: 20, criado_em: "2026-12-18T15:00:00Z", cliente: "x", pedido_ref: 12241, nome: "Ana", pago, ajudou: null }, cfg, agora, 1)!;
+  const defs = { _embedded: { custom_fields: [{ id: 3179312, name: "Pedido Tray", type: "text" }] } };
+  esquecerCamposDaKommo();
+  let etapa = 20;
+  const k = kommoDeMentira((c) => {
+    if (c.caminho.startsWith("/api/v4/leads/custom_fields")) return defs;
+    if (c.caminho === "/api/v4/leads/501" && c.metodo === "PATCH") {
+      etapa = (c.corpo as { status_id: number }).status_id;
+      return { id: 501 };
+    }
+    if (c.caminho === "/api/v4/leads/501") return { id: 501, pipeline_id: FUNIL, status_id: etapa };
+    if (c.caminho === "/api/v4/leads/notes") return { _embedded: { notes: [{ id: 9 }] } };
+    return null;
+  });
+  const db = bancoDeMentira();
+  const r = await escreverNaKommo(db as never, k.pedir as never, vazio);
+  const patch = k.chamadas.find((c) => c.metodo === "PATCH")?.corpo as Record<string, unknown>;
+  confere("ganho vazio: lê, grava num PATCH só, lê de novo e deixa a nota", r.estado === "ok" && k.chamadas.map((c) => c.metodo).join(",") === "GET,GET,PATCH,GET,POST");
+  confere("ganho vazio: o PATCH leva etapa, Pedido Tray e a tag", patch.status_id === 142 && JSON.stringify(patch.custom_fields_values).includes("3179312") && JSON.stringify(patch.tags_to_add).includes(TAG_GANHO_VAZIO));
+  confere("no registro é mover_negocio, com o negócio", db.rpcs[0].args.p_acao === "mover_negocio" && db.rpcs[0].args.p_negocio === 501);
+
+  // A Kommo sem o campo Pedido Tray: o ganho não fecha (contaria a venda duas vezes).
+  esquecerCamposDaKommo();
+  const k2 = kommoDeMentira((c) => {
+    if (c.caminho.startsWith("/api/v4/leads/custom_fields")) return { _embedded: { custom_fields: [] } };
+    if (c.caminho === "/api/v4/leads/501") return { id: 501, pipeline_id: FUNIL, status_id: 20 };
+    return null;
+  });
+  const db2 = bancoDeMentira();
+  const r2 = await escreverNaKommo(db2 as never, k2.pedir as never, vazio);
+  confere("sem o campo Pedido Tray, o ganho não fecha", r2.estado === "erro" && !k2.chamadas.some((c) => c.metodo === "PATCH"));
+  esquecerCamposDaKommo();
+
+  // Uma pessoa já levou o negócio para outra etapa: o segundo contato desiste sem gravar.
+  const segundo = decidirSeguimento({ negocio_id: 502, etapa_id: 20, criado_em: "2026-12-18T15:00:00Z", cliente: "x", pedido_ref: 12241, nome: "Ana", pago: null, ajudou: null }, cfg, agora, 1)!;
+  const k3 = kommoDeMentira(() => ({ id: 502, pipeline_id: FUNIL, status_id: 40 }));
+  const r3 = await escreverNaKommo(bancoDeMentira() as never, k3.pedir as never, segundo);
+  confere("segundo contato: alguém já moveu, desiste sem gravar", r3.estado === "desistiu" && !k3.chamadas.some((c) => c.metodo !== "GET"));
+
+  // A Kommo disse ok e a etapa não mudou: é erro.
+  const k4 = kommoDeMentira((c) => (c.metodo === "PATCH" ? { id: 502 } : { id: 502, pipeline_id: FUNIL, status_id: 20 }));
+  const r4 = await escreverNaKommo(bancoDeMentira() as never, k4.pedir as never, segundo);
+  confere("segundo contato: a Kommo disse ok e não mudou, é erro", r4.estado === "erro");
+}
+
 console.log("\nEscrita: tarefa");
 {
   const acao = decidirTarefa({ ref: "p1", tipo: "um_ano", ocorrencia: "2026-11-20", emDias: 2, motivo: "Um ano da compra", oferecer: "Convide para polir", cliente: "Ana", telefone: "5511987654321" }, { id: 88, funil_id: FUNIL, etapa_id: 10, responsavel_id: 7, ordem: 10 }, base("tarefas", { funilId: null }), "2026-11-18")!;
@@ -482,7 +601,18 @@ console.log("\nTela, rotina e banco");
   confere("0261: as chaves das etapas batem com os tipos do código", ["pendente", "cartao", "vencido", "pago_cancelado"].every((t) => m.includes(`'${t}'`)));
   const rodada = readFileSync("src/lib/kommo/automacoes.ts", "utf8");
   confere("a rodada lê a lista do pago e cancelado e respeita o horário", rodada.includes("recuperacao_pago_cancelado") && rodada.includes("dentroDoHorario("));
-  confere("a rodada põe o pago e cancelado na frente dos casos comuns", rodada.includes("[...(cru.recuperacao_pago_cancelado ?? []), ...(cru.recuperacao ?? [])]"));
+  confere("a rodada põe o pago e cancelado na frente, depois o seguimento, depois os casos novos", (() => {
+    const a = rodada.indexOf("cru.recuperacao_pago_cancelado ??"), b = rodada.indexOf("cru.recuperacao_seguimento ??"), c = rodada.indexOf("cru.recuperacao ??");
+    return a > 0 && a < b && b < c;
+  })());
+
+  const m2 = readFileSync("supabase/migrations/0262_recuperacao_segue_e_fecha.sql", "utf8");
+  confere("0262 sem policy e sem travessão", !/create policy/i.test(m2) && !/[—–]/.test(m2));
+  confere("0262: a rodada continua só da chave de serviço", /revoke execute on function public\.kommo_avisos_candidatos\(\) from public, anon, authenticated/.test(m2) && /grant execute on function public\.kommo_avisos_candidatos\(\) to service_role/.test(m2));
+  confere("0262: salvar continua desligando", /ativa = false, ativada_por = null, ativada_em = null/.test(m2));
+  confere("0262: o ganho vazio não vira venda", m2.includes("'recuperacao:ganho_vazio:' || n.id") && m2.includes("kommo_vendas_candidatos"));
+  confere("0262: as chaves do código batem com as do banco", ["'segundo'", "'criar_em'", "recuperacao:ganho:", "recuperacao:perdido:", "recuperacao_seguimento", "motivo_sem_retorno", "do_pedido"].every((t) => m2.includes(t)));
+  confere("0262: o funil de venda é a mesma expressão de vendas.ts", m2.includes("f.nome ~* '^\\s*ecomm.*(whats|recupera)' and f.nome !~* '(p[oó]s|sac|pdv)'"));
 }
 
 console.log("\nSó escrever.ts escreve na Kommo");

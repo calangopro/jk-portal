@@ -6,12 +6,14 @@ import { hojeEmSaoPaulo } from "@/lib/vendas/periodo";
 import { clienteDaKommo, type PedirKommo } from "./cliente";
 import { escreverNaKommo, type ResultadoDaEscrita } from "./escrever";
 import {
+  CHAVES_DA_RECUPERACAO,
+  CHAVES_DO_POS_VENDA,
   POR_RODADA,
   TAREFA_ATE_DIAS,
-  TIPOS_DE_RECUPERACAO,
   dentroDoHorario,
   decidirPosVenda,
   decidirRecuperacao,
+  decidirSeguimento,
   decidirSac,
   decidirTarefa,
   ehAutomacao,
@@ -20,9 +22,9 @@ import {
   type CandidatoDePosVenda,
   type CandidatoDeRecuperacao,
   type CandidatoDeSac,
+  type CandidatoDeSeguimento,
   type Configuracao,
   type IdDaAutomacao,
-  type Marco,
   type NegocioDoEspelho,
 } from "./automacoes-regra";
 
@@ -59,6 +61,10 @@ type Candidatos = {
   recuperacao?: CandidatoDeRecuperacao[];
   /** Pedido pago e cancelado depois (0261): só vem quando a etapa dele está escolhida. */
   recuperacao_pago_cancelado?: CandidatoDeRecuperacao[];
+  /** Os negócios que a recuperação criou e seguem abertos (0262): segundo contato, ganho, perdido. */
+  recuperacao_seguimento?: CandidatoDeSeguimento[];
+  /** O motivo de perda "Sem retorno" da conta, pelo nome. */
+  motivo_sem_retorno?: number | null;
   pos_venda?: CandidatoDePosVenda[];
   sac?: CandidatoDeSac[];
 };
@@ -68,7 +74,7 @@ const num = (v: unknown): number | null => (v === null || v === undefined || v =
 function lerConfig(c: ConfigCrua): Configuracao | null {
   if (!ehAutomacao(c.id)) return null;
   const etapas: Configuracao["etapas"] = {};
-  for (const m of ["pago", "enviado", "entregue", ...TIPOS_DE_RECUPERACAO] as (Marco | (typeof TIPOS_DE_RECUPERACAO)[number])[]) {
+  for (const m of [...CHAVES_DO_POS_VENDA, ...CHAVES_DA_RECUPERACAO]) {
     const v = num(c.etapas?.[m]);
     if (v !== null) etapas[m] = v;
   }
@@ -87,6 +93,12 @@ function lerNegocioDoEspelho(n: unknown): NegocioDoEspelho | null {
   const x = n as Partial<Record<keyof NegocioDoEspelho, unknown>> | null;
   if (!x || num(x.id) === null || num(x.funil_id) === null || num(x.etapa_id) === null) return null;
   return { id: Number(x.id), funil_id: Number(x.funil_id), etapa_id: Number(x.etapa_id), responsavel_id: num(x.responsavel_id), ordem: num(x.ordem) };
+}
+
+function lerSeguimento(s: CandidatoDeSeguimento): CandidatoDeSeguimento {
+  const pago = s.pago && num(s.pago.pedido) !== null ? { pedido: Number(s.pago.pedido), total: num(s.pago.total), quando: String(s.pago.quando) } : null;
+  const ajudou = s.ajudou && s.ajudou.em ? { usuario_id: num(s.ajudou.usuario_id), nome: s.ajudou.nome ?? null, em: String(s.ajudou.em), por: String(s.ajudou.por ?? "") } : null;
+  return { ...s, negocio_id: Number(s.negocio_id), etapa_id: Number(s.etapa_id), pedido_ref: Number(s.pedido_ref), criado_em: String(s.criado_em), pago, ajudou };
 }
 
 export async function rodarAvisosDaKommo(db: SupabaseClient, opcoes: { pedir?: PedirKommo; prazoMs?: number; agora?: Date } = {}): Promise<ResultadoDosAvisos> {
@@ -124,10 +136,22 @@ export async function rodarAvisosDaKommo(db: SupabaseClient, opcoes: { pedir?: P
   const acoes: Acao[] = [];
   const rec = configs.get("recuperacao");
   // Fora das 9h às 20h a recuperação não escreve: o caso continua candidato e sai na primeira rodada da manhã.
-  // O pago e cancelado vai na frente: divide com os outros o teto da rodada e o da hora, e é o caso mais sensível.
-  if (rec && dentroDoHorario(opcoes.agora ?? new Date())) {
-    for (const c of [...(cru.recuperacao_pago_cancelado ?? []), ...(cru.recuperacao ?? [])]) {
-      const a = decidirRecuperacao({ ...c, valor: num(c.valor), pedido: Number(c.pedido), tentativas: Number(c.tentativas ?? 1), pago: c.pago === true }, rec);
+  // Ordem (as três dividem o teto da rodada e o da hora): o pago e cancelado, que é o caso mais sensível;
+  // depois o seguimento dos negócios abertos (segundo contato no dia seguinte, ganho, perdido); por último os casos novos.
+  const agora = opcoes.agora ?? new Date();
+  if (rec && dentroDoHorario(agora)) {
+    const doCaso = (c: CandidatoDeRecuperacao) =>
+      decidirRecuperacao({ ...c, valor: num(c.valor), pedido: Number(c.pedido), tentativas: Number(c.tentativas ?? 1), pago: c.pago === true }, rec);
+    for (const c of cru.recuperacao_pago_cancelado ?? []) {
+      const a = doCaso(c);
+      if (a) acoes.push(a);
+    }
+    for (const s of cru.recuperacao_seguimento ?? []) {
+      const a = decidirSeguimento(lerSeguimento(s), rec, agora, num(cru.motivo_sem_retorno));
+      if (a) acoes.push(a);
+    }
+    for (const c of cru.recuperacao ?? []) {
+      const a = doCaso(c);
       if (a) acoes.push(a);
     }
   }
@@ -135,7 +159,11 @@ export async function rodarAvisosDaKommo(db: SupabaseClient, opcoes: { pedir?: P
   if (pos && pos.funilId !== null) {
     const ordem = ordemPorFunil.get(pos.funilId) ?? {};
     for (const p of cru.pos_venda ?? []) {
-      const a = decidirPosVenda({ ...p, pedido: Number(p.pedido), negocio: lerNegocioDoEspelho(p.negocio) }, pos, ordem);
+      const a = decidirPosVenda(
+        { ...p, pedido: Number(p.pedido), negocio: lerNegocioDoEspelho(p.negocio), do_pedido: lerNegocioDoEspelho(p.do_pedido), total: num(p.total), quantidade: num(p.quantidade) },
+        pos,
+        ordem,
+      );
       if (a) acoes.push(a);
     }
   }

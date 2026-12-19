@@ -7,8 +7,8 @@ const base = { ativa: false, etapas: {}, etapa_id: null, funil_id: null, respons
 const dados: DadosDasAutomacoes = {
   tem_chave: true,
   automacoes: [
-    { ...base, id: "recuperacao", funil_id: 1, etapa_id: 11, responsavel_id: 1, etapas: { cartao: 13, vencido: 14, pago_cancelado: 15 } },
-    { ...base, id: "pos_venda", ativa: true, funil_id: 2, etapas: { pago: 21, enviado: 22, entregue: 22 }, ativada_em: "2026-11-10T12:00:00Z", ativada_por: "Diretoria Exemplo", feitas_30d: 20, falhas_30d: 1 },
+    { ...base, id: "recuperacao", funil_id: 1, etapa_id: 11, responsavel_id: 1, etapas: { cartao: 13, vencido: 14, pago_cancelado: 15, segundo: 12 } },
+    { ...base, id: "pos_venda", ativa: true, funil_id: 2, etapas: { pago: 21, enviado: 22, entregue: 22, criar_em: 21 }, ativada_em: "2026-11-10T12:00:00Z", ativada_por: "Diretoria Exemplo", feitas_30d: 20, falhas_30d: 1 },
     { ...base, id: "sac", problema: "escolha o funil e a etapa." },
     { ...base, id: "tarefas", limite_por_hora: 20 },
   ],

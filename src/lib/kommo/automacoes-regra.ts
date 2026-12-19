@@ -90,6 +90,21 @@ export function meioDePagamento(pagamentoTipo: string | null | undefined): MeioD
   return null;
 }
 
+/**
+ * Fase 2 do cartão 151: o negócio de recuperação anda e fecha sozinho.
+ * Sem pagar e sem conversa de ninguém, perde com "Sem retorno" depois destes
+ * dias (premissa, decidida com o Erick em 18/12/2026).
+ */
+export const DIAS_PARA_PERDER = 7;
+/**
+ * Pagou sem ajuda de vendedor: o negócio fecha como ganho, com o pedido, e
+ * não conta como venda de ninguém (decisão do Erick: "o Thiago só recebe venda
+ * que ele realmente ajudou"). Quem impede a contagem é o banco
+ * (`kommo_vendas_candidatos` ignora o negócio fechado com a chave
+ * `recuperacao:ganho_vazio:`); a tag é para quem olha na Kommo.
+ */
+export const TAG_GANHO_VAZIO = "Ganho vazio";
+
 /** O tipo da recuperação pelo pedido de referência. Pedido pago e não cancelado: null. */
 export function tipoDaRecuperacao(situacao: string | null | undefined, pagamentoTipo: string | null | undefined, pago: boolean): TipoDeRecuperacao | null {
   if (situacao === "cancelado" && pago) return "pago_cancelado";
@@ -113,14 +128,14 @@ export const AUTOMACOES: { id: IdDaAutomacao; nome: string; quando: string; efei
     id: "recuperacao",
     nome: "Recuperação de pedido",
     quando: "Um cliente cria pedido na loja e não paga (Pix ou boleto esperando, cartão recusado, pagamento vencido), pela mesma regra da fila de recuperação, e passa o tempo de espera sem pagar. Ou um pedido pago é cancelado depois.",
-    efeito: "Cria um negócio novo na etapa do tipo do caso (ou na etapa geral), para o responsável escolhido, com o contato do cliente (o que já existe na Kommo, ou um novo com nome, telefone e e-mail do pedido), o maior valor tentado, os campos Pedido Tray, Produto, Loja e Método de pagamento, a tag do tipo e uma nota com o motivo. Um por cliente a cada 30 dias. Pedido pago e cancelado só entra com etapa própria, um negócio por pedido. Só escreve das 9h às 20h. Não cria se o cliente já tem negócio aberto naquele funil.",
+    efeito: "Cria um negócio novo na etapa do tipo do caso (ou na etapa geral), para o responsável escolhido, com o contato do cliente (o que já existe na Kommo, ou um novo com nome, telefone e e-mail do pedido), o maior valor tentado, os campos Pedido Tray, Produto, Loja e Método de pagamento, a tag do tipo e uma nota com o motivo. Um por cliente a cada 30 dias. Pedido pago e cancelado só entra com etapa própria, um negócio por pedido. Não cria se o cliente já tem negócio aberto naquele funil. Depois, o negócio anda sozinho: no dia seguinte vai para a etapa de segundo contato (se escolhida); quando o cliente paga, fecha como ganho no nome de quem conversou com ele, ou como ganho vazio, que não conta como venda de ninguém; com 7 dias sem pagar e sem conversa, fecha como perdido, sem retorno. Negócio que uma pessoa levou para outra etapa não anda sozinho. Só escreve das 9h às 20h.",
     mandaMensagem: true,
   },
   {
     id: "pos_venda",
     nome: "Pós-venda do pedido",
     quando: "Um pedido da loja fica pago, enviado ou entregue (FINALIZADO na Tray).",
-    efeito: "Move o negócio aberto do cliente, naquele funil, para a etapa escolhida de cada marco. Só para a frente, nunca para trás. Sem negócio do cliente, não cria nada.",
+    efeito: "Move o negócio aberto do cliente, naquele funil, para a etapa escolhida de cada marco. Só para a frente, nunca para trás. Com a etapa de criar escolhida, cada pedido pago ganha o seu negócio (no contato que já existe, com o Pedido Tray, o valor, os produtos e a quantidade), e é esse negócio que anda; sem ela, não cria nada.",
     mandaMensagem: true,
   },
   {
@@ -158,12 +173,21 @@ export type Configuracao = {
   id: IdDaAutomacao;
   funilId: number | null;
   etapaId: number | null;
-  /** pos_venda: a etapa de cada marco. recuperacao: a etapa de cada tipo (sem ela, vale `etapaId`). */
-  etapas: Partial<Record<Marco | TipoDeRecuperacao, number | null>>;
+  /**
+   * pos_venda: a etapa de cada marco, e `criar_em` (o negócio do pedido pago
+   * nasce ali quando ainda não existe). recuperacao: a etapa de cada tipo (sem
+   * ela, vale `etapaId`) e `segundo` (para onde o negócio vai no dia seguinte).
+   */
+  etapas: Partial<Record<ChaveDeEtapa, number | null>>;
   responsavelId: number | null;
   esperaMin: number;
   limitePorHora: number;
 };
+
+/** As chaves de `kommo_automacoes.etapas`: as mesmas que `kommo_automacao_salvar` guarda (0262). */
+export type ChaveDeEtapa = Marco | TipoDeRecuperacao | "segundo" | "criar_em";
+export const CHAVES_DA_RECUPERACAO: ChaveDeEtapa[] = [...TIPOS_DE_RECUPERACAO, "segundo"];
+export const CHAVES_DO_POS_VENDA: ChaveDeEtapa[] = [...MARCOS, "criar_em"];
 
 export type FunilParaConferir = { id: number; etapas: { id: number; ordem: number; tipo: string }[] };
 
@@ -184,14 +208,19 @@ export function conferirConfig(c: Configuracao, funis: FunilParaConferir[]): str
     if (!etapa) return "Escolha a etapa onde o negócio nasce.";
     if (!aberta(etapa.tipo)) return "O negócio não pode nascer numa etapa de ganho ou de perda.";
     if (c.id === "recuperacao") {
-      for (const t of TIPOS_DE_RECUPERACAO) {
+      for (const t of CHAVES_DA_RECUPERACAO) {
         const id = c.etapas[t];
         if (id === null || id === undefined) continue;
         const e = funil.etapas.find((x) => x.id === id);
-        if (!e || !aberta(e.tipo)) return `Escolha uma etapa aberta do funil para "${NOME_DO_TIPO[t]}".`;
+        if (!e || !aberta(e.tipo)) return `Escolha uma etapa aberta do funil para "${t === "segundo" ? "Segundo contato" : NOME_DO_TIPO[t as TipoDeRecuperacao]}".`;
       }
     }
     return null;
+  }
+  const criarEm = c.etapas.criar_em;
+  if (criarEm !== null && criarEm !== undefined) {
+    const e = funil.etapas.find((x) => x.id === criarEm);
+    if (!e || !aberta(e.tipo)) return 'Escolha uma etapa aberta do funil para "Criar o negócio do pedido pago".';
   }
   let ultima = -1;
   let algum = false;
@@ -223,7 +252,7 @@ export type ContatoNovo = { nome: string; telefone: string | null; email: string
 export type Acao =
   | {
       tipo: "criar_negocio";
-      automacao: "recuperacao" | "sac";
+      automacao: "recuperacao" | "sac" | "pos_venda";
       chave: string;
       cliente: string | null;
       referencia: string;
@@ -259,6 +288,30 @@ export type Acao =
       paraEtapaId: number;
       /** A ordem de cada etapa do funil, para quem escreve conferir na Kommo que ainda é para a frente. */
       ordem: Record<number, number>;
+    }
+  | {
+      /**
+       * O negócio de recuperação anda (segundo contato) ou fecha (ganho, ganho
+       * vazio, perdido): fase 2 do cartão 151. No registro é `mover_negocio`.
+       */
+      tipo: "seguir_negocio";
+      automacao: "recuperacao";
+      chave: string;
+      cliente: string | null;
+      referencia: string;
+      rotulo: string;
+      negocioId: number;
+      funilId: number;
+      /** As etapas em que o negócio precisa estar, lido AGORA na Kommo. null: qualquer etapa aberta. */
+      deEtapas: number[] | null;
+      paraEtapaId: number;
+      preco?: number | null;
+      motivoPerdaId?: number | null;
+      /** Troca o responsável (o ganho de quem ajudou). */
+      responsavelId?: number | null;
+      tags?: string[];
+      campos?: Record<string, string | number>;
+      nota?: string;
     }
   | {
       tipo: "criar_tarefa";
@@ -396,6 +449,135 @@ export function decidirRecuperacao(c: CandidatoDeRecuperacao, cfg: Configuracao)
   };
 }
 
+// ---- seguimento da recuperação (fase 2 do cartão 151)
+
+/**
+ * Um negócio que a recuperação criou e que ainda está aberto no funil dela,
+ * como o banco entrega (`recuperacao_seguimento` em `kommo_avisos_candidatos`).
+ */
+export type CandidatoDeSeguimento = {
+  negocio_id: number;
+  etapa_id: number;
+  /** Quando o painel criou o negócio. */
+  criado_em: string;
+  cliente: string | null;
+  pedido_ref: number;
+  nome: string | null;
+  /** O cliente pagou um pedido desde a tentativa: qual, quanto e quando. */
+  pago: { pedido: number; total: number | null; quando: string } | null;
+  /**
+   * Quem deu a última assistência ao cliente DEPOIS de o negócio nascer
+   * (`prospeccao_contato_antes`: mensagem de uma pessoa na Kommo ou conversa da
+   * lista do dia), até o pagamento ou até agora.
+   */
+  ajudou: { usuario_id: number | null; nome: string | null; em: string; por: string } | null;
+};
+
+/** O dia em São Paulo, `AAAA-MM-DD`. */
+const diaEmSaoPaulo = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(d);
+
+/**
+ * O que fazer com o negócio de recuperação aberto. Ganho quando o cliente pagou
+ * (no nome de quem ajudou, ou ganho vazio); perdido "Sem retorno" depois de
+ * `DIAS_PARA_PERDER` sem pagar e sem conversa; e, no dia seguinte ao nascer,
+ * para a etapa de segundo contato (o robô dela manda a segunda mensagem).
+ * Perdido e segundo contato só mexem no negócio que continua nas etapas do
+ * painel: o que uma pessoa levou para outra etapa (Thiago em contato) é dela.
+ */
+export function decidirSeguimento(c: CandidatoDeSeguimento, cfg: Configuracao, agora: Date, motivoSemRetorno: number | null): Acao | null {
+  if (cfg.id !== "recuperacao" || cfg.funilId === null || cfg.etapaId === null) return null;
+  if (c.etapa_id === ETAPA_GANHO || c.etapa_id === ETAPA_PERDIDO) return null;
+  const nome = limpo(c.nome, 120) || "Cliente da loja";
+  const base = { tipo: "seguir_negocio" as const, automacao: "recuperacao" as const, cliente: c.cliente, negocioId: c.negocio_id, funilId: cfg.funilId };
+
+  if (c.pago) {
+    const valor = c.pago.total !== null && Number.isFinite(Number(c.pago.total)) && Number(c.pago.total) > 0 ? Number(c.pago.total) : null;
+    const campos = { "Pedido Tray": String(c.pago.pedido) };
+    const pagou = `Pagou o pedido ${c.pago.pedido}${valor !== null ? `, ${reais(valor)}` : ""}.`;
+    if (c.ajudou && c.ajudou.usuario_id !== null) {
+      const quem = limpo(c.ajudou.nome, 80) || "o vendedor";
+      return {
+        ...base,
+        chave: `recuperacao:ganho:${c.negocio_id}`,
+        referencia: `pedido ${c.pago.pedido}`,
+        rotulo: `${nome}, pedido ${c.pago.pedido}: ganho, com ${quem}`,
+        deEtapas: null,
+        paraEtapaId: ETAPA_GANHO,
+        preco: valor !== null ? Math.round(valor) : null,
+        responsavelId: c.ajudou.usuario_id,
+        tags: ["Recuperado"],
+        campos,
+        nota: `${pagou} Recuperado com a ajuda de ${quem} (${c.ajudou.por === "kommo" ? "mensagem na Kommo" : "contato pela lista do dia"}). O negócio passa para o nome de quem ajudou, e a venda conta para essa pessoa.`,
+      };
+    }
+    return {
+      ...base,
+      chave: `recuperacao:ganho_vazio:${c.negocio_id}`,
+      referencia: `pedido ${c.pago.pedido}`,
+      rotulo: `${nome}, pedido ${c.pago.pedido}: ganho vazio`,
+      deEtapas: null,
+      paraEtapaId: ETAPA_GANHO,
+      preco: valor !== null ? Math.round(valor) : null,
+      tags: [TAG_GANHO_VAZIO],
+      campos,
+      nota: `${pagou} Ninguém conversou com o cliente depois que a recuperação abriu: ganho vazio, não conta como venda de ninguém. Se alguém ajudou por fora da Kommo, marque a venda em Pedidos do site.`,
+    };
+  }
+
+  // Uma pessoa já conversou: o negócio é dela, o painel não mexe.
+  if (c.ajudou) return null;
+  const nascer = [cfg.etapaId, cfg.etapas.pendente, cfg.etapas.cartao, cfg.etapas.vencido].filter((x): x is number => x !== null && x !== undefined);
+  const segundo = cfg.etapas.segundo ?? null;
+  const doPainel = segundo !== null ? [...nascer, segundo] : nascer;
+  const criado = new Date(c.criado_em);
+  const dias = (agora.getTime() - criado.getTime()) / 86_400_000;
+  if (dias >= DIAS_PARA_PERDER && doPainel.includes(c.etapa_id)) {
+    return {
+      ...base,
+      chave: `recuperacao:perdido:${c.negocio_id}`,
+      referencia: `pedido ${c.pedido_ref}`,
+      rotulo: `${nome}, pedido ${c.pedido_ref}: perdido, sem retorno`,
+      deEtapas: doPainel,
+      paraEtapaId: ETAPA_PERDIDO,
+      motivoPerdaId: motivoSemRetorno,
+      nota: `${DIAS_PARA_PERDER} dias sem pagar e sem conversa com vendedor: o painel fechou como perdido, sem retorno.`,
+    };
+  }
+  if (segundo !== null && nascer.includes(c.etapa_id) && diaEmSaoPaulo(criado) < diaEmSaoPaulo(agora)) {
+    return {
+      ...base,
+      chave: `recuperacao:segundo:${c.negocio_id}`,
+      referencia: `pedido ${c.pedido_ref}`,
+      rotulo: `${nome}, pedido ${c.pedido_ref}: segundo contato`,
+      deEtapas: nascer,
+      paraEtapaId: segundo,
+    };
+  }
+  return null;
+}
+
+/** `PATCH /api/v4/leads/{id}` do seguimento: etapa, e o que fecha junto (valor, motivo, responsável, campos e tags). */
+export function corpoDoSeguimento(a: Extract<Acao, { tipo: "seguir_negocio" }>, campos: unknown[] = []): unknown {
+  return {
+    pipeline_id: a.funilId,
+    status_id: a.paraEtapaId,
+    ...(a.preco !== null && a.preco !== undefined ? { price: a.preco } : {}),
+    ...(a.motivoPerdaId ? { loss_reason_id: a.motivoPerdaId } : {}),
+    ...(a.responsavelId ? { responsible_user_id: a.responsavelId } : {}),
+    ...(campos.length ? { custom_fields_values: campos } : {}),
+    ...(a.tags?.length ? { tags_to_add: a.tags.map((name) => ({ name })) } : {}),
+  };
+}
+
+/** O seguimento ainda vale com o negócio lido AGORA na Kommo? Devolve o motivo para desistir, ou null. */
+export function motivoParaNaoSeguir(a: Extract<Acao, { tipo: "seguir_negocio" }>, lido: NegocioLido | null): string | null {
+  if (!lido || lido.apagado) return "O negócio não existe mais na Kommo.";
+  if (lido.fechado) return "O negócio já foi fechado na Kommo.";
+  if (lido.funilId !== a.funilId) return "O negócio mudou de funil na Kommo.";
+  if (a.deEtapas && !a.deEtapas.includes(lido.etapaId)) return "Uma pessoa já levou o negócio para outra etapa.";
+  return null;
+}
+
 // ---- pós-venda
 
 export type NegocioDoEspelho = { id: number; funil_id: number; etapa_id: number; responsavel_id: number | null; ordem: number | null };
@@ -407,6 +589,13 @@ export type CandidatoDePosVenda = {
   situacao: string | null;
   status: string | null;
   negocio: NegocioDoEspelho | null;
+  /** O negócio do funil que tem este pedido no "Pedido Tray" (0262). Com ele, é esse que anda. */
+  do_pedido?: NegocioDoEspelho | null;
+  telefone?: string | null;
+  email?: string | null;
+  total?: number | null;
+  itens?: string | null;
+  quantidade?: number | null;
 };
 
 /** A etapa do marco mais adiantado que o pedido já alcançou e que tem etapa escolhida. */
@@ -422,9 +611,43 @@ export function decidirPosVenda(p: CandidatoDePosVenda, cfg: Configuracao, ordem
   if (cfg.id !== "pos_venda" || cfg.funilId === null) return null;
   const marco = marcoDoPedido(p.situacao, p.status);
   if (!marco) return null;
+  const criarEm = cfg.etapas.criar_em ?? null;
+  // Criar o negócio do pedido (o que o N8N fazia, 0262): um por pedido pago, no
+  // contato que já existe, com o Pedido Tray. Achado depois pelo Pedido Tray.
+  if (criarEm !== null && !p.do_pedido) {
+    const telefone = telefoneDoPainel(p.telefone ?? null);
+    const email = p.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.email) ? p.email.trim().toLowerCase() : null;
+    if (!telefone && !email) return null;
+    const nome = limpo(p.nome, 120) || "Cliente da loja";
+    const valor = p.total !== null && p.total !== undefined && Number.isFinite(Number(p.total)) && Number(p.total) > 0 ? Number(p.total) : null;
+    const itens = limpo(p.itens ?? null, 250);
+    const campos: Record<string, string | number> = { "Pedido Tray": String(p.pedido), Loja: "E-commerce" };
+    if (itens) campos[`#${CAMPO_PRODUTO_DO_ECOMMERCE}`] = itens;
+    if (p.quantidade && p.quantidade > 0) campos["Quantidade de produtos"] = String(p.quantidade);
+    return {
+      tipo: "criar_negocio",
+      automacao: "pos_venda",
+      chave: `pos_venda:criar:${p.pedido}`,
+      cliente: p.cliente,
+      referencia: `pedido ${p.pedido}`,
+      rotulo: `${nome}, pedido ${p.pedido}: negócio do pós-venda`,
+      negocio: {
+        nome: limpo(nome, 250),
+        preco: valor !== null ? Math.round(valor) : null,
+        funilId: cfg.funilId,
+        etapaId: criarEm,
+        responsavelId: null,
+        tags: ["Painel JK", "Pós-venda"],
+        campos,
+      },
+      contato: { nome, telefone, email },
+      // Um negócio por pedido, como o N8N fazia: o cliente que volta a comprar ganha outro.
+      mesmoComAberto: true,
+    };
+  }
   const alvo = etapaDoMarco(marco, cfg.etapas);
   if (!alvo) return null;
-  const n = p.negocio;
+  const n = criarEm !== null ? p.do_pedido ?? null : p.negocio;
   // Sem negócio do cliente no funil, não cria. Negócio fechado ou de outro funil, não mexe.
   if (!n || n.funil_id !== cfg.funilId || n.etapa_id === ETAPA_GANHO || n.etapa_id === ETAPA_PERDIDO) return null;
   const atual = ordem[n.etapa_id] ?? n.ordem;
