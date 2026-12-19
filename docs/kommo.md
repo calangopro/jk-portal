@@ -176,6 +176,18 @@ troca de responsável do espelho. Os gatilhos ficam todos na etapa de entrada do
 | Seg a qui 18h à 0h, sex a dom 17h à 0h, dom 8h às 17h | Fora do horário \| Thiago | tudo para o Thiago (lead e contato), menos contato interno; grava "Vendedor: Thiago" só se o contato ainda não tinha vendedor |
 | Sáb 0h às 17h | Fila de vendedores \| Sábado (sem Pedro) | o rodízio de sábado, sem o Pedro |
 
+**Mudou em 19/12/2026, a pedido do Erick: o Kevyn saiu das filas.** No
+ECOMM | WHATS, o gatilho de dia de semana passou a chamar o robô "Fila de
+vendedores | Thiago e Pedro (sem Kevyn)" (o mesmo desenho, com o rodízio
+entre Pedro e Thiago; o contato com "Vendedor: Kevyn" cai no rodízio) e o
+gatilho de sábado até 17h passou a chamar "Fora do horário | Thiago". Ficou:
+segunda a sexta no horário, Thiago e Pedro; o resto, inclusive o fim de
+semana, Thiago. Os robôs "Fila de vendedores | E-commerce" e "Sábado (sem
+Pedro)" não foram apagados, só deixaram de ser chamados. Ficaram como
+estavam: o contato interno, que os robôs mandam para o Kevyn (e para o SAC),
+e o domingo das 0h às 8h, que continua no gatilho de dia de semana (o
+horário do gatilho só se edita com uma faixa por vez na tela da Kommo).
+
 Medido de 19 a 30/11: de dia, em dia de semana, o rodízio deu 67 leads ao
 Kevyn, 67 ao Pedro e 80 ao Thiago; depois das 18h e no fim de semana, quase
 tudo foi para o Thiago. O usuário KDM (a conta da empresa) aparece como passo
@@ -859,6 +871,11 @@ Kommo, nesta ordem:
 
 Como a recuperação só escreve das 9h às 20h, na prática a madrugada não
 acontece, e o que chega de noite entra às 9h, na fila da manhã.
+
+**A configuração combinada em 19/12 (sem o Kevyn):** na fila, Thiago
+(trabalha no sábado) e Pedro (não trabalha no sábado); fora do horário,
+Thiago; funil dono, ECOMM | WHATS. Fica igual aos leads que chegam: segunda
+a sexta no horário, Thiago e Pedro; sábado e domingo, Thiago.
 
 **A tarefa:** todo negócio novo da recuperação leva uma tarefa de follow-up
 para o responsável, com prazo de 1 hora (`PRAZO_DA_TAREFA_MIN`), e o
