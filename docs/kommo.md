@@ -891,6 +891,40 @@ chave de serviço. A 0263 foi aplicada em 19/12 e a automação segue
 desligada. **Não conferido:** um negócio de verdade criado pela fila, e se o
 app da Kommo no celular avisa a tarefa nova na hora.
 
+### A virada, parte 1 (21/12)
+
+Pedido do Erick: "jogar tudo pro painel". Feito no mesmo dia:
+
+- **O código entrou no ar** (calangopro/jk-portal#273) e a **recuperação de
+  pedidos foi ligada** às 11h24, no nome do Erick, pela tela: funil ECOMM |
+  RECUPERAÇÃO, uma etapa por tipo (Pix/boleto pendente, Cartão recusado,
+  Pagamento vencido, Pago e cancelado), segundo contato na etapa Segundo
+  contato, espera de 60 minutos, teto de 10 por hora, e a fila combinada
+  (Thiago, que trabalha no sábado, e Pedro; fora do horário, Thiago; funil
+  dono, ECOMM | WHATS). Antes de ligar, conferido na Kommo que nenhuma etapa
+  nova tem Salesbot.
+- **O N8N NÃO saiu**, de propósito: o carrinho abandonado (sem pedido) só ele
+  pega, porque a rota `/carts` da Tray ainda não foi liberada para o
+  aplicativo (fase 3). Cortar agora pararia a recuperação de carrinho
+  (31 negócios em 7 dias). Pelo mesmo motivo o "criar" do pós-venda segue
+  desligado: o N8N ainda cria o negócio do pedido pago.
+- **Os negócios de carrinho do N8N deixaram de nascer sem dono.** Na etapa
+  "Abandono de Carrinho" entraram três gatilhos "quando criado nesta etapa",
+  com os mesmos horários do ECOMM | WHATS: no horário de dia de semana, o
+  robô "Fila de vendedores | Thiago e Pedro (sem Kevyn)"; à noite, no fim de
+  semana e no sábado até 17h, o "Fora do horário | Thiago". O robô que manda
+  a mensagem do carrinho ("Recuperação de carrinho") passou a rodar 5
+  minutos depois de o negócio nascer, para os dois robôs não rodarem juntos
+  no mesmo negócio.
+- **Os 31 negócios de carrinho dos últimos 7 dias** (de 14/12 em diante, no
+  nome da KDM) passaram para o Thiago, a pedido do Erick, só trocando o
+  responsável (a etapa não mudou, então nenhum robô rodou), cada um com uma
+  tarefa para o dia.
+- **Ficou para decidir:** os negócios de carrinho mais antigos que seguem
+  abertos (528 da KDM, 57 do Kevyn, 53 do Pedro e 53 do Thiago, medidos em
+  21/12). Enquanto estiverem abertos no funil, o cliente que tem um deles
+  não ganha o negócio de recuperação do painel.
+
 ### O que falta (fases seguintes do cartão)
 
 1. **Fase 3:** carrinho abandonado pela API da Tray (`/carts`), depois do
