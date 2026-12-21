@@ -6,21 +6,26 @@ import { hojeEmSaoPaulo } from "@/lib/vendas/periodo";
 import { clienteDaKommo, type PedirKommo } from "./cliente";
 import { escreverNaKommo, type ResultadoDaEscrita } from "./escrever";
 import {
+  CHAVES_DA_RECUPERACAO,
+  CHAVES_DO_POS_VENDA,
   POR_RODADA,
   TAREFA_ATE_DIAS,
+  dentroDoHorario,
   decidirPosVenda,
   decidirRecuperacao,
+  decidirSeguimento,
   decidirSac,
   decidirTarefa,
   ehAutomacao,
+  lerFila,
   telefoneDoPainel,
   type Acao,
   type CandidatoDePosVenda,
   type CandidatoDeRecuperacao,
   type CandidatoDeSac,
+  type CandidatoDeSeguimento,
   type Configuracao,
   type IdDaAutomacao,
-  type Marco,
   type NegocioDoEspelho,
 } from "./automacoes-regra";
 
@@ -45,7 +50,7 @@ type ConfigCrua = {
   id: string;
   funil_id: number | null;
   etapa_id: number | null;
-  etapas: Partial<Record<Marco, number | null>> | null;
+  etapas: Configuracao["etapas"] | null;
   responsavel_id: number | null;
   espera_min: number;
   limite_por_hora: number;
@@ -55,6 +60,12 @@ type Candidatos = {
   automacoes?: ConfigCrua[];
   etapas?: { funil_id: number; id: number; ordem: number }[];
   recuperacao?: CandidatoDeRecuperacao[];
+  /** Pedido pago e cancelado depois (0261): só vem quando a etapa dele está escolhida. */
+  recuperacao_pago_cancelado?: CandidatoDeRecuperacao[];
+  /** Os negócios que a recuperação criou e seguem abertos (0262): segundo contato, ganho, perdido. */
+  recuperacao_seguimento?: CandidatoDeSeguimento[];
+  /** O motivo de perda "Sem retorno" da conta, pelo nome. */
+  motivo_sem_retorno?: number | null;
   pos_venda?: CandidatoDePosVenda[];
   sac?: CandidatoDeSac[];
 };
@@ -64,7 +75,7 @@ const num = (v: unknown): number | null => (v === null || v === undefined || v =
 function lerConfig(c: ConfigCrua): Configuracao | null {
   if (!ehAutomacao(c.id)) return null;
   const etapas: Configuracao["etapas"] = {};
-  for (const m of ["pago", "enviado", "entregue"] as Marco[]) {
+  for (const m of [...CHAVES_DO_POS_VENDA, ...CHAVES_DA_RECUPERACAO]) {
     const v = num(c.etapas?.[m]);
     if (v !== null) etapas[m] = v;
   }
@@ -85,7 +96,13 @@ function lerNegocioDoEspelho(n: unknown): NegocioDoEspelho | null {
   return { id: Number(x.id), funil_id: Number(x.funil_id), etapa_id: Number(x.etapa_id), responsavel_id: num(x.responsavel_id), ordem: num(x.ordem) };
 }
 
-export async function rodarAvisosDaKommo(db: SupabaseClient, opcoes: { pedir?: PedirKommo; prazoMs?: number } = {}): Promise<ResultadoDosAvisos> {
+function lerSeguimento(s: CandidatoDeSeguimento): CandidatoDeSeguimento {
+  const pago = s.pago && num(s.pago.pedido) !== null ? { pedido: Number(s.pago.pedido), total: num(s.pago.total), quando: String(s.pago.quando) } : null;
+  const ajudou = s.ajudou && s.ajudou.em ? { usuario_id: num(s.ajudou.usuario_id), nome: s.ajudou.nome ?? null, em: String(s.ajudou.em), por: String(s.ajudou.por ?? "") } : null;
+  return { ...s, negocio_id: Number(s.negocio_id), etapa_id: Number(s.etapa_id), pedido_ref: Number(s.pedido_ref), criado_em: String(s.criado_em), pago, ajudou };
+}
+
+export async function rodarAvisosDaKommo(db: SupabaseClient, opcoes: { pedir?: PedirKommo; prazoMs?: number; agora?: Date } = {}): Promise<ResultadoDosAvisos> {
   const prazo = Date.now() + (opcoes.prazoMs ?? 12_000);
   const vazio = { ligadas: 0, feitas: 0, desistiu: 0, falhas: 0 };
 
@@ -118,16 +135,50 @@ export async function rodarAvisosDaKommo(db: SupabaseClient, opcoes: { pedir?: P
   }
 
   const acoes: Acao[] = [];
-  const rec = configs.get("recuperacao");
-  if (rec) for (const c of cru.recuperacao ?? []) {
-    const a = decidirRecuperacao({ ...c, valor: num(c.valor), pedido: Number(c.pedido), tentativas: Number(c.tentativas ?? 1) }, rec);
-    if (a) acoes.push(a);
+  let rec = configs.get("recuperacao");
+  if (rec) {
+    // A fila dos vendedores (0263) mora fora dos candidatos: a configuração e o nome de cada vendedor.
+    const [cfg, usuarios] = await Promise.all([
+      db.from("kommo_automacoes").select("fila").eq("id", "recuperacao").maybeSingle(),
+      db.from("kommo_usuarios").select("id, nome, ativo"),
+    ]);
+    if (cfg.error || usuarios.error) {
+      // Sem saber a fila, o negócio cairia no responsável errado: a recuperação espera a próxima rodada.
+      console.error("[kommo/avisos] fila da recuperação:", cfg.error?.message ?? usuarios.error?.message);
+      rec = undefined;
+    } else if (cfg.data?.fila) {
+      rec = { ...rec, fila: lerFila(cfg.data.fila, (usuarios.data ?? []).map((u) => ({ id: Number(u.id), nome: String(u.nome ?? ""), ativo: u.ativo === true }))) ?? { membros: [], foraDoHorario: null, funilDono: null } };
+    }
+  }
+  // Fora das 9h às 20h a recuperação não escreve: o caso continua candidato e sai na primeira rodada da manhã.
+  // Ordem (as três dividem o teto da rodada e o da hora): o pago e cancelado, que é o caso mais sensível;
+  // depois o seguimento dos negócios abertos (segundo contato no dia seguinte, ganho, perdido); por último os casos novos.
+  const agora = opcoes.agora ?? new Date();
+  if (rec && dentroDoHorario(agora)) {
+    const doCaso = (c: CandidatoDeRecuperacao) =>
+      decidirRecuperacao({ ...c, valor: num(c.valor), pedido: Number(c.pedido), tentativas: Number(c.tentativas ?? 1), pago: c.pago === true }, rec);
+    for (const c of cru.recuperacao_pago_cancelado ?? []) {
+      const a = doCaso(c);
+      if (a) acoes.push(a);
+    }
+    for (const s of cru.recuperacao_seguimento ?? []) {
+      const a = decidirSeguimento(lerSeguimento(s), rec, agora, num(cru.motivo_sem_retorno));
+      if (a) acoes.push(a);
+    }
+    for (const c of cru.recuperacao ?? []) {
+      const a = doCaso(c);
+      if (a) acoes.push(a);
+    }
   }
   const pos = configs.get("pos_venda");
   if (pos && pos.funilId !== null) {
     const ordem = ordemPorFunil.get(pos.funilId) ?? {};
     for (const p of cru.pos_venda ?? []) {
-      const a = decidirPosVenda({ ...p, pedido: Number(p.pedido), negocio: lerNegocioDoEspelho(p.negocio) }, pos, ordem);
+      const a = decidirPosVenda(
+        { ...p, pedido: Number(p.pedido), negocio: lerNegocioDoEspelho(p.negocio), do_pedido: lerNegocioDoEspelho(p.do_pedido), total: num(p.total), quantidade: num(p.quantidade) },
+        pos,
+        ordem,
+      );
       if (a) acoes.push(a);
     }
   }
