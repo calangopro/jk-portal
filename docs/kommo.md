@@ -203,14 +203,28 @@ mexidos, porque nada os chama. Os 19 mil contatos com o Kevyn de
 responsável também ficaram como estavam: quem decide o dono do lead novo é
 o robô da fila, e o "Vendedor: Kevyn" do contato cai no rodízio.
 
-Sobrou o "Contato Inicial": nas primeiras mensagens de anúncio ele põe o
-Kevyn como responsável, e o robô da fila troca logo depois (nenhum negócio
-ficou com o Kevyn desde 19/12). Não foi mexido porque é o robô que manda a
-primeira mensagem a todo cliente, com centenas de sessões abertas. Uma cópia
-dos sete robôs com o Kevyn, de antes da mudança, ficou no navegador do Erick
-(`localStorage`, chave `jk_backup_bots_kevyn_22_12`, na página da Kommo).
-O texto de um robô se lê em `/ajax/v4/bots/<id>` (a API pública só dá o
-nome), mas não se salva por ali: salvar é pelo editor.
+No "Contato Inicial" o Kevyn aparecia em quatro blocos que mudam o
+responsável da EMPRESA (não do lead, por isso nunca mexeram na divisão), e
+passaram para o Pedro no mesmo dia, a pedido do Erick. Quem divide o lead
+entre Thiago e Pedro continua sendo o robô da fila, que roda logo depois.
+Uma cópia dos sete robôs com o Kevyn, de antes da mudança, ficou no
+navegador do Erick (`localStorage`, chave `jk_backup_bots_kevyn_22_12`, na
+página da Kommo). O texto de um robô se lê em `/ajax/v4/bots/<id>` (a API
+pública só dá o nome), mas não se salva por ali: salvar é pelo editor.
+
+**Armadilha paga ao salvar o "Contato Inicial" pelo editor:** o texto que o
+robô executa tinha dois sinônimos de botão que não existiam no desenho, e o
+editor monta o texto a partir do desenho, então salvar apagou os dois. Um
+deles importava: na mensagem "Por favor, escolha uma das opções abaixo"
+(bloco 428), o botão "Falar com atendente" (41% dos cliques) estava SOLTO no
+desenho e só funcionava como sinônimo de "Fazer sob medida", que leva o lead
+para "Aguardando vendedor" (e é isso que chama a fila). Das 10h11 às 10h16
+o botão ficou sem caminho; o conserto foi ligar o botão ao bloco 232 no
+desenho (os 2 leads que entraram no intervalo estavam com vendedor). O outro
+sinônimo, uma mensagem de compra inteira do site como sinônimo de "Nossos
+modelos" (bloco 148), não voltou: só valia para aquele texto exato. Antes de
+salvar um robô pelo editor, compare o texto (`text`) de antes e de depois
+com a cópia, campo por campo.
 
 Medido de 19 a 30/11: de dia, em dia de semana, o rodízio deu 67 leads ao
 Kevyn, 67 ao Pedro e 80 ao Thiago; depois das 18h e no fim de semana, quase
@@ -948,6 +962,20 @@ Pedido do Erick: "jogar tudo pro painel". Feito no mesmo dia:
   abertos (528 da KDM, 57 do Kevyn, 53 do Pedro e 53 do Thiago, medidos em
   21/12). Enquanto estiverem abertos no funil, o cliente que tem um deles
   não ganha o negócio de recuperação do painel.
+
+**O primeiro dia (21/12), medido em 22/12:** 41 negócios de recuperação
+estavam com vendedor (os 29 dos 31 antigos, 11 carrinhos novos do N8N e o
+primeiro do painel). Nenhum dos 32 com tarefa teve a tarefa concluída, e só
+um cliente recebeu mensagem de uma pessoa pela Kommo (o que respondeu ao
+robô, 39 minutos depois). O primeiro negócio do painel, o pedido 12479
+(R$ 1.224,70 no Pix), não foi chamado e a Tray cancelou o pedido sozinha às
+4h33 de 22/12. O único "ganho" (82919850) foi do cliente que já estava
+comprando com o Pedro no ECOMM | WHATS (R$ 474 por fora, no negócio
+82894884); fechar também o carrinho como ganho gerou uma segunda venda por
+fora de R$ 50 no mesmo cliente. Uma cliente pagou sozinha o carrinho
+(pedido 12483, R$ 594,90), e quatro negócios de carrinho seguem abertos de
+clientes que já pagaram (o N8N não fecha). O N8N também abriu um carrinho
+(82920584) para o mesmo cliente do negócio do painel.
 
 ### O que falta (fases seguintes do cartão)
 
