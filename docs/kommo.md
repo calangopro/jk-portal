@@ -188,6 +188,44 @@ estavam: o contato interno, que os robôs mandam para o Kevyn (e para o SAC),
 e o domingo das 0h às 8h, que continua no gatilho de dia de semana (o
 horário do gatilho só se edita com uma faixa por vez na tela da Kommo).
 
+**Em 22/12/2026, a pedido do Erick, o Kevyn saiu de vez.** Os 802 negócios
+abertos dele (768 no ECOMM | WHATS, 22 no SAC e 12 em outros funis) foram
+divididos: quem já tinha mandado a última mensagem ao cliente ficou com ele
+(32 para o Thiago, 1 para o Pedro) e o resto foi em rodízio dentro de cada
+etapa, dando 421 ao Thiago e 381 ao Pedro. Só o responsável mudou, a etapa
+não, então nenhum robô rodou (nenhum robô da conta tem o gatilho "usuário
+responsável alterado"). A tarefa aberta dele num negócio aberto foi para o
+Thiago; as duas em negócios já perdidos ficaram como estavam. Nos dois robôs
+de fila que têm gatilho ("Thiago e Pedro (sem Kevyn)" e "Fora do horário |
+Thiago"), o caminho do contato interno passou do Kevyn para o Thiago. Os
+robôs sem gatilho (E-commerce, Sábado, Só Pedro, backups) não foram
+mexidos, porque nada os chama. Os 19 mil contatos com o Kevyn de
+responsável também ficaram como estavam: quem decide o dono do lead novo é
+o robô da fila, e o "Vendedor: Kevyn" do contato cai no rodízio.
+
+No "Contato Inicial" o Kevyn aparecia em quatro blocos que mudam o
+responsável da EMPRESA (não do lead, por isso nunca mexeram na divisão), e
+passaram para o Pedro no mesmo dia, a pedido do Erick. Quem divide o lead
+entre Thiago e Pedro continua sendo o robô da fila, que roda logo depois.
+Uma cópia dos sete robôs com o Kevyn, de antes da mudança, ficou no
+navegador do Erick (`localStorage`, chave `jk_backup_bots_kevyn_22_12`, na
+página da Kommo). O texto de um robô se lê em `/ajax/v4/bots/<id>` (a API
+pública só dá o nome), mas não se salva por ali: salvar é pelo editor.
+
+**Armadilha paga ao salvar o "Contato Inicial" pelo editor:** o texto que o
+robô executa tinha dois sinônimos de botão que não existiam no desenho, e o
+editor monta o texto a partir do desenho, então salvar apagou os dois. Um
+deles importava: na mensagem "Por favor, escolha uma das opções abaixo"
+(bloco 428), o botão "Falar com atendente" (41% dos cliques) estava SOLTO no
+desenho e só funcionava como sinônimo de "Fazer sob medida", que leva o lead
+para "Aguardando vendedor" (e é isso que chama a fila). Das 10h11 às 10h16
+o botão ficou sem caminho; o conserto foi ligar o botão ao bloco 232 no
+desenho (os 2 leads que entraram no intervalo estavam com vendedor). O outro
+sinônimo, uma mensagem de compra inteira do site como sinônimo de "Nossos
+modelos" (bloco 148), não voltou: só valia para aquele texto exato. Antes de
+salvar um robô pelo editor, compare o texto (`text`) de antes e de depois
+com a cópia, campo por campo.
+
 Medido de 19 a 30/11: de dia, em dia de semana, o rodízio deu 67 leads ao
 Kevyn, 67 ao Pedro e 80 ao Thiago; depois das 18h e no fim de semana, quase
 tudo foi para o Thiago. O usuário KDM (a conta da empresa) aparece como passo
@@ -890,6 +928,54 @@ são recusados (`fila`); sessão de vendedor não salva; a vez só roda com a
 chave de serviço. A 0263 foi aplicada em 19/12 e a automação segue
 desligada. **Não conferido:** um negócio de verdade criado pela fila, e se o
 app da Kommo no celular avisa a tarefa nova na hora.
+
+### A virada, parte 1 (21/12)
+
+Pedido do Erick: "jogar tudo pro painel". Feito no mesmo dia:
+
+- **O código entrou no ar** (calangopro/jk-portal#273) e a **recuperação de
+  pedidos foi ligada** às 11h24, no nome do Erick, pela tela: funil ECOMM |
+  RECUPERAÇÃO, uma etapa por tipo (Pix/boleto pendente, Cartão recusado,
+  Pagamento vencido, Pago e cancelado), segundo contato na etapa Segundo
+  contato, espera de 60 minutos, teto de 10 por hora, e a fila combinada
+  (Thiago, que trabalha no sábado, e Pedro; fora do horário, Thiago; funil
+  dono, ECOMM | WHATS). Antes de ligar, conferido na Kommo que nenhuma etapa
+  nova tem Salesbot.
+- **O N8N NÃO saiu**, de propósito: o carrinho abandonado (sem pedido) só ele
+  pega, porque a rota `/carts` da Tray ainda não foi liberada para o
+  aplicativo (fase 3). Cortar agora pararia a recuperação de carrinho
+  (31 negócios em 7 dias). Pelo mesmo motivo o "criar" do pós-venda segue
+  desligado: o N8N ainda cria o negócio do pedido pago.
+- **Os negócios de carrinho do N8N deixaram de nascer sem dono.** Na etapa
+  "Abandono de Carrinho" entraram três gatilhos "quando criado nesta etapa",
+  com os mesmos horários do ECOMM | WHATS: no horário de dia de semana, o
+  robô "Fila de vendedores | Thiago e Pedro (sem Kevyn)"; à noite, no fim de
+  semana e no sábado até 17h, o "Fora do horário | Thiago". O robô que manda
+  a mensagem do carrinho ("Recuperação de carrinho") passou a rodar 5
+  minutos depois de o negócio nascer, para os dois robôs não rodarem juntos
+  no mesmo negócio.
+- **Os 31 negócios de carrinho dos últimos 7 dias** (de 14/12 em diante, no
+  nome da KDM) passaram para o Thiago, a pedido do Erick, só trocando o
+  responsável (a etapa não mudou, então nenhum robô rodou), cada um com uma
+  tarefa para o dia.
+- **Ficou para decidir:** os negócios de carrinho mais antigos que seguem
+  abertos (528 da KDM, 57 do Kevyn, 53 do Pedro e 53 do Thiago, medidos em
+  21/12). Enquanto estiverem abertos no funil, o cliente que tem um deles
+  não ganha o negócio de recuperação do painel.
+
+**O primeiro dia (21/12), medido em 22/12:** 41 negócios de recuperação
+estavam com vendedor (os 29 dos 31 antigos, 11 carrinhos novos do N8N e o
+primeiro do painel). Nenhum dos 32 com tarefa teve a tarefa concluída, e só
+um cliente recebeu mensagem de uma pessoa pela Kommo (o que respondeu ao
+robô, 39 minutos depois). O primeiro negócio do painel, o pedido 12479
+(R$ 1.224,70 no Pix), não foi chamado e a Tray cancelou o pedido sozinha às
+4h33 de 22/12. O único "ganho" (82919850) foi do cliente que já estava
+comprando com o Pedro no ECOMM | WHATS (R$ 474 por fora, no negócio
+82894884); fechar também o carrinho como ganho gerou uma segunda venda por
+fora de R$ 50 no mesmo cliente. Uma cliente pagou sozinha o carrinho
+(pedido 12483, R$ 594,90), e quatro negócios de carrinho seguem abertos de
+clientes que já pagaram (o N8N não fecha). O N8N também abriu um carrinho
+(82920584) para o mesmo cliente do negócio do painel.
 
 ### O que falta (fases seguintes do cartão)
 
