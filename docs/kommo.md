@@ -188,6 +188,30 @@ estavam: o contato interno, que os robôs mandam para o Kevyn (e para o SAC),
 e o domingo das 0h às 8h, que continua no gatilho de dia de semana (o
 horário do gatilho só se edita com uma faixa por vez na tela da Kommo).
 
+**Em 22/12/2026, a pedido do Erick, o Kevyn saiu de vez.** Os 802 negócios
+abertos dele (768 no ECOMM | WHATS, 22 no SAC e 12 em outros funis) foram
+divididos: quem já tinha mandado a última mensagem ao cliente ficou com ele
+(32 para o Thiago, 1 para o Pedro) e o resto foi em rodízio dentro de cada
+etapa, dando 421 ao Thiago e 381 ao Pedro. Só o responsável mudou, a etapa
+não, então nenhum robô rodou (nenhum robô da conta tem o gatilho "usuário
+responsável alterado"). A tarefa aberta dele num negócio aberto foi para o
+Thiago; as duas em negócios já perdidos ficaram como estavam. Nos dois robôs
+de fila que têm gatilho ("Thiago e Pedro (sem Kevyn)" e "Fora do horário |
+Thiago"), o caminho do contato interno passou do Kevyn para o Thiago. Os
+robôs sem gatilho (E-commerce, Sábado, Só Pedro, backups) não foram
+mexidos, porque nada os chama. Os 19 mil contatos com o Kevyn de
+responsável também ficaram como estavam: quem decide o dono do lead novo é
+o robô da fila, e o "Vendedor: Kevyn" do contato cai no rodízio.
+
+Sobrou o "Contato Inicial": nas primeiras mensagens de anúncio ele põe o
+Kevyn como responsável, e o robô da fila troca logo depois (nenhum negócio
+ficou com o Kevyn desde 19/12). Não foi mexido porque é o robô que manda a
+primeira mensagem a todo cliente, com centenas de sessões abertas. Uma cópia
+dos sete robôs com o Kevyn, de antes da mudança, ficou no navegador do Erick
+(`localStorage`, chave `jk_backup_bots_kevyn_22_12`, na página da Kommo).
+O texto de um robô se lê em `/ajax/v4/bots/<id>` (a API pública só dá o
+nome), mas não se salva por ali: salvar é pelo editor.
+
 Medido de 19 a 30/11: de dia, em dia de semana, o rodízio deu 67 leads ao
 Kevyn, 67 ao Pedro e 80 ao Thiago; depois das 18h e no fim de semana, quase
 tudo foi para o Thiago. O usuário KDM (a conta da empresa) aparece como passo
